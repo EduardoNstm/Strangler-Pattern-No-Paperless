@@ -48,4 +48,13 @@ docker compose -f docker-compose.postgres.yml logs -f webserver
 - [x] Teste da busca de documentos;
 - [x] Análise inicial da autenticação;
 - [x] Análise inicial de usuários e permissões;
-- [x] Criação do fluxograma dos processos principais.
+- [x] Criação do fluxograma dos processos principais.~
+
+## Funções dos membros
+| Aluno   | Função          |
+| ------- | --------------- |
+| Allisia | Fullstack/scrum |
+| André   | Fullstack       |
+| Eduardo | Fullstack       |
+| Marcus  | Fullstack       |
+| Rafael  | Fullstack       |
