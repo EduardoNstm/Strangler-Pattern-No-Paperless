@@ -27,6 +27,8 @@ O comando docker compose -f docker-compose.postgres.yml up -d foi para iniciar o
 
 O comando docker compose -f docker-compose.postgres.yml logs -f webserver foi utilizado para acompanhar em tempo real os logs do webserver e verificar a inicialização do sistema.
 
+![Pasted_image_20261001215641](uploads/a772525cdbff136a2e33bc545e6a46f2/Pasted_image_20261001215641.png){width=778 height=463}
+
 Após a inicialização dos containers, acessamos a interface Web do Paperless-ngx pela porta 8000.
 
 ![Pasted_image_20261001220017](uploads/7fb9ef00a92a80e60a344f02cbef3e05/Pasted_image_20261001220017.png){width=900 height=509}
