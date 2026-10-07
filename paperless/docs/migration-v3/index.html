@@ -1,0 +1,1972 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Documentation for the Paperless-ngx document management system software.">
+      
+      
+        <meta name="author" content="the Paperless-ngx team">
+      
+      
+        <link rel="canonical" href="https://docs.paperless-ngx.com/migration-v3/">
+      
+      
+        <link rel="prev" href="../administration/">
+      
+      
+        <link rel="next" href="../advanced_usage/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/favicon.png">
+      <meta name="generator" content="zensical-0.0.65">
+    
+    
+      
+        <title>v3 Migration Guide - Paperless-ngx</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../assets/stylesheets/modern/main.40d3fdbb.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../assets/stylesheets/modern/palette.812a03bb.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,500,500i,700,700i%7CRoboto+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/extra.css">
+    
+    <script>__md_scope=new URL("..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce(((e,t)=>(e<<5)-e+t.charCodeAt(0)),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="green" data-md-color-accent="green">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-label="Navigation"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#v3-migration-guide" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="./.." title="Paperless-ngx" class="md-header__button md-logo" aria-label="Paperless-ngx" data-md-component="logo">
+      
+  <img src="../assets/logo_leaf_white.svg" alt="Paperless-ngx">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer" aria-label="Navigation">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Paperless-ngx
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              v3 Migration Guide
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme)" data-md-color-scheme="default" data-md-color-primary="green" data-md-color-accent="green"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-sun-moon" viewBox="0 0 24 24"><path d="M12 2v2M14.837 16.385a6 6 0 1 1-7.223-7.222c.624-.147.97.66.715 1.248a4 4 0 0 0 5.26 5.259c.589-.255 1.396.09 1.248.715M16 12a4 4 0 0 0-4-4M19 5l-1.256 1.256M20 12h2"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="green" data-md-color-accent="green"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_2" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="green" data-md-color-accent="green"  aria-label="Switch to system preference"  type="radio" name="__palette" id="__palette_2">
+    
+      <label class="md-header__button md-icon" title="Switch to system preference" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search" aria-label="Search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        <a href="https://github.com/paperless-ngx/paperless-ngx" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    paperless-ngx/paperless-ngx
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="./.." class="md-tabs__link">
+        
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../setup/" class="md-tabs__link">
+        
+  
+  Setup
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../usage/" class="md-tabs__link">
+        
+  
+  Basic Usage
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../configuration/" class="md-tabs__link">
+        
+  
+  Configuration
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+      
+    
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../administration/" class="md-tabs__link">
+          
+  
+  Administration
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../advanced_usage/" class="md-tabs__link">
+        
+  
+  Advanced Topics
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../api/" class="md-tabs__link">
+        
+  
+  REST API
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../development/" class="md-tabs__link">
+        
+  
+  Development
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../faq/" class="md-tabs__link">
+        
+  
+  FAQs
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../troubleshooting/" class="md-tabs__link">
+        
+  
+  Troubleshooting
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../changelog/" class="md-tabs__link">
+        
+  
+  Changelog
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+  
+
+<nav class="md-nav md-nav--primary md-nav--lifted md-nav--integrated" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="./.." title="Paperless-ngx" class="md-nav__button md-logo" aria-label="Paperless-ngx" data-md-component="logo">
+      
+  <img src="../assets/logo_leaf_white.svg" alt="Paperless-ngx">
+
+    </a>
+    Paperless-ngx
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/paperless-ngx/paperless-ngx" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    paperless-ngx/paperless-ngx
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Home
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Setup
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../usage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Basic Usage
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Configuration
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Administration
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_5">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Administration
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../administration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Administration
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  v3 Migration Guide
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  v3 Migration Guide
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#pre-requisites" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Pre-Requisites
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#secret-key-is-now-required" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Secret Key is Now Required
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Secret Key is Now Required">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#action-required" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Action Required
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#consumer-settings-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Consumer Settings Changes
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Consumer Settings Changes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#summary" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Summary
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#duplicate-handling-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Duplicate Handling Changes
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#encryption-support" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Encryption Support
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#barcode-scanner-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Barcode Scanner Changes
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Barcode Scanner Changes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#summary_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Summary
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#action-required_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Action Required
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#database-engine" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Database Engine
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Database Engine">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#action-required_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Action Required
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#database-advanced-options" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Database Advanced Options
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Database Advanced Options">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#action-required_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Action Required
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ocr-and-archive-file-generation-settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        OCR and Archive File Generation Settings
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="OCR and Archive File Generation Settings">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#removed-settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Removed settings
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-changed-and-why" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        What changed and why
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#database-configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Database configuration
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#action-required_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Action Required
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#remote-ocr-parser" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Remote OCR parser
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#search-index-whoosh-tantivy" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Search Index (Whoosh -&gt; Tantivy)
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Search Index (Whoosh -&gt; Tantivy)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#note-and-custom-field-search-syntax" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Note and custom field search syntax
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#openid-connect-token-endpoint-authentication" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        OpenID Connect Token Endpoint Authentication
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="OpenID Connect Token Endpoint Authentication">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#action-required_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Action Required
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#task-history-cleared-on-upgrade" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Task History Cleared on Upgrade
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#consume-script-positional-arguments-removed" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Consume Script Positional Arguments Removed
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Consume Script Positional Arguments Removed">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#pre-consumption-script" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Pre-consumption script
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#post-consumption-script" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Post-consumption script
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#action-required_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Action Required
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reverse-proxy-and-login-rate-limiting" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Reverse Proxy and Login Rate Limiting
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#minimum-cpu-requirements-numpy-baseline" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Minimum CPU Requirements (NumPy Baseline)
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Minimum CPU Requirements (NumPy Baseline)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#affected-hardware" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Affected hardware
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#symptoms" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Symptoms
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#action-required-for-affected-hardware-only" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Action Required (for affected hardware only)
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#database-migrations" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Database Migrations
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Database Migrations">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#action-required_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Action Required
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../advanced_usage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Advanced Topics
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  REST API
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Development
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  FAQs
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Troubleshooting
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Changelog
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+                
+
+
+
+  
+
+
+  <nav class="md-path" aria-label="Navigation" >
+    <ol class="md-path__list">
+      
+        
+  
+  
+    <li class="md-path__item">
+      <a href="./.." class="md-path__link">
+        
+  
+  <span class="md-ellipsis">
+    Home
+  </span>
+
+      </a>
+    </li>
+  
+
+      
+      
+        
+  
+  
+    
+    
+    
+    
+    
+      <li class="md-path__item">
+        <a href="../administration/" class="md-path__link">
+          
+  
+  <span class="md-ellipsis">
+    Administration
+  </span>
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ol>
+  </nav>
+
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+  
+  
+
+
+<h1 id="v3-migration-guide">v3 Migration Guide</h1>
+<h2 id="pre-requisites">Pre-Requisites</h2>
+<p>Upgrading to Paperless-ngx v3 can only be performed from version 2.20.15. If you are running an older version, please upgrade to v2.20.15 before proceeding with the v3 upgrade.</p>
+<h2 id="secret-key-is-now-required">Secret Key is Now Required</h2>
+<p>The <code>PAPERLESS_SECRET_KEY</code> environment variable is now required. This is a critical security setting used for cryptographic signing and should be set to a long, random value.</p>
+<h3 id="action-required">Action Required</h3>
+<p>If you are upgrading an existing installation, you must now set <code>PAPERLESS_SECRET_KEY</code> explicitly.</p>
+<p>If your installation was relying on the previous built-in default key, you have two options:</p>
+<ul>
+<li>Set <code>PAPERLESS_SECRET_KEY</code> to that previous value to preserve existing sessions and tokens.</li>
+<li>Set <code>PAPERLESS_SECRET_KEY</code> to a new random value to improve security, understanding that this will invalidate existing sessions and other signed tokens.</li>
+</ul>
+<p>For new installations, or if you choose to rotate the key, you may generate a new secret key with:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>python3<span class="w"> </span>-c<span class="w"> </span><span class="s2">&quot;import secrets; print(secrets.token_urlsafe(64))&quot;</span>
+</code></pre></div>
+<h2 id="consumer-settings-changes">Consumer Settings Changes</h2>
+<p>The v3 consumer command uses a <a href="https://watchfiles.helpmanual.io/">different library</a> to unify
+the watching for new files in the consume directory. For the user, this removes several configuration options related to delays and retries
+and replaces with a single unified setting. It also adjusts how the consumer ignore filtering happens, replaced <code>fnmatch</code> with <code>regex</code> and
+separating the directory ignore from the file ignore.</p>
+<h3 id="summary">Summary</h3>
+<table>
+<thead>
+<tr>
+<th>Old Setting</th>
+<th>New Setting</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>CONSUMER_POLLING</code></td>
+<td><a href="../configuration/#PAPERLESS_CONSUMER_POLLING_INTERVAL"><code>CONSUMER_POLLING_INTERVAL</code></a></td>
+<td>Renamed for clarity</td>
+</tr>
+<tr>
+<td><code>CONSUMER_INOTIFY_DELAY</code></td>
+<td><a href="../configuration/#PAPERLESS_CONSUMER_STABILITY_DELAY"><code>CONSUMER_STABILITY_DELAY</code></a></td>
+<td>Unified for all modes</td>
+</tr>
+<tr>
+<td><code>CONSUMER_POLLING_DELAY</code></td>
+<td><em>Removed</em></td>
+<td>Use <code>CONSUMER_STABILITY_DELAY</code></td>
+</tr>
+<tr>
+<td><code>CONSUMER_POLLING_RETRY_COUNT</code></td>
+<td><em>Removed</em></td>
+<td>Automatic with stability tracking</td>
+</tr>
+<tr>
+<td><code>CONSUMER_IGNORE_PATTERNS</code></td>
+<td><a href="../configuration/#PAPERLESS_CONSUMER_IGNORE_PATTERNS"><code>CONSUMER_IGNORE_PATTERNS</code></a></td>
+<td><strong>Now regex, not fnmatch</strong>; user patterns are added to (not replacing) default ones</td>
+</tr>
+<tr>
+<td><em>New</em></td>
+<td><a href="../configuration/#PAPERLESS_CONSUMER_IGNORE_DIRS"><code>CONSUMER_IGNORE_DIRS</code></a></td>
+<td>Additional directories to ignore; user entries are added to (not replacing) defaults</td>
+</tr>
+</tbody>
+</table>
+<h2 id="duplicate-handling-changes">Duplicate Handling Changes</h2>
+<p>Paperless-ngx v3 no longer rejects duplicate documents by default. Instead, it now allows duplicates but adds a way to identify them via the UI. To (re-)enable duplicate rejection, set <code>PAPERLESS_CONSUMER_DELETE_DUPLICATES=true</code> in your environment.</p>
+<h2 id="encryption-support">Encryption Support</h2>
+<p>Document and thumbnail encryption is no longer supported. This was previously deprecated in <a href="https://github.com/paperless-ngx/paperless-ngx/blob/dev/docs/changelog.md#paperless-ng-093">paperless-ng 0.9.3</a></p>
+<p>Users must decrypt their document using the <code>decrypt_documents</code> command before upgrading.</p>
+<h2 id="barcode-scanner-changes">Barcode Scanner Changes</h2>
+<p>Support for <a href="https://github.com/NaturalHistoryMuseum/pyzbar">pyzbar</a> has been removed. The underlying libzbar library has
+seen no updates in 16 years and is largely unmaintained, and the pyzbar Python wrapper last saw a release in March 2022. In
+practice, pyzbar struggled with barcode detection reliability, particularly on skewed, low-contrast, or partially
+obscured barcodes. <a href="https://github.com/zxing-cpp/zxing-cpp">zxing-cpp</a> is actively maintained, significantly more
+reliable at finding barcodes, and now ships pre-built wheels for both x86_64 and arm64, removing the need to build the library.</p>
+<p>The <code>CONSUMER_BARCODE_SCANNER</code> setting has been removed. zxing-cpp is now the only backend.</p>
+<h3 id="summary_1">Summary</h3>
+<table>
+<thead>
+<tr>
+<th>Old Setting</th>
+<th>New Setting</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>CONSUMER_BARCODE_SCANNER</code></td>
+<td><em>Removed</em></td>
+<td>zxing-cpp is now the only backend</td>
+</tr>
+</tbody>
+</table>
+<h3 id="action-required_1">Action Required</h3>
+<ul>
+<li>If you were already using <code>CONSUMER_BARCODE_SCANNER=ZXING</code>, simply remove the setting.</li>
+<li>If you had <code>CONSUMER_BARCODE_SCANNER=PYZBAR</code> or were using the default, no functional changes are needed beyond
+  removing the setting. zxing-cpp supports all the same barcode formats and you should see improved detection
+  reliability.</li>
+<li>The <code>libzbar0</code> / <code>libzbar-dev</code> system packages are no longer required and can be removed from any custom Docker
+  images or host installations.</li>
+</ul>
+<h2 id="database-engine">Database Engine</h2>
+<p><code>PAPERLESS_DBENGINE</code> is now required to use PostgreSQL or MariaDB. Previously, the
+engine was inferred from the presence of <code>PAPERLESS_DBHOST</code>, with <code>PAPERLESS_DBENGINE</code>
+only needed to select MariaDB over PostgreSQL.</p>
+<p>SQLite users require no changes, though they may explicitly set their engine if desired.</p>
+<h4 id="action-required_2">Action Required</h4>
+<p>PostgreSQL and MariaDB users must add <code>PAPERLESS_DBENGINE</code> to their environment:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="c1"># v2 (PostgreSQL inferred from PAPERLESS_DBHOST)</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="nt">PAPERLESS_DBHOST</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">postgres</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="c1"># v3 (engine must be explicit)</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="nt">PAPERLESS_DBENGINE</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">postgresql</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="nt">PAPERLESS_DBHOST</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">postgres</span>
+</code></pre></div>
+<p>See <a href="../configuration/#PAPERLESS_DBENGINE"><code>PAPERLESS_DBENGINE</code></a> for accepted values.</p>
+<h2 id="database-advanced-options">Database Advanced Options</h2>
+<p>The individual SSL, timeout, and pooling variables have been removed in favor of a
+single <a href="../configuration/#PAPERLESS_DB_OPTIONS"><code>PAPERLESS_DB_OPTIONS</code></a> string. This
+consolidates a growing set of engine-specific variables into one place, and allows
+any option supported by the underlying database driver to be set without requiring a
+dedicated environment variable for each.</p>
+<p>The removed variables and their replacements are:</p>
+<table>
+<thead>
+<tr>
+<th>Removed Variable</th>
+<th>Replacement in <code>PAPERLESS_DB_OPTIONS</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PAPERLESS_DBSSLMODE</code></td>
+<td><code>sslmode=&lt;value&gt;</code> (PostgreSQL) or <code>ssl_mode=&lt;value&gt;</code> (MariaDB)</td>
+</tr>
+<tr>
+<td><code>PAPERLESS_DBSSLROOTCERT</code></td>
+<td><code>sslrootcert=&lt;path&gt;</code> (PostgreSQL) or <code>ssl.ca=&lt;path&gt;</code> (MariaDB)</td>
+</tr>
+<tr>
+<td><code>PAPERLESS_DBSSLCERT</code></td>
+<td><code>sslcert=&lt;path&gt;</code> (PostgreSQL) or <code>ssl.cert=&lt;path&gt;</code> (MariaDB)</td>
+</tr>
+<tr>
+<td><code>PAPERLESS_DBSSLKEY</code></td>
+<td><code>sslkey=&lt;path&gt;</code> (PostgreSQL) or <code>ssl.key=&lt;path&gt;</code> (MariaDB)</td>
+</tr>
+<tr>
+<td><code>PAPERLESS_DB_POOLSIZE</code></td>
+<td><code>pool.max_size=&lt;value&gt;</code> (PostgreSQL only)</td>
+</tr>
+<tr>
+<td><code>PAPERLESS_DB_TIMEOUT</code></td>
+<td><code>timeout=&lt;value&gt;</code> (SQLite) or <code>connect_timeout=&lt;value&gt;</code> (PostgreSQL/MariaDB)</td>
+</tr>
+</tbody>
+</table>
+<p>The deprecated variables will continue to function for now but will be removed in a
+future release. A deprecation warning is logged at startup for each deprecated variable
+that is still set.</p>
+<h4 id="action-required_3">Action Required</h4>
+<p>Users with any of the deprecated variables set should migrate to <code>PAPERLESS_DB_OPTIONS</code>.
+Multiple options are combined in a single value:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nv">PAPERLESS_DB_OPTIONS</span><span class="o">=</span><span class="s2">&quot;sslmode=require,sslrootcert=/certs/ca.pem,pool.max_size=10&quot;</span>
+</code></pre></div>
+<h2 id="ocr-and-archive-file-generation-settings">OCR and Archive File Generation Settings</h2>
+<p>The settings that control OCR behaviour and archive file generation have been redesigned. The old settings that coupled these two concerns together are <strong>removed</strong> - old values are not silently honoured; a startup warning is logged if any removed variable is still set in your environment.</p>
+<h3 id="removed-settings">Removed settings</h3>
+<table>
+<thead>
+<tr>
+<th>Removed Setting</th>
+<th>Replacement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PAPERLESS_OCR_MODE=skip</code></td>
+<td><code>PAPERLESS_OCR_MODE=auto</code> (new default)</td>
+</tr>
+<tr>
+<td><code>PAPERLESS_OCR_MODE=skip_noarchive</code></td>
+<td><code>PAPERLESS_OCR_MODE=auto</code> + <code>PAPERLESS_ARCHIVE_FILE_GENERATION=never</code></td>
+</tr>
+<tr>
+<td><code>PAPERLESS_OCR_SKIP_ARCHIVE_FILE=never</code></td>
+<td><code>PAPERLESS_ARCHIVE_FILE_GENERATION=always</code></td>
+</tr>
+<tr>
+<td><code>PAPERLESS_OCR_SKIP_ARCHIVE_FILE=with_text</code></td>
+<td><code>PAPERLESS_ARCHIVE_FILE_GENERATION=auto</code> (new default)</td>
+</tr>
+<tr>
+<td><code>PAPERLESS_OCR_SKIP_ARCHIVE_FILE=always</code></td>
+<td><code>PAPERLESS_ARCHIVE_FILE_GENERATION=never</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="what-changed-and-why">What changed and why</h3>
+<p>Previously, <code>OCR_MODE</code> conflated two independent concerns: whether to run OCR and whether to produce an archive. <code>skip</code> meant "skip OCR if text exists, but always produce an archive". <code>skip_noarchive</code> meant "skip OCR if text exists, and also skip the archive". This made it impossible to, for example, disable OCR entirely while still producing archives.</p>
+<p>The new settings are independent:</p>
+<ul>
+<li><a href="../configuration/#PAPERLESS_OCR_MODE"><code>PAPERLESS_OCR_MODE</code></a> controls OCR: <code>auto</code> (default), <code>force</code>, <code>redo</code>, <code>off</code>.</li>
+<li><a href="../configuration/#PAPERLESS_ARCHIVE_FILE_GENERATION"><code>PAPERLESS_ARCHIVE_FILE_GENERATION</code></a> controls archive production: <code>auto</code> (default), <code>always</code>, <code>never</code>.</li>
+</ul>
+<h3 id="database-configuration">Database configuration</h3>
+<p>If you changed OCR settings via the admin UI (ApplicationConfiguration), the database values are <strong>migrated automatically</strong> during the upgrade. <code>mode</code> values (<code>skip</code> / <code>skip_noarchive</code>) are mapped to their new equivalents and explicit <code>skip_archive_file</code> values are converted to the new <code>archive_file_generation</code> field. Users who relied on the old defaults must set <code>archive_file_generation</code> to <code>always</code> to preserve the v2 behaviour of always creating an archive. After upgrading, review the OCR settings in the admin UI to confirm the migrated values match your intent.</p>
+<h3 id="action-required_4">Action Required</h3>
+<p>Remove any <code>PAPERLESS_OCR_SKIP_ARCHIVE_FILE</code> variable from your environment. If you relied on <code>OCR_MODE=skip</code> or <code>OCR_MODE=skip_noarchive</code>, update accordingly:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="c1"># v2: skip OCR when text present, always archive</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="nv">PAPERLESS_OCR_MODE</span><span class="o">=</span>skip
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="c1"># v3: equivalent</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="nv">PAPERLESS_OCR_MODE</span><span class="o">=</span>auto
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="nv">PAPERLESS_ARCHIVE_FILE_GENERATION</span><span class="o">=</span>always
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="c1"># v2: skip OCR when text present, skip archive too</span>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="nv">PAPERLESS_OCR_MODE</span><span class="o">=</span>skip_noarchive
+<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="c1"># v3: equivalent</span>
+<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="nv">PAPERLESS_OCR_MODE</span><span class="o">=</span>auto
+<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="nv">PAPERLESS_ARCHIVE_FILE_GENERATION</span><span class="o">=</span>never
+<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a>
+<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="c1"># v2: always skip archive</span>
+<a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a><span class="nv">PAPERLESS_OCR_SKIP_ARCHIVE_FILE</span><span class="o">=</span>always
+<a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a><span class="c1"># v3: equivalent</span>
+<a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a><span class="nv">PAPERLESS_ARCHIVE_FILE_GENERATION</span><span class="o">=</span>never
+<a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a>
+<a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a><span class="c1"># v2: skip archive only for born-digital docs</span>
+<a id="__codelineno-3-19" name="__codelineno-3-19" href="#__codelineno-3-19"></a><span class="nv">PAPERLESS_OCR_SKIP_ARCHIVE_FILE</span><span class="o">=</span>with_text
+<a id="__codelineno-3-20" name="__codelineno-3-20" href="#__codelineno-3-20"></a><span class="c1"># v3: equivalent (auto is the new default)</span>
+<a id="__codelineno-3-21" name="__codelineno-3-21" href="#__codelineno-3-21"></a><span class="nv">PAPERLESS_ARCHIVE_FILE_GENERATION</span><span class="o">=</span>auto
+</code></pre></div>
+<h3 id="remote-ocr-parser">Remote OCR parser</h3>
+<p>If you use the <strong>remote OCR parser</strong> (Azure AI), <code>ARCHIVE_FILE_GENERATION</code> is
+honored the same way as for the local engine: when no archive is requested
+(<code>never</code>, or <code>auto</code> with a born-digital PDF), the remote engine is skipped
+entirely and locally-extracted text is used instead, avoiding an unnecessary
+API call and a duplicate text layer.</p>
+<h2 id="search-index-whoosh-tantivy">Search Index (Whoosh -&gt; Tantivy)</h2>
+<p>The full-text search backend has been replaced with <a href="https://github.com/quickwit-oss/tantivy">Tantivy</a>.
+The index format is incompatible with Whoosh, so <strong>the search index is automatically rebuilt from
+scratch on first startup after upgrading</strong>. No manual action is required for the rebuild itself.</p>
+<h3 id="note-and-custom-field-search-syntax">Note and custom field search syntax</h3>
+<p>The old Whoosh index exposed <code>note</code> and <code>custom_field</code> as flat text fields that were included in
+unqualified searches (e.g. just typing <code>invoice</code> would match note content). With Tantivy these are
+now structured JSON fields accessed via dotted paths:</p>
+<table>
+<thead>
+<tr>
+<th>Old syntax</th>
+<th>New syntax</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>note:query</code></td>
+<td><code>notes.note:query</code></td>
+</tr>
+<tr>
+<td><code>custom_field:query</code></td>
+<td><code>custom_fields.value:query</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Saved views are migrated automatically.</strong> Any saved view filter rule that used an explicit
+<code>note:</code> or <code>custom_field:</code> field prefix in a fulltext query is rewritten to the new syntax by a
+data migration that runs on upgrade.</p>
+<p><strong>Unqualified queries are not migrated.</strong> If you had a saved view with a plain search term (e.g.
+<code>invoice</code>) that happened to match note content or custom field values, it will no longer return
+those matches. Update those queries to use the explicit prefix, for example:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>invoice OR notes.note:invoice OR custom_fields.value:invoice
+</code></pre></div>
+<p>Custom field names can also be searched with <code>custom_fields.name:fieldname</code>.</p>
+<h2 id="openid-connect-token-endpoint-authentication">OpenID Connect Token Endpoint Authentication</h2>
+<p>Some existing OpenID Connect setups may require an explicit token endpoint authentication method after upgrading to v3.</p>
+<h4 id="action-required_5">Action Required</h4>
+<p>If OIDC login fails at the callback with an <code>invalid_client</code> error, add <code>token_auth_method</code> to the provider <code>settings</code> in
+<a href="../configuration/#PAPERLESS_SOCIALACCOUNT_PROVIDERS"><code>PAPERLESS_SOCIALACCOUNT_PROVIDERS</code></a>.</p>
+<p>For example:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="p">{</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">  </span><span class="nt">&quot;openid_connect&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="w">    </span><span class="nt">&quot;APPS&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="w">      </span><span class="p">{</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="w">        </span><span class="err">...</span>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="w">        </span><span class="nt">&quot;settings&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="w">          </span><span class="nt">&quot;server_url&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;https://login.example.com&quot;</span><span class="p">,</span>
+<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="w">          </span><span class="nt">&quot;token_auth_method&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;client_secret_basic&quot;</span>
+<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="w">        </span><span class="p">}</span>
+<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="w">      </span><span class="p">}</span>
+<a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a><span class="w">    </span><span class="p">]</span>
+<a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a><span class="w">  </span><span class="p">}</span>
+<a id="__codelineno-5-13" name="__codelineno-5-13" href="#__codelineno-5-13"></a><span class="p">}</span>
+</code></pre></div>
+<h2 id="task-history-cleared-on-upgrade">Task History Cleared on Upgrade</h2>
+<p>The task tracking system has been redesigned in this release. All existing task history records are dropped from the database during the upgrade. Previously completed, failed, or acknowledged tasks will no longer appear in the task list after upgrading.</p>
+<p>No user action is required.</p>
+<h2 id="consume-script-positional-arguments-removed">Consume Script Positional Arguments Removed</h2>
+<p>Pre- and post-consumption scripts no longer receive positional arguments. All information is
+now passed exclusively via environment variables, which have been available since earlier versions.</p>
+<h3 id="pre-consumption-script">Pre-consumption script</h3>
+<p>Previously, the original file path was passed as <code>$1</code>. It is now only available as
+<code>DOCUMENT_SOURCE_PATH</code>.</p>
+<p><strong>Before:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="ch">#!/usr/bin/env bash</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="c1"># $1 was the original file path</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>process_document<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$1</span><span class="s2">&quot;</span>
+</code></pre></div>
+<p><strong>After:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="ch">#!/usr/bin/env bash</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>process_document<span class="w"> </span><span class="s2">&quot;</span><span class="si">${</span><span class="nv">DOCUMENT_SOURCE_PATH</span><span class="si">}</span><span class="s2">&quot;</span>
+</code></pre></div>
+<h3 id="post-consumption-script">Post-consumption script</h3>
+<p>Previously, document metadata was passed as positional arguments <code>$1</code> through <code>$8</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>Environment Variable Equivalent</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>$1</code></td>
+<td><code>DOCUMENT_ID</code></td>
+</tr>
+<tr>
+<td><code>$2</code></td>
+<td><code>DOCUMENT_FILE_NAME</code></td>
+</tr>
+<tr>
+<td><code>$3</code></td>
+<td><code>DOCUMENT_SOURCE_PATH</code></td>
+</tr>
+<tr>
+<td><code>$4</code></td>
+<td><code>DOCUMENT_THUMBNAIL_PATH</code></td>
+</tr>
+<tr>
+<td><code>$5</code></td>
+<td><code>DOCUMENT_DOWNLOAD_URL</code></td>
+</tr>
+<tr>
+<td><code>$6</code></td>
+<td><code>DOCUMENT_THUMBNAIL_URL</code></td>
+</tr>
+<tr>
+<td><code>$7</code></td>
+<td><code>DOCUMENT_CORRESPONDENT</code></td>
+</tr>
+<tr>
+<td><code>$8</code></td>
+<td><code>DOCUMENT_TAGS</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Before:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="ch">#!/usr/bin/env bash</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="nv">DOCUMENT_ID</span><span class="o">=</span><span class="nv">$1</span>
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="nv">CORRESPONDENT</span><span class="o">=</span><span class="nv">$7</span>
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="nv">TAGS</span><span class="o">=</span><span class="nv">$8</span>
+</code></pre></div>
+<p><strong>After:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="ch">#!/usr/bin/env bash</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="c1"># Use environment variables directly</span>
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;Document </span><span class="si">${</span><span class="nv">DOCUMENT_ID</span><span class="si">}</span><span class="s2"> from </span><span class="si">${</span><span class="nv">DOCUMENT_CORRESPONDENT</span><span class="si">}</span><span class="s2"> tagged: </span><span class="si">${</span><span class="nv">DOCUMENT_TAGS</span><span class="si">}</span><span class="s2">&quot;</span>
+</code></pre></div>
+<h3 id="action-required_6">Action Required</h3>
+<p>Update any pre- or post-consumption scripts that read <code>$1</code>, <code>$2</code>, etc. to use the
+corresponding environment variables instead. Environment variables have been the preferred
+option since v1.8.0.</p>
+<h2 id="reverse-proxy-and-login-rate-limiting">Reverse Proxy and Login Rate Limiting</h2>
+<p>Allauth changed how it determines the client IP address for login rate limiting. Users running
+behind a reverse proxy may need to set
+<a href="../configuration/#PAPERLESS_TRUSTED_PROXIES"><code>PAPERLESS_TRUSTED_PROXIES</code></a>,
+<a href="../configuration/#PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT"><code>PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT</code></a>,
+<a href="../configuration/#PAPERLESS_ALLAUTH_TRUSTED_CLIENT_IP_HEADER"><code>PAPERLESS_ALLAUTH_TRUSTED_CLIENT_IP_HEADER</code></a>,
+or a combination of these settings to avoid <code>403 Forbidden</code> errors on login.
+The proxy count is the number of proxy hops in <code>X-Forwarded-For</code>, which may
+differ from the number of configured proxy IP addresses.</p>
+<h2 id="minimum-cpu-requirements-numpy-baseline">Minimum CPU Requirements (NumPy Baseline)</h2>
+<p>Starting with NumPy 2.4.0, official <code>manylinux</code> x86_64 wheels are compiled with a minimum
+CPU baseline of <code>x86-64-v2</code>, which requires SSE3, SSSE3, SSE4.1, SSE4.2, POPCNT, and
+CMPXCHG16B. This is a <a href="https://github.com/numpy/numpy/issues/27851">deliberate upstream change</a>
+citing that these instructions have been present in over 99.7% of CPUs since 2008
+(<a href="https://en.wikipedia.org/wiki/Nehalem_(microarchitecture)">Intel</a>) or 2011
+(<a href="https://en.wikipedia.org/wiki/Bulldozer_(microarchitecture)">AMD</a>).</p>
+<p>NumPy is a dependency of the document classifier (via scikit-learn), so any CPU that
+predates SSE4.2 support will crash with <code>SIGILL</code> (illegal instruction) when the classifier
+is loaded or trained, regardless of whether AI features are enabled.</p>
+<p>This differs from NumPy's optional SIMD dispatch (e.g. AVX2, AVX512), which is detected and
+selected safely at runtime - the <code>x86-64-v2</code> requirement above is a hard floor baked into the
+wheel, with no runtime fallback.</p>
+<h3 id="affected-hardware">Affected hardware</h3>
+<p>CPUs older than roughly 2008 (Intel) or 2011 (AMD) that lack SSE4.2 support. This is more
+likely to affect low-power or embedded hardware - e.g. early Atom, Celeron, or pre-Bulldozer
+AMD chips - than typical desktop or server hardware from the last decade.</p>
+<p>Check for SSE4.2 support with:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>grep<span class="w"> </span>-o<span class="w"> </span>-m1<span class="w"> </span>sse4_2<span class="w"> </span>/proc/cpuinfo
+</code></pre></div>
+<p>If this prints nothing, your CPU is affected.</p>
+<h3 id="symptoms">Symptoms</h3>
+<p>The Celery worker (and potentially the web server) repeatedly crashes and restarts with a
+<code>SIGILL</code> error, typically visible in <code>dmesg</code>/<code>journalctl</code> as a <code>trap invalid opcode</code> inside
+<code>_multiarray_umath...so</code>. Because the classifier is trained on a periodic schedule
+(hourly, by default), affected instances see intermittent, hard-to-reproduce document
+consumption failures whenever that scheduled task runs and takes down the worker process
+mid-task.</p>
+<h3 id="action-required-for-affected-hardware-only">Action Required (for affected hardware only)</h3>
+<p>There is no way to make the classifier itself work on such CPUs - it requires an unofficial
+NumPy build with <code>cpu-baseline=none</code>, which is not something we can ship. The practical
+path forward is to stop the classifier from ever loading or training, which avoids
+importing NumPy at all:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="nv">PAPERLESS_TRAIN_TASK_CRON</span><span class="o">=</span>disable
+</code></pre></div>
+<p>This disables the periodic classifier training task (see
+<a href="../configuration/#PAPERLESS_TRAIN_TASK_CRON"><code>PAPERLESS_TRAIN_TASK_CRON</code></a>). Automatic
+matching based on the classifier (suggested correspondents, document types, tags, and
+storage paths from trained rules) will no longer be available, but rule-based matching is
+unaffected, and document consumption itself will no longer be at risk of crashing the
+worker.</p>
+<h2 id="database-migrations">Database Migrations</h2>
+<p>Some integer fields have been changed to smaller types to reduce database size. If you have any <code>MailRule</code> records with a <code>maximum_age</code> greater than 32767, they will be clamped to 32767 during the migration to avoid errors during migration.</p>
+<h3 id="action-required_7">Action Required</h3>
+<p>No user action is required. The migration will automatically clamp any <code>MailRule.maximum_age</code> values greater than 32767 to 32767 during the migration process.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../administration/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Administration">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Administration
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../advanced_usage/" class="md-footer__link md-footer__link--next" aria-label="Next: Advanced Topics">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Advanced Topics
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright &copy; 2016 - 2026 Daniel Quinn, Jonas Winkler, and the Paperless-ngx team
+
+    </div>
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://github.com/paperless-ngx/paperless-ngx" target="_blank" rel="noopener" title="github.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+    </a>
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://hub.docker.com/r/paperlessngx/paperless-ngx" target="_blank" rel="noopener" title="hub.docker.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M349.9 236.3h-66.1v-59.4h66.1zm0-204.3h-66.1v60.7h66.1zm78.2 144.8H362v59.4h66.1zm-156.3-72.1h-66.1v60.1h66.1zm78.1 0h-66.1v60.1h66.1zm276.8 100c-14.4-9.7-47.6-13.2-73.1-8.4-3.3-24-16.7-44.9-41.1-63.7l-14-9.3-9.3 14c-18.4 27.8-23.4 73.6-3.7 103.8-8.7 4.7-25.8 11.1-48.4 10.7H2.4c-8.7 50.8 5.8 116.8 44 162.1 37.1 43.9 92.7 66.2 165.4 66.2 157.4 0 273.9-72.5 328.4-204.2 21.4.4 67.6.1 91.3-45.2 1.5-2.5 6.6-13.2 8.5-17.1zm-511.1-27.9h-66v59.4h66.1v-59.4zm78.1 0h-66.1v59.4h66.1zm78.1 0h-66.1v59.4h66.1zm-78.1-72.1h-66.1v60.1h66.1z"/></svg>
+    </a>
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://matrix.to/#/#paperless:matrix.org" target="_blank" rel="noopener" title="matrix.to" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 3c5.5 0 10 3.58 10 8s-4.5 8-10 8c-1.24 0-2.43-.18-3.53-.5C5.55 21 2 21 2 21c2.33-2.33 2.7-3.9 2.75-4.5C3.05 15.07 2 13.13 2 11c0-4.42 4.5-8 10-8"/></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"..","features":["announce.dismiss","content.code.annotate","content.code.copy","content.code.select","content.footnote.tooltips","navigation.footer","navigation.instant","navigation.instant.prefetch","navigation.path","navigation.sections","navigation.tabs","navigation.top","navigation.tracking","search.highlight","toc.integrate"],"redirect":null,"search":"../assets/javascripts/workers/search.7d14d953.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.c04ba553.min.js"></script>
+      
+    
+  </body>
+</html>

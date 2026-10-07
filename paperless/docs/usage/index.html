@@ -1,0 +1,3166 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Documentation for the Paperless-ngx document management system software.">
+      
+      
+        <meta name="author" content="the Paperless-ngx team">
+      
+      
+        <link rel="canonical" href="https://docs.paperless-ngx.com/usage/">
+      
+      
+        <link rel="prev" href="../setup/">
+      
+      
+        <link rel="next" href="../configuration/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/favicon.png">
+      <meta name="generator" content="zensical-0.0.65">
+    
+    
+      
+        <title>Basic Usage - Paperless-ngx</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../assets/stylesheets/modern/main.40d3fdbb.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../assets/stylesheets/modern/palette.812a03bb.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,500,500i,700,700i%7CRoboto+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/extra.css">
+    
+    <script>__md_scope=new URL("..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce(((e,t)=>(e<<5)-e+t.charCodeAt(0)),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="green" data-md-color-accent="green">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-label="Navigation"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#usage" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="./.." title="Paperless-ngx" class="md-header__button md-logo" aria-label="Paperless-ngx" data-md-component="logo">
+      
+  <img src="../assets/logo_leaf_white.svg" alt="Paperless-ngx">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer" aria-label="Navigation">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Paperless-ngx
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Basic Usage
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme)" data-md-color-scheme="default" data-md-color-primary="green" data-md-color-accent="green"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-sun-moon" viewBox="0 0 24 24"><path d="M12 2v2M14.837 16.385a6 6 0 1 1-7.223-7.222c.624-.147.97.66.715 1.248a4 4 0 0 0 5.26 5.259c.589-.255 1.396.09 1.248.715M16 12a4 4 0 0 0-4-4M19 5l-1.256 1.256M20 12h2"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="green" data-md-color-accent="green"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_2" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="green" data-md-color-accent="green"  aria-label="Switch to system preference"  type="radio" name="__palette" id="__palette_2">
+    
+      <label class="md-header__button md-icon" title="Switch to system preference" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search" aria-label="Search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        <a href="https://github.com/paperless-ngx/paperless-ngx" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    paperless-ngx/paperless-ngx
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="./.." class="md-tabs__link">
+        
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../setup/" class="md-tabs__link">
+        
+  
+  Setup
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    <li class="md-tabs__item md-tabs__item--active">
+      <a href="././" class="md-tabs__link">
+        
+  
+  Basic Usage
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../configuration/" class="md-tabs__link">
+        
+  
+  Configuration
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+      
+    
+    
+    
+      <li class="md-tabs__item">
+        <a href="../administration/" class="md-tabs__link">
+          
+  
+  Administration
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../advanced_usage/" class="md-tabs__link">
+        
+  
+  Advanced Topics
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../api/" class="md-tabs__link">
+        
+  
+  REST API
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../development/" class="md-tabs__link">
+        
+  
+  Development
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../faq/" class="md-tabs__link">
+        
+  
+  FAQs
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../troubleshooting/" class="md-tabs__link">
+        
+  
+  Troubleshooting
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../changelog/" class="md-tabs__link">
+        
+  
+  Changelog
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+  
+
+<nav class="md-nav md-nav--primary md-nav--lifted md-nav--integrated" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="./.." title="Paperless-ngx" class="md-nav__button md-logo" aria-label="Paperless-ngx" data-md-component="logo">
+      
+  <img src="../assets/logo_leaf_white.svg" alt="Paperless-ngx">
+
+    </a>
+    Paperless-ngx
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/paperless-ngx/paperless-ngx" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    paperless-ngx/paperless-ngx
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Home
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Setup
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Basic Usage
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Basic Usage
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#terms-and-definitions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Terms and definitions
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-web-ui" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The Web UI
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The Web UI">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#dashboard" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Dashboard
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#document-list" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Document List
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#document-detail" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Document Detail
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#document-file-versions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Document File Versions
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#management-lists" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Management Lists
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#nested-tags" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Nested Tags
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#adding-documents-to-paperless-ngx" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Adding documents to Paperless-ngx
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Adding documents to Paperless-ngx">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-consumption-directory" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The consumption directory
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#web-ui-upload" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Web UI Upload
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#usage-mobile_upload" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Mobile upload
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#incoming-mail" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Incoming Email
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Incoming Email">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#processed-mail" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Processed Mail
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#oauth-email-setup" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        OAuth Email Setup
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#rest-api" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        REST API
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#duplicate-documents" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Duplicate documents
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#document-suggestions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Document Suggestions
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ai-features" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        AI Features
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="AI Features">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ai-enhanced-suggestions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        AI-Enhanced Suggestions
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#document-chat" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Document Chat
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#sharing-documents-from-paperless-ngx" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Sharing documents from Paperless-ngx
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Sharing documents from Paperless-ngx">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#share-links" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Share Links
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#email-sharing" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Email Sharing
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#permissions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Permissions
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Permissions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#default-permissions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Default permissions
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#users-and-groups" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Users and Groups
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Users and Groups">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#superusers" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Superusers
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#admin-status" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Admin Status
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#global-permissions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Detailed Explanation of Global Permissions
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#object-permissions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Detailed Explanation of Object Permissions
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#password-reset" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Password reset
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#two-factor-authentication" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Two-factor authentication
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#workflows" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Workflows
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Workflows">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#workflow-triggers" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Workflow Triggers
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Workflow Triggers">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#workflow-trigger-types" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Types
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#workflow-trigger-filters" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Filters
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#workflow-actions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Workflow Actions
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Workflow Actions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#workflow-action-types" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Types
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Types">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#workflow-action-assignment" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Assignment
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#workflow-action-removal" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Removal
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#workflow-action-email" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Email
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#workflow-action-webhook" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Webhook
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#workflow-action-move-to-trash" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Move to Trash
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#workflow-action-password-removal" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Password Removal
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#workflow-action-remote-ocr" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Remote OCR
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#workflow-action-apply-ai-suggestions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Apply AI Suggestions
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#workflow-placeholders" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Workflow placeholders
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Workflow placeholders">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#examples" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Examples
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#workflow-permissions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Workflow permissions
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#custom-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Custom Fields
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#pdf-actions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        PDF Actions
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#document-history" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Document History
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#document-trash" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Document Trash
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#basic-searching" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Best practices
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#basic-usage_searching" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Searching
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Searching">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#global-search" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Global search
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#document-searches" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Document searches
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Document searches">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#combining-terms" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Combining terms
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#searching-by-field" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Searching by field
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#wildcards" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Wildcards
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#searching-by-date" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Searching by date
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#searching-custom-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Searching custom fields
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#searching-notes" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Searching notes
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#searching-barcodes" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Searching barcodes
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#keyboard-shortcuts-hotkeys" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Keyboard shortcuts / hotkeys
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#usage-recommended-workflow" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The recommended workflow
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The recommended workflow">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#preparations-in-paperless" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Preparations in paperless
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#processing-of-the-physical-documents" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Processing of the physical documents
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#processing-of-documents-in-paperless" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Processing of documents in paperless
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#task-management" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Task management
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#remote-ocr" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Remote OCR
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#architecture" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Architecture
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Configuration
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Administration
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_5">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Administration
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../administration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Administration
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../migration-v3/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  v3 Migration Guide
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../advanced_usage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Advanced Topics
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  REST API
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Development
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  FAQs
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Troubleshooting
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Changelog
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+                
+
+
+
+  
+
+
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+  
+  
+
+
+<h1 id="usage">Usage</h1>
+<p>Paperless-ngx is an application that manages your personal documents. With
+the (optional) help of a document scanner (see <a href="https://github.com/paperless-ngx/paperless-ngx/wiki/Scanner-&amp;-Software-Recommendations">the scanners wiki</a>), Paperless-ngx transforms your unwieldy
+physical documents into a searchable archive and provides many utilities
+for finding and managing your documents.</p>
+<h2 id="terms-and-definitions">Terms and definitions</h2>
+<p>Paperless essentially consists of two different parts for managing your
+documents:</p>
+<ul>
+<li>The <em>consumer</em> watches a specified folder and adds all documents in
+  that folder to paperless.</li>
+<li>The <em>web server</em> (web UI) provides a UI that you use to manage and
+  search documents.</li>
+</ul>
+<p>Each document has data fields that you can assign to them:</p>
+<ul>
+<li>A <em>Document</em> is a piece of paper that sometimes contains valuable
+  information.</li>
+<li>The <em>correspondent</em> of a document is the person, institution or
+  company that a document either originates from, or is sent to.</li>
+<li>A <em>tag</em> is a label that you can assign to documents. Think of labels
+  as more powerful folders: Multiple documents can be grouped together
+  with a single tag, however, a single document can also have multiple
+  tags. This is not possible with folders. The reason folders are not
+  implemented in paperless is simply that tags are much more versatile
+  than folders.</li>
+<li>A <em>document type</em> is used to demarcate the type of a document such
+  as letter, bank statement, invoice, contract, etc. It is used to
+  identify what a document is about.</li>
+<li>The document <em>storage path</em> is the location where the document files
+  are stored. See <a href="../advanced_usage/#storage-paths">Storage Paths</a> for
+  more information.</li>
+<li>The <em>date added</em> of a document is the date the document was scanned
+  into paperless. You cannot and should not change this date.</li>
+<li>The <em>date created</em> of a document is the date the document was
+  initially issued. This can be the date you bought a product, the
+  date you signed a contract, or the date a letter was sent to you.</li>
+<li>The <em>archive serial number</em> (short: ASN) of a document is the
+  identifier of the document in your physical document binders. See
+  <a href="#usage-recommended-workflow">recommended workflow</a> below.</li>
+<li>The <em>content</em> of a document is the text that was OCR'ed from the
+  document. This text is fed into the search engine and is used for
+  matching tags, correspondents and document types.</li>
+<li>Paperless-ngx also supports <em>custom fields</em> which can be used to
+  store additional metadata about a document.</li>
+</ul>
+<h2 id="the-web-ui">The Web UI</h2>
+<p>The web UI is the primary way to interact with Paperless-ngx. It is a
+single-page application that is built with modern web technologies and
+is designed to be fast and responsive. The web UI includes a robust
+interface for filtering, viewing, searching and editing documents.
+You can also manage tags, correspondents, document types, and other
+settings from the web UI.</p>
+<p>The web UI also includes a 'tour' feature that can be accessed from the
+settings page or from the dashboard for new users. The tour highlights
+some of the key features of the web UI and can be useful for new users.</p>
+<h3 id="dashboard">Dashboard</h3>
+<p>The dashboard is the first page you see when you log in. By default, it
+does not show any documents, but you can add saved views to the dashboard
+to show documents that match certain criteria. The dashboard also includes
+a button to upload documents to Paperless-ngx but you can also drag and
+drop files anywhere in the app to initiate the consumption process.</p>
+<h3 id="document-list">Document List</h3>
+<p>The document list is the primary way to view and interact with your documents.
+You can filter the list by tags, correspondents, document types, and other
+criteria. You can also edit documents in bulk including assigning tags,
+correspondents, document types, and custom fields. Selecting document(s) from
+the list will allow you to perform the various bulk edit operations. The
+document list also includes a search bar that allows you to search for documents
+by title, ASN, and use advanced search syntax.</p>
+<h3 id="document-detail">Document Detail</h3>
+<p>The document detail page shows all the information about a single document.
+You can view the document, edit its metadata, assign tags, correspondents,
+document types, and custom fields. You can also view the document history,
+download the document or share it via a share link.</p>
+<h3 id="document-file-versions">Document File Versions</h3>
+<p>Think of versions as <strong>file history</strong> for a document.</p>
+<ul>
+<li>Versions track the underlying file and extracted text content (OCR/text).</li>
+<li>Metadata such as tags, correspondent, document type, storage path and custom fields stay on the "root" document.</li>
+<li>Version files follow normal filename formatting (including storage paths) and add a <code>_vN</code> suffix (for example <code>_v1</code>, <code>_v2</code>).</li>
+<li>By default, search and document content use the latest version.</li>
+<li>In document detail, selecting a version switches the preview, file metadata and content (and download etc buttons) to that version.</li>
+<li>Deleting a non-root version keeps metadata and falls back to the latest remaining version.</li>
+<li>From the document list, select two or more documents and choose <strong>Merge as versions</strong> to combine them under one entry. Select the root document whose metadata and permissions should be retained; the other selected documents become file versions. The root may already have versions, but documents being added as versions must not have version histories of their own.</li>
+<li>From a document's <strong>Versions</strong> menu, choose <strong>Existing</strong> to search for another document and add it as a version of the current document.</li>
+<li>Documents merged as versions give up their archive serial number. If the root has no ASN of its own it takes the first one, otherwise the ASNs are released and the removal is logged.</li>
+<li>Merging as versions cannot be undone from the UI, and deleting the root document moves its versions to the trash as well.</li>
+</ul>
+<h3 id="management-lists">Management Lists</h3>
+<p>Paperless-ngx includes management lists for tags, correspondents, document types
+and more. These areas allow you to view, add, edit, delete and manage permissions
+for these objects. You can also manage saved views, mail accounts, mail rules,
+workflows and more from the management sections.</p>
+<h3 id="nested-tags">Nested Tags</h3>
+<p>Paperless-ngx v2.19 introduces support for nested tags, allowing you to create a
+hierarchy of tags, which may be useful for organizing your documents. Tags can
+have a 'parent' tag, creating a tree-like structure, to a maximum depth of 5. When
+a tag is added to a document, all of its parent tags are also added automatically
+and similarly, when a tag is removed from a document, all of its child tags are
+also removed. Additionally, assigning a parent to an existing tag will automatically
+update all documents that have this tag assigned, adding the parent tag as well.</p>
+<h2 id="adding-documents-to-paperless-ngx">Adding documents to Paperless-ngx</h2>
+<p>Once you've got Paperless setup, you need to start feeding documents
+into it. When adding documents to paperless, it will perform the
+following operations on your documents:</p>
+<ol>
+<li>OCR the document, if it has no text. Digital documents usually have
+    text, and this step will be skipped for those documents.</li>
+<li>Paperless will create an archivable PDF/A document from your
+    document. If this document is coming from your scanner, it will have
+    embedded selectable text.</li>
+<li>Paperless performs automatic matching of tags, correspondents and
+    types on the document before storing it in the database.</li>
+</ol>
+<div class="admonition tip">
+<p class="admonition-title">Tip</p>
+<p>This process can be configured to fit your needs. If you don't want
+paperless to create archived versions for born-digital documents, set
+<a href="../configuration/#PAPERLESS_ARCHIVE_FILE_GENERATION"><code>PAPERLESS_ARCHIVE_FILE_GENERATION=auto</code></a>
+(the default). To skip archives entirely, use <code>never</code>. Please read the
+<a href="../configuration/#ocr">relevant section in the documentation</a>.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>No matter which options you choose, Paperless will always store the
+original document that it found in the consumption directory or in the
+mail and will never overwrite that document (except when using certain
+document actions, which make that clear). Archived versions are
+stored alongside the original versions. Any files found in the
+consumption directory will stored inside the Paperless-ngx file
+structure and will not be retained in the consumption directory.</p>
+</div>
+<h3 id="the-consumption-directory">The consumption directory</h3>
+<p>The primary method of getting documents into your database is by putting
+them in the consumption directory. The consumer waits patiently, looking
+for new additions to this directory. When it finds them,
+the consumer goes about the process of parsing them with the OCR,
+indexing what it finds, and storing it in the media directory. You should
+think of this folder as a temporary location, as files will be re-created
+inside Paperless-ngx and removed from the consumption folder.</p>
+<p>Getting stuff into this directory is up to you. If you're running
+Paperless on your local computer, you might just want to drag and drop
+files there, but if you're running this on a server and want your
+scanner to automatically push files to this directory, you'll need to
+setup some sort of service to accept the files from the scanner.
+Typically, you're looking at an FTP server like
+<a href="http://www.proftpd.org/">Proftpd</a> or a Windows folder share with
+<a href="https://www.samba.org/">Samba</a>.</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>Files found in the consumption directory that are consumed will be
+removed from the consumption directory and stored inside the
+Paperless-ngx file structure using any settings / storage paths
+you have specified. This action is performed as safely as possible
+but this means it is expected that files in the consumption
+directory will no longer exist (there) after being consumed.</p>
+</div>
+<h3 id="web-ui-upload">Web UI Upload</h3>
+<p>The dashboard has a button to upload documents to paperless or you
+can simply drag a file anywhere into the app to initiate the consumption
+process.</p>
+<h3 id="usage-mobile_upload">Mobile upload</h3>
+<p>Please see <a href="https://github.com/paperless-ngx/paperless-ngx/wiki/Related-Projects">the wiki</a> for a user-maintained list of related projects and
+software (e.g. for mobile devices) that is compatible with Paperless-ngx.</p>
+<h3 id="incoming-mail">Incoming Email</h3>
+<p>You can tell paperless-ngx to consume documents from your email
+accounts. This is a very flexible and powerful feature, if you regularly
+received documents via mail that you need to archive. The mail consumer
+can be configured via the frontend settings (/settings/mail) in the following
+manner:</p>
+<ol>
+<li>Define e-mail accounts.</li>
+<li>Define mail rules for your account.</li>
+</ol>
+<p>These rules perform the following:</p>
+<ol>
+<li>Connect to the mail server.</li>
+<li>Fetch all matching mails (as defined by folder, maximum age and the
+    filters)</li>
+<li>Check if there are any consumable attachments.</li>
+<li>If so, instruct paperless to consume the attachments and optionally
+    use the metadata provided in the rule for the new document.</li>
+<li>If documents were consumed from a mail, the rule action is performed
+    on that mail.</li>
+</ol>
+<p>Paperless will check all emails only once and completely ignore messages
+that do not match your filters. It will also only perform the rule action
+on e-mails that it has consumed documents from. The filename attachment
+patterns can include wildcards and multiple patterns separated by a comma.</p>
+<p>The actions all ensure that the same mail is not consumed twice by
+different means. These are as follows:</p>
+<ul>
+<li><strong>Delete:</strong> Immediately deletes mail that paperless has consumed
+  documents from. Use with caution.</li>
+<li><strong>Mark as read:</strong> Mark consumed mail as read. Paperless will not
+  consume documents from already read mails. If you read a mail before
+  paperless sees it, it will be ignored.</li>
+<li><strong>Flag:</strong> Sets the 'important' flag on mails with consumed
+  documents. Paperless will not consume flagged mails.</li>
+<li><strong>Move to folder:</strong> Moves consumed mails out of the way so that
+  paperless won't consume them again.</li>
+<li><strong>Add custom Tag:</strong> Adds a custom tag to mails with consumed
+  documents (the IMAP standard calls these "keywords"). Paperless
+  will not consume mails already tagged. Not all mail servers support
+  this feature!</li>
+<li><strong>Apple Mail support:</strong> Apple Mail clients allow differently colored tags. For this to work use <code>apple:&lt;color&gt;</code> (e.g. <em>apple:green</em>) as a custom tag. Available colors are <em>red</em>, <em>orange</em>, <em>yellow</em>, <em>blue</em>, <em>green</em>, <em>violet</em> and <em>grey</em>.</li>
+</ul>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>The mail consumer will perform these actions on all mails it has
+consumed documents from. Keep in mind that the actual consumption
+process may fail for some reason, leaving you with missing documents in
+paperless.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>With the correct set of rules, you can completely automate your email
+documents. Create rules for every correspondent you receive digital
+documents from and paperless will read them automatically. The default
+action "mark as read" is pretty tame and will not cause any damage or
+data loss whatsoever.</p>
+<p>You can also setup a special folder in your mail account for paperless
+and use your favorite mail client to move to be consumed mails into that
+folder automatically or manually and tell paperless to move them to yet
+another folder after consumption. It's up to you.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>When defining a mail rule with a folder, you may need to try different
+characters to define how the sub-folders are separated. Common values
+include ".", "/" or "|", but this varies by the mail server.
+Check the documentation for your mail server. In the event of an error
+fetching mail from a certain folder, check the Paperless logs. When a
+folder is not located, Paperless will attempt to list all folders found
+in the account to the Paperless logs.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Paperless will process the rules in the order defined in the admin page.</p>
+<p>You can define catch-all rules and have them executed last to consume
+any documents not matched by previous rules. Such a rule may assign an
+"Unknown mail document" tag to consumed documents so you can inspect
+them further.</p>
+</div>
+<p>Paperless is set up to check your mails every 10 minutes. This can be
+configured via <a href="../configuration/#PAPERLESS_EMAIL_TASK_CRON"><code>PAPERLESS_EMAIL_TASK_CRON</code></a></p>
+<h4 id="processed-mail">Processed Mail</h4>
+<p>Paperless keeps track of emails it has processed in order to avoid processing the same mail multiple times. This uses the message <code>UID</code> provided by the mail server, which should be unique for each message. You can view and manage processed mails from the web UI under Mail &gt; Processed Mails. If you need to re-process a message, you can delete the corresponding processed mail entry, which will allow Paperless-ngx to process the email again the next time the mail fetch task runs.</p>
+<h4 id="oauth-email-setup">OAuth Email Setup</h4>
+<p>Paperless-ngx supports OAuth2 authentication for Gmail and Outlook email accounts. To set up an email account with OAuth2, you will need to create a 'developer' app with the respective provider and obtain the client ID and client secret and set the appropriate <a href="../configuration/#email_oauth">configuration variables</a>. You will also need to set either <a href="../configuration/#PAPERLESS_OAUTH_CALLBACK_BASE_URL"><code>PAPERLESS_OAUTH_CALLBACK_BASE_URL</code></a> or <a href="../configuration/#PAPERLESS_URL"><code>PAPERLESS_URL</code></a> to the correct value for the OAuth2 flow to work correctly.</p>
+<p>Specific instructions for setting up the required 'developer' app with Google or Microsoft are beyond the scope of this documentation, but you can find user-maintained instructions in <a href="https://github.com/paperless-ngx/paperless-ngx/wiki/Email-OAuth-App-Setup">the wiki</a> or by searching the web.</p>
+<p>Once setup, navigating to the email settings page in Paperless-ngx will allow you to add an email account for Gmail or Outlook using OAuth2. After authenticating, you will be presented with the newly-created account where you will need to enter and save your email address. After this, the account will work as any other email account in Paperless-ngx and refreshing tokens will be handled automatically.</p>
+<h3 id="rest-api">REST API</h3>
+<p>You can also submit a document using the REST API, see <a href="../api/#file-uploads">POSTing documents</a>
+for details.</p>
+<h3 id="duplicate-documents">Duplicate documents</h3>
+<p>By default, Paperless-ngx <strong>does not reject duplicates</strong>. If you consume a file whose
+contents match an existing document (same original or archive checksum), the new copy is
+still consumed and a warning is logged.</p>
+<p>When a document has duplicates, a <strong>Duplicates</strong> tab appears on its detail page, listing
+the other documents you can view that share the same content (including any in the trash).
+To find all documents with duplicates, choose <strong>Duplicates</strong> in the document list's text
+filter dropdown, or use <code>has_duplicates=true</code> in the REST API.</p>
+<p>If you would rather reject duplicates at consumption time (the pre-v3 behavior), set
+<a href="../configuration/#PAPERLESS_CONSUMER_DELETE_DUPLICATES"><code>PAPERLESS_CONSUMER_DELETE_DUPLICATES</code></a>
+to <code>true</code>. The duplicate file is then deleted instead of consumed, and the task fails with
+a "Document already exists" message linking to the existing document.</p>
+<h2 id="document-suggestions">Document Suggestions</h2>
+<p>Paperless-ngx can suggest tags, correspondents, document types and storage paths for documents based on the content of the document. This is done using a (non-LLM) machine learning model that is trained on the documents in your database. The suggestions are shown in the document detail page and can be accepted or rejected by the user.</p>
+<p>Suggestions are requested automatically when you open a document that still has an inbox tag. To only request them by pressing the "Suggest" button instead, turn off "Automatically request suggestions for inbox documents" under Settings &gt; Documents.</p>
+<h2 id="ai-features">AI Features</h2>
+<p>Paperless-ngx includes several features that use AI to enhance the document management experience. These features are optional and can be enabled or disabled in the settings. If you are using the AI features, you may want to also enable the "LLM index" feature, which supports Retrieval-Augmented Generation (RAG) designed to improve the quality of AI responses. The LLM index feature is not enabled by default and requires additional configuration.</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>Remember that Paperless-ngx will send document content to the AI provider you have configured,
+so consider the privacy implications of using these features, especially if using a remote
+model or API provider instead of the default local model.</p>
+</div>
+<p>The AI features work by creating an embedding of the text content and metadata of documents, which is then used for various tasks such as similarity search and question answering.</p>
+<p>See <a href="../advanced_usage/#ai-features">AI features</a> for how to enable and configure these features, including choosing an LLM backend and setting up the LLM index for RAG.</p>
+<h3 id="ai-enhanced-suggestions">AI-Enhanced Suggestions</h3>
+<p>If enabled, Paperless-ngx can use an AI LLM model to suggest document titles, dates, tags,
+correspondents and document types for documents. This feature will always be "opt-in" and does not
+disable the existing classifier-based suggestion system. Currently, both remote
+(via OpenAI-compatible APIs) and local (via Ollama) models are supported, see
+<a href="../configuration/#ai">configuration</a> for details.</p>
+<h3 id="document-chat">Document Chat</h3>
+<p>Paperless-ngx can use an AI LLM model to answer questions about a document or across multiple documents. Again, this feature works best when RAG is enabled. The chat feature is available in the upper app toolbar and will switch between chatting across multiple documents or a single document based on the current view.</p>
+<h2 id="sharing-documents-from-paperless-ngx">Sharing documents from Paperless-ngx</h2>
+<p>Paperless-ngx supports sharing documents with other users by assigning them <a href="#object-permissions">permissions</a>
+to the document. Document files can also be shared externally via <a href="#share-links">share links</a>, <a href="#email-sharing">email</a>
+or using <a href="#workflow-action-email">email</a> or <a href="#workflow-action-webhook">webhook</a> actions in workflows.</p>
+<h3 id="share-links">Share Links</h3>
+<p>"Share links" are public links to files (or an archive of files) and can be created and managed under the 'Send' button on the document detail screen or from the bulk editor.</p>
+<ul>
+<li>Share links do not require a user to login and thus link directly to a file or bundled download.</li>
+<li>Links are unique and are of the form <code>{paperless-url}/share/{randomly-generated-slug}</code>.</li>
+<li>Links can optionally have an expiration time set.</li>
+<li>After a link expires or is deleted users will be redirected to the regular paperless-ngx login.</li>
+<li>From the document detail screen you can create a share link for that single document.</li>
+<li>From the bulk editor you can create a <strong>share link bundle</strong> for any selection. Paperless-ngx prepares a ZIP archive in the background and exposes a single share link. You can revisit the "Manage share link bundles" dialog to monitor progress, retry failed bundles, or delete links.</li>
+</ul>
+<div class="admonition tip">
+<p class="admonition-title">Tip</p>
+<p>If your paperless-ngx instance is behind a reverse-proxy you may want to create an exception to bypass any authentication layers that are part of your setup in order to make links truly publicly-accessible. Of course, do so with caution.</p>
+</div>
+<h3 id="email-sharing">Email Sharing</h3>
+<p>Paperless-ngx supports directly sending documents via email. If an email server has been <a href="../configuration/#email-sending">configured</a>
+the "Send" button on the document detail page will include an "Email" option. You can also share files via email automatically by using
+a <a href="#workflow-action-email">workflow action</a>.</p>
+<h2 id="permissions">Permissions</h2>
+<p>Permissions in Paperless-ngx are based around <a href="#global-permissions">'global' permissions</a> as well as
+<a href="#object-permissions">'object-level' permissions</a>. Global permissions determine which parts of the
+application a user can access (e.g. Documents, Tags, Settings) and object-level determine which
+objects are visible or editable. All objects have an 'owner' and 'view' and 'edit' permissions which
+can be granted to other users or groups. The paperless-ngx permissions system uses the built-in user
+model of the backend framework, Django.</p>
+<div class="admonition tip">
+<p class="admonition-title">Tip</p>
+<p>Object-level permissions only apply to the object itself. In other words, setting permissions
+for a Tag will <em>not</em> affect the permissions of documents that have the Tag.</p>
+</div>
+<p>Permissions can be set using the new "Permissions" tab when editing documents, or bulk-applied
+in the UI by selecting documents and choosing the "Permissions" button.</p>
+<h3 id="default-permissions">Default permissions</h3>
+<p><a href="#workflows">Workflows</a> provide advanced ways to control permissions.</p>
+<p>For objects created via the web UI (tags, doc types, etc.) the default is to set the current user
+as owner and no extra permissions, but you can explicitly set these under Settings &gt; Permissions.</p>
+<p>Documents consumed via the consumption directory do not have an owner or additional permissions set by default, but again, can be controlled with <a href="#workflows">Workflows</a>.</p>
+<h3 id="users-and-groups">Users and Groups</h3>
+<p>Paperless-ngx supports editing users and groups via the 'frontend' UI, which can be found under
+Settings &gt; Users &amp; Groups, assuming the user has access. If a user is designated
+as a member of a group those permissions will be inherited and this is reflected in the UI. Explicit
+permissions can be granted to limit access to certain parts of the UI (and corresponding API endpoints).</p>
+<div class="admonition tip">
+<p class="admonition-title">Tip</p>
+<p>By default, new users are not granted any permissions, except those inherited from any group(s) of which they are a member.</p>
+</div>
+<h4 id="superusers">Superusers</h4>
+<p>Superusers can access all parts of the front and backend application as well as any and all objects. Superuser status can only be granted by another superuser.</p>
+<div class="admonition tip">
+<p class="admonition-title">Tip</p>
+<p>Because superuser accounts can see all objects and documents, you may want to use a regular account for day-to-day use. Additional superuser accounts can
+be created via <a href="../administration/#create-superuser">cli</a> or granted superuser status from an existing superuser account.</p>
+</div>
+<h4 id="admin-status">Admin Status</h4>
+<p>Admin status (Django 'staff status') grants access to viewing the paperless logs and the system status dialog
+as well as accessing the Django backend.</p>
+<h4 id="global-permissions">Detailed Explanation of Global Permissions</h4>
+<p>Global permissions define what areas of the app and API endpoints users can access. For example, they
+determine if a user can create, edit, delete or view <em>any</em> documents, but individual documents themselves
+still have "object-level" permissions.</p>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Details</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AppConfig</td>
+<td><em>Change</em> or higher permissions grants access to the "Application Configuration" area.<br/><img alt="⚠" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/26a0.svg" title=":warning:" /> <strong>This is a trusted, admin-level permission.</strong> Application configuration applies instance-wide and some settings, such as OCR arguments, are passed directly to the underlying processing tools.</td>
+</tr>
+<tr>
+<td>Correspondent</td>
+<td>Add, edit, delete or view Correspondents.</td>
+</tr>
+<tr>
+<td>CustomField</td>
+<td>Add, edit, delete or view Custom Fields.</td>
+</tr>
+<tr>
+<td>Document</td>
+<td>Add, edit, delete or view Documents.</td>
+</tr>
+<tr>
+<td>DocumentType</td>
+<td>Add, edit, delete or view Document Types.</td>
+</tr>
+<tr>
+<td>Group</td>
+<td>Add, edit, delete or view Groups.</td>
+</tr>
+<tr>
+<td>GlobalStatistics</td>
+<td>View aggregate object counts and statistics. This does not grant access to view individual documents.</td>
+</tr>
+<tr>
+<td>MailAccount</td>
+<td>Add, edit, delete or view Mail Accounts.</td>
+</tr>
+<tr>
+<td>MailRule</td>
+<td>Add, edit, delete or view Mail Rules.</td>
+</tr>
+<tr>
+<td>Note</td>
+<td>Add, edit, delete or view Notes.</td>
+</tr>
+<tr>
+<td>PaperlessTask</td>
+<td>View or dismiss (<em>Change</em>) File Tasks.</td>
+</tr>
+<tr>
+<td>SavedView</td>
+<td>Add, edit, delete or view Saved Views.</td>
+</tr>
+<tr>
+<td>ShareLink</td>
+<td>Add, delete or view Share Links.</td>
+</tr>
+<tr>
+<td>StoragePath</td>
+<td>Add, edit, delete or view Storage Paths.</td>
+</tr>
+<tr>
+<td>SystemMonitoring</td>
+<td>View the system status dialog, tasks summary and their API endpoints. Admin users also retain system status access.</td>
+</tr>
+<tr>
+<td>Tag</td>
+<td>Add, edit, delete or view Tags.</td>
+</tr>
+<tr>
+<td>UISettings</td>
+<td>Add, edit, delete or view the UI settings that are used by the web app.<br/><img alt="⚠" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/26a0.svg" title=":warning:" /> <strong>Users that will access the web UI must be granted at least <em>View</em> permissions.</strong></td>
+</tr>
+<tr>
+<td>User</td>
+<td>Add, edit, delete or view other user accounts via Settings &gt; Users &amp; Groups and <code>/api/users/</code>. These permissions are not needed for users to edit their own profile via "My Profile" or <code>/api/profile/</code>.</td>
+</tr>
+<tr>
+<td>Workflow</td>
+<td>Add, edit, delete or view Workflows.<br/>Note that Workflows are global; all users who can access workflows see the same set. Workflows have other permission implications — see <a href="#workflow-permissions">Workflow permissions</a>.</td>
+</tr>
+</tbody>
+</table>
+<h4 id="object-permissions">Detailed Explanation of Object Permissions</h4>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Details</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Owner</td>
+<td>By default objects are only visible and editable by their owner.<br/>Only the object owner can grant permissions to other users or groups.<br/>Additionally, only document owners can create share links and add / remove custom fields.<br/>For backwards compatibility objects can have no owner which makes them visible to any user.</td>
+</tr>
+<tr>
+<td>View</td>
+<td>Confers the ability to view (not edit) a document, tag, etc.<br/>Users without 'view' (or higher) permissions will be shown <em>'Private'</em> in place of the object name for example when viewing a document with a tag for which the user doesn't have permissions.</td>
+</tr>
+<tr>
+<td>Edit</td>
+<td>Confers the ability to edit (and view) a document, tag, etc.</td>
+</tr>
+</tbody>
+</table>
+<p>For related metadata such as tags, correspondents, document types, and storage paths, object visibility and document assignment are intentionally distinct. A user may still retain or submit a known object ID when editing a document even if that related object is displayed as <em>Private</em> or omitted from search and selection results. This allows documents to preserve existing assignments that the current user cannot necessarily inspect in detail.</p>
+<h3 id="password-reset">Password reset</h3>
+<p>In order to enable the password reset feature you will need to setup an SMTP backend, see
+<a href="../configuration/#PAPERLESS_EMAIL_HOST"><code>PAPERLESS_EMAIL_HOST</code></a>. You should also set
+<a href="../configuration/#PAPERLESS_URL"><code>PAPERLESS_URL</code></a> and / or its corresponding configuration settings.</p>
+<h3 id="two-factor-authentication">Two-factor authentication</h3>
+<p>Users can enable two-factor authentication (2FA) for their accounts from the 'My Profile' dialog. Opening the dropdown reveals a QR code that can be scanned by a 2FA app (e.g. Google Authenticator) to generate a code. The code must then be entered in the dialog to enable 2FA. If the code is accepted and 2FA is enabled, the user will be shown a set of 10 recovery codes that can be used to login in the event that the 2FA device is lost or unavailable. These codes should be stored securely and cannot be retrieved again. Once enabled, users will be required to enter a code from their 2FA app when logging in.</p>
+<p>Should a user lose access to their 2FA device and all recovery codes, a superuser can disable 2FA for the user from the 'Users &amp; Groups' management screen.</p>
+<h2 id="workflows">Workflows</h2>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>v2.3 added "Workflows" and existing "Consumption Templates" were converted automatically to the new more powerful format.</p>
+</div>
+<p>Workflows allow hooking into the Paperless-ngx document pipeline, for example to alter what metadata (tags, doc types) and
+permissions (owner, privileges) are assigned to documents. Workflows can have multiple 'triggers' and 'actions'. Triggers
+are events (with optional filtering rules) that will cause the workflow to be run and actions are the set of sequential
+actions to apply.</p>
+<p>In general, workflows and any actions they contain are applied sequentially by sort order. For "assignment" actions, subsequent
+workflow actions will override previous assignments, except for assignments that accept multiple items e.g. tags, custom
+fields and permissions, which will be merged.</p>
+<h3 id="workflow-triggers">Workflow Triggers</h3>
+<h4 id="workflow-trigger-types">Types</h4>
+<p>Currently, there are four events that correspond to workflow trigger 'types':</p>
+<ol>
+<li><strong>Consumption Started</strong>: <em>before</em> a document is consumed, so events can include filters by source (mail, consumption
+   folder or API), file path, file name, mail rule</li>
+<li><strong>Document Added</strong>: <em>after</em> a document is added. At this time, file path and source information is no longer available,
+   but the document content has been extracted and metadata such as document type, tags, etc. have been set, so these can now
+   be used for filtering.</li>
+<li><strong>Document Updated</strong>: when a document is updated. Similar to 'added' events, triggers can include filtering by content matching,
+   tags, doc type, correspondent or storage path.</li>
+<li><strong>Scheduled</strong>: a scheduled trigger that can be used to run workflows at a specific time. The date used can be either the document
+   added, created, updated date or you can specify a (date) custom field. You can also specify a day offset from the date (positive
+   offsets will trigger after the date, negative offsets will trigger before).</li>
+</ol>
+<p>The following flow diagram illustrates the four document trigger types:</p>
+<pre class="mermaid"><code>flowchart TD
+    consumption{"Matching
+    'Consumption'
+    trigger(s)"}
+
+    added{"Matching
+    'Added'
+    trigger(s)"}
+
+    updated{"Matching
+    'Updated'
+    trigger(s)"}
+
+    scheduled{"Documents
+    matching
+    trigger(s)"}
+
+    A[New Document] --&gt; consumption
+    consumption --&gt; |Yes| C[Workflow Actions Run]
+    consumption --&gt; |No| D
+    C --&gt; D[Document Added]
+    D -- Paperless-ngx 'matching' of tags, etc. --&gt; added
+    added --&gt; |Yes| F[Workflow Actions Run]
+    added --&gt; |No| G
+    F --&gt; G[Document Finalized]
+    H[Existing Document Changed] --&gt; updated
+    updated --&gt; |Yes| J[Workflow Actions Run]
+    updated --&gt; |No| K
+    J --&gt; K[Document Saved]
+    L[Scheduled Task Check&lt;br/&gt;hourly at :05] --&gt; M[Get All Scheduled Triggers]
+    M --&gt; scheduled
+    scheduled --&gt; |Yes| N[Workflow Actions Run]
+    scheduled --&gt; |No| O[Document Saved]
+    N --&gt; O</code></pre>
+<h4 id="workflow-trigger-filters">Filters</h4>
+<p>Workflows allow you to filter by:</p>
+<ul>
+<li>Source, e.g. documents uploaded via consume folder, API (&amp; the web UI) and mail fetch</li>
+<li>File name, including wildcards e.g. *.pdf will apply to all pdfs.</li>
+<li>File path, including wildcards. Note that enabling <code>PAPERLESS_CONSUMER_RECURSIVE</code> would allow, for
+  example, automatically assigning documents to different owners based on the upload directory.</li>
+<li>Mail rule. Choosing this option will force 'mail fetch' to be the workflow source.</li>
+<li>Content matching (<code>Added</code>, <code>Updated</code> and <code>Scheduled</code> triggers only). Filter document content using the matching settings.</li>
+</ul>
+<p>There are also 'advanced' filters available for <code>Added</code>, <code>Updated</code> and <code>Scheduled</code> triggers:</p>
+<ul>
+<li>Any Tags: Filter for documents with any of the specified tags.</li>
+<li>All Tags: Filter for documents with all of the specified tags.</li>
+<li>No Tags: Filter for documents with none of the specified tags.</li>
+<li>Document type: Filter documents with this document type.</li>
+<li>Not Document types: Filter documents without any of these document types.</li>
+<li>Correspondent: Filter documents with this correspondent.</li>
+<li>Not Correspondents: Filter documents without any of these correspondents.</li>
+<li>Storage path: Filter documents with this storage path.</li>
+<li>Not Storage paths: Filter documents without any of these storage paths.</li>
+<li>Custom field query: Filter documents with a custom field query (the same as used for the document list filters).</li>
+</ul>
+<h3 id="workflow-actions">Workflow Actions</h3>
+<h4 id="workflow-action-types">Types</h4>
+<p>The following workflow action types are available:</p>
+<h5 id="workflow-action-assignment">Assignment</h5>
+<p>"Assignment" actions can assign:</p>
+<ul>
+<li>Title, see <a href="../usage/#workflow-placeholders">workflow placeholders</a> below</li>
+<li>Tags, correspondent, document type and storage path</li>
+<li>Document owner</li>
+<li>View and / or edit permissions to users or groups</li>
+<li>Custom fields, optionally with a value. If no value is set, the field is only added to the
+  document and any value it may already have is left untouched. If a value is set, it will
+  overwrite an existing value of that field on the document.</li>
+</ul>
+<h5 id="workflow-action-removal">Removal</h5>
+<p>"Removal" actions can remove either all of or specific sets of the following:</p>
+<ul>
+<li>Tags, correspondents, document types or storage paths</li>
+<li>Document owner</li>
+<li>View and / or edit permissions</li>
+<li>Custom fields</li>
+</ul>
+<h5 id="workflow-action-email">Email</h5>
+<p>"Email" actions can send documents via email. This action requires a mail server to be <a href="../configuration/#email-sending">configured</a>. You can specify:</p>
+<ul>
+<li>The recipient email address(es) separated by commas</li>
+<li>The subject and body of the email, which can include placeholders, see <a href="../usage/#workflow-placeholders">placeholders</a> below</li>
+<li>Whether to include the document as an attachment</li>
+</ul>
+<h5 id="workflow-action-webhook">Webhook</h5>
+<p>"Webhook" actions send a POST request to a specified URL. You can specify:</p>
+<ul>
+<li>The URL to send the request to</li>
+<li>The request body as text or as key-value pairs, which can include placeholders, see <a href="../usage/#workflow-placeholders">placeholders</a> below.</li>
+<li>Encoding for the request body, either JSON or form data</li>
+<li>The request headers as key-value pairs</li>
+</ul>
+<p>For security reasons, webhooks can be limited to specific ports and disallowed from connecting to local URLs. See the relevant
+<a href="../configuration/#workflow-webhooks">configuration settings</a> to change this behavior. If you are allowing non-admins to create workflows,
+you may want to adjust these settings to prevent abuse.</p>
+<h5 id="workflow-action-move-to-trash">Move to Trash</h5>
+<p>"Move to Trash" actions move the document to the trash. The document can be restored
+from the trash until the trash is emptied (after the configured delay or manually).</p>
+<p>The "Move to Trash" action will always be executed at the end of the workflow run,
+regardless of its position in the action list. After a "Move to Trash" action is executed
+no other workflow will be executed on the document.</p>
+<p>If a "Move to Trash" action is executed in a consume pipeline, the consumption
+will be aborted and the file will be deleted.</p>
+<h5 id="workflow-action-password-removal">Password Removal</h5>
+<p>"Password Removal" actions attempt to remove password protection from encrypted PDF documents. You can specify:</p>
+<ul>
+<li>One or more passwords to try, separated by commas or new lines</li>
+<li>Each password is tried in order until one successfully unlocks the document</li>
+</ul>
+<p>Password removal never modifies a file in place. Instead, once a working password is found, the
+decrypted content is consumed as a new <a href="#document-file-versions">document version</a>, leaving the
+original (still encrypted) version in the document's version history.</p>
+<p><strong>Consumption Started</strong>: because this trigger fires before the document exists yet, the password
+removal itself is deferred until after the initial consumption of the encrypted file has completed.
+OCR engines cannot process an encrypted PDF, so this first version is typically stored with no
+extracted text (unless the file already contained extractable text outside of OCR). Immediately
+afterwards, the password is removed and the decrypted file is automatically re-consumed as a second,
+new version of the same document, this time with normal OCR/text extraction applied. In other words,
+a password-protected file added with this trigger will briefly exist as an un-OCR'd version before
+the properly processed version is created.</p>
+<p><strong>Document Added</strong>, <strong>Document Updated</strong>, <strong>Scheduled</strong>: these triggers run against a document that
+already exists, so password removal happens immediately: the decrypted content is queued for
+consumption as a new version right away. Note that if the document's initial consumption also
+happened while it was still encrypted, that original version will likewise be missing OCR text.</p>
+<p><strong>Current limitation</strong>: Passwords are stored as a simple list without descriptions. To handle
+multiple PDF types with different passwords, create separate workflows for each use case.</p>
+<h5 id="workflow-action-remote-ocr">Remote OCR</h5>
+<p>"Remote OCR" actions send the document to the configured remote OCR engine instead of processing it
+locally. To use remote OCR selectively, set the <a href="../configuration/#PAPERLESS_REMOTE_OCR_MODE">remote OCR mode</a>
+to <code>workflow_only</code> then add this action to a workflow that matches only the documents you
+want sent to the remote engine. See <a href="#remote-ocr">Remote OCR</a> for the engine setup. The action only works with
+a <strong>Consumption Started</strong> trigger.</p>
+<p>The action takes no options, its presence is what enables remote OCR for a matching document.</p>
+<p>If the remote engine is not configured, or does not support the document's file type, the document is
+processed locally instead and a warning is written to the log.</p>
+<h5 id="workflow-action-apply-ai-suggestions">Apply AI Suggestions</h5>
+<p>"Apply AI Suggestions" actions ask the configured AI service for title and metadata suggestions,
+the same as the AI suggestions shown on the document detail page, except applied automatically and in bulk.
+It requires <a href="../configuration/#ai">AI features</a> to be enabled. You can specify:</p>
+<ul>
+<li>Which suggestions to apply: title, tags, correspondent, document type, storage path and / or created
+  date. Suggestions for fields you did not select are discarded.</li>
+<li>Whether to create missing items. By default only tags, correspondents and document types that
+  already exist are assigned and any other suggestion is dropped. With this enabled, suggested items
+  that do not exist are created. Storage paths are never created.</li>
+<li>Whether to overwrite existing values. By default a field is only filled in if it is currently empty.
+  Note that documents almost always already have a title and created date, so if you select those you
+  will usually want to enable this too. Tags are an exception: suggested tags are always added and
+  never replace the document's existing tags.</li>
+</ul>
+<p>The action works with every trigger <strong>except Consumption Started</strong>, because suggestions are made from
+the document's text, which does not exist until after the document has been processed. Documents whose
+processed text is empty or contains only whitespace are skipped.</p>
+<p>Because the query to the AI service is slow, the action is queued and runs in the background rather
+than as part of the workflow run itself. The document is updated once the suggestions come back.</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>Every matching document results in a query to the AI service, which may incur costs and have privacy
+implications. Queries can be slow, so a workflow matching a large number of documents can occupy the
+task queue, and delay consumption of new documents, etc. Consider narrowing the trigger filters,
+running in small batches and / or increasing workers.</p>
+</div>
+<h4 id="workflow-placeholders">Workflow placeholders</h4>
+<p>Titles and webhook payloads can be generated by workflows using <a href="https://jinja.palletsprojects.com/en/3.1.x/templates/">Jinja templates</a>.
+This allows for complex logic to be used, including <a href="https://jinja.palletsprojects.com/en/3.1.x/templates/#list-of-control-structures">logical structures</a>
+and <a href="https://jinja.palletsprojects.com/en/3.1.x/templates/#id11">filters</a>.
+The template is provided as a string.</p>
+<p>Using Jinja2 Templates is also useful for <a href="../advanced_usage/#date-localization">Date localization</a> in the title.</p>
+<p>The available inputs differ depending on the type of workflow trigger.
+This is because at the time of consumption (when the text is to be set), no automatic tags etc. have been
+applied. You can use the following placeholders in the template with any trigger type:</p>
+<ul>
+<li><code>{{correspondent}}</code>: assigned correspondent name</li>
+<li><code>{{document_type}}</code>: assigned document type name</li>
+<li><code>{{owner_username}}</code>: assigned owner username</li>
+<li><code>{{added}}</code>: added datetime</li>
+<li><code>{{added_year}}</code>: added year</li>
+<li><code>{{added_year_short}}</code>: added year</li>
+<li><code>{{added_month}}</code>: added month</li>
+<li><code>{{added_month_name}}</code>: added month name</li>
+<li><code>{{added_month_name_short}}</code>: added month short name</li>
+<li><code>{{added_day}}</code>: added day</li>
+<li><code>{{added_time}}</code>: added time in HH:MM format</li>
+<li><code>{{original_filename}}</code>: original file name without extension</li>
+<li><code>{{filename}}</code>: current file name without extension (for "added" workflows this may not be final yet, you can use <code>{{original_filename}}</code>)</li>
+<li><code>{{doc_title}}</code>: current document title (cannot be used in title assignment)</li>
+</ul>
+<p>The following placeholders are only available for "added" or "updated" triggers</p>
+<ul>
+<li><code>{{created}}</code>: created datetime</li>
+<li><code>{{created_year}}</code>: created year</li>
+<li><code>{{created_year_short}}</code>: created year</li>
+<li><code>{{created_month}}</code>: created month</li>
+<li><code>{{created_month_name}}</code>: created month name</li>
+<li><code>{{created_month_name_short}}</code>: created month short name</li>
+<li><code>{{created_day}}</code>: created day</li>
+<li><code>{{created_time}}</code>: created time in HH:MM format</li>
+<li><code>{{doc_url}}</code>: URL to the document in the web UI. Requires the <code>PAPERLESS_URL</code> setting to be set.</li>
+<li><code>{{doc_id}}</code>: Document ID</li>
+</ul>
+<h5 id="examples">Examples</h5>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>{{ created | localize_date(&#39;MMMM&#39;, &#39;en_US&#39;) }}
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>&lt;!-- Output: &quot;January&quot; --&gt;
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>{{ added | localize_date(&#39;MMMM&#39;, &#39;de_DE&#39;) }}
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>&lt;!-- Output: &quot;Juni&quot; --&gt; # codespell:ignore
+</code></pre></div>
+<h3 id="workflow-permissions">Workflow permissions</h3>
+<p>All users who have application permissions for editing workflows can see the same set
+of workflows. In other words, workflows themselves intentionally do not have an owner or permissions.</p>
+<p>Given their potentially far-reaching capabilities, including changing the permissions of existing documents, you may want to restrict access to workflows.</p>
+<p>Upon migration, existing installs will grant access to workflows to users who can add
+documents (and superusers who can always access all parts of the app).</p>
+<h2 id="custom-fields">Custom Fields</h2>
+<p>Paperless-ngx supports the use of custom fields for documents as of v2.0, allowing a user
+to optionally attach data to documents which does not fit in the existing set of fields
+Paperless-ngx provides.</p>
+<ol>
+<li>First, create a custom field (under "Manage"), with a given name and data type. This could be something like "Invoice Number" or "Date Paid", with a data type of "Number", "Date", "String", etc.</li>
+<li>Once created, a field can be used with documents and data stored. To do so, use the "Custom Fields" menu on the document detail page, choose your existing field from the dropdown. Once the field is visible in the form you can enter the appropriate data which will be validated according to the custom field "data type".</li>
+<li>Fields can be removed by hovering over the field name revealing a "Remove" button.</li>
+</ol>
+<div class="admonition important">
+<p class="admonition-title">Important</p>
+<p>Added / removed fields, as well as any data, is not saved to the document until you
+actually hit the "Save" button, similar to other changes on the document details page.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Once the data type for a field is set, it cannot be changed.</p>
+</div>
+<p>Multiple fields may be attached to a document but the same field name cannot be assigned multiple times to the a single document.</p>
+<p>The following custom field types are supported:</p>
+<ul>
+<li><code>Text</code>: any text</li>
+<li><code>Boolean</code>: true / false (check / unchecked) field</li>
+<li><code>Date</code>: date</li>
+<li><code>URL</code>: a valid url</li>
+<li><code>Integer</code>: integer number e.g. 12</li>
+<li><code>Number</code>: float number e.g. 12.3456</li>
+<li><code>Monetary</code>: <a href="https://en.wikipedia.org/wiki/ISO_4217#List_of_ISO_4217_currency_codes">ISO 4217 currency code</a> and a number with exactly two decimals, e.g. USD12.30</li>
+<li><code>Document Link</code>: reference(s) to other document(s) displayed as links, automatically creates a symmetrical link in reverse</li>
+<li><code>Select</code>: a pre-defined list of strings from which the user can choose</li>
+</ul>
+<h2 id="pdf-actions">PDF Actions</h2>
+<p>Paperless-ngx supports basic editing operations for PDFs (these operations currently cannot be performed on non-PDF files). When viewing an individual document you can
+open the 'PDF Editor' to use a simple UI for re-arranging, rotating, deleting pages and splitting documents.</p>
+<ul>
+<li>Merging documents: available when selecting multiple documents for 'bulk editing'.</li>
+<li>Rotating documents: available when selecting multiple documents for 'bulk editing' and via the pdf editor on an individual document's details page.</li>
+<li>Splitting documents: via the pdf editor on an individual document's details page.</li>
+<li>Deleting pages: via the pdf editor on an individual document's details page.</li>
+<li>Re-arranging pages: via the pdf editor on an individual document's details page.</li>
+</ul>
+<div class="admonition important">
+<p class="admonition-title">Important</p>
+<p>Note that rotation and deleting pages alter the Paperless-ngx <em>original</em> file, which would, for example, invalidate a digital signature.</p>
+</div>
+<h2 id="document-history">Document History</h2>
+<p>As of version 2.7, Paperless-ngx automatically records all changes to a document and records this in an audit log. The feature requires <a href="../configuration/#PAPERLESS_AUDIT_LOG_ENABLED"><code>PAPERLESS_AUDIT_LOG_ENABLED</code></a> be enabled, which it is by default as of version 2.7.
+Changes to documents are visible under the "History" tab. Note that certain changes such as those made by workflows, record the 'actor'
+as "System".</p>
+<h2 id="document-trash">Document Trash</h2>
+<p>When you first delete a document it is moved to the 'trash' until either it is explicitly deleted or it is automatically removed after a set amount of time has passed.
+You can set how long documents remain in the trash before being automatically deleted with <a href="../configuration/#PAPERLESS_EMPTY_TRASH_DELAY"><code>PAPERLESS_EMPTY_TRASH_DELAY</code></a>, which defaults
+to 30 days. Until the file is actually deleted (e.g. the trash is emptied), all files and database content remains intact and can be restored at any point up until that time.</p>
+<p>Additionally you may configure a directory where deleted files are moved to when the trash is emptied with <a href="../configuration/#PAPERLESS_EMPTY_TRASH_DIR"><code>PAPERLESS_EMPTY_TRASH_DIR</code></a>.
+Note that the empty trash directory only stores the original file, the archive file and all database information is permanently removed once a document is fully deleted.</p>
+<h2 id="basic-searching">Best practices</h2>
+<p>Paperless offers a couple tools that help you organize your document
+collection. However, it is up to you to use them in a way that helps you
+organize documents and find specific documents when you need them. This
+section offers a couple ideas for managing your collection.</p>
+<p>Document types allow you to classify documents according to what they
+are. You can define types such as "Receipt", "Invoice", or
+"Contract". If you used to collect all your receipts in a single
+binder, you can recreate that system in paperless by defining a document
+type, assigning documents to that type and then filtering by that type
+to only see all receipts.</p>
+<p>Not all documents need document types. Sometimes its hard to determine
+what the type of a document is or it is hard to justify creating a
+document type that you only need once or twice. This is okay. As long as
+the types you define help you organize your collection in the way you
+want, paperless is doing its job.</p>
+<p>Tags can be used in many different ways. Think of tags are more
+versatile folders or binders. If you have a binder for documents related
+to university / your car or health care, you can create these binders in
+paperless by creating tags and assigning them to relevant documents.
+Just as with documents, you can filter the document list by tags and
+only see documents of a certain topic.</p>
+<p>With physical documents, you'll often need to decide which folder the
+document belongs to. The advantage of tags over folders and binders is
+that a single document can have multiple tags. A physical document
+cannot magically appear in two different folders, but with tags, this is
+entirely possible.</p>
+<div class="admonition tip">
+<p class="admonition-title">Tip</p>
+<p>This can be used in many different ways. One example: Imagine you're
+working on a particular task, such as signing up for university. Usually
+you'll need to collect a bunch of different documents that are already
+sorted into various folders. With the tag system of paperless, you can
+create a new group of documents that are relevant to this task without
+destroying the already existing organization. When you're done with the
+task, you could delete the tag again, which would be equal to sorting
+documents back into the folder they belong into. Or keep the tag, up to
+you.</p>
+</div>
+<p>All of the logic above applies to correspondents as well. Attach them to
+documents if you feel that they help you organize your collection.</p>
+<p>When you've started organizing your documents, create a couple saved
+views for document collections you regularly access. This is equal to
+having labeled physical binders on your desk, except that these saved
+views are dynamic and simply update themselves as you add documents to
+the system.</p>
+<p>Here are a couple examples of tags and types that you could use in your
+collection.</p>
+<ul>
+<li>An <code>inbox</code> tag for newly added documents that you haven't manually
+  edited yet.</li>
+<li>A tag <code>car</code> for everything car related (repairs, registration,
+  insurance, etc)</li>
+<li>A tag <code>todo</code> for documents that you still need to do something with,
+  such as reply, or perform some task online.</li>
+<li>A tag <code>bank account x</code> for all bank statement related to that
+  account.</li>
+<li>A tag <code>mail</code> for anything that you added to paperless via its mail
+  processing capabilities.</li>
+<li>A tag <code>missing_metadata</code> when you still need to add some metadata to
+  a document, but can't or don't want to do this right now.</li>
+</ul>
+<h2 id="basic-usage_searching">Searching</h2>
+<h3 id="global-search">Global search</h3>
+<p>The top search bar in the web UI performs a "global" search of the various
+objects Paperless-ngx uses, including documents, tags, workflows, etc. Only
+objects for which the user has appropriate permissions are returned. For
+documents, if there are &lt; 3 results, "advanced" search results (which use
+the document index) will also be included. This can be disabled under settings.</p>
+<h3 id="document-searches">Document searches</h3>
+<p>Paperless offers an extensive searching mechanism that is designed to
+allow you to quickly find a document you're looking for (for example,
+that thing that just broke and you bought a couple months ago, that
+contract you signed 8 years ago).</p>
+<p>When you search paperless for a document, it tries to match this query
+against your documents. Paperless will look for matching documents by
+inspecting their content, title, correspondent, type, and tags. Paperless
+returns a scored list of results, so that documents matching your query
+better will appear further up in the search results. Notes and custom field
+values can be searched using the advanced search syntax described below.</p>
+<p>By default, paperless returns only documents which contain all words
+typed in the search bar. A few things to know about how matching works:</p>
+<ul>
+<li><strong>Word-order-independent</strong>: "invoice unpaid" and "unpaid invoice" return the same results.</li>
+<li><strong>Accent-insensitive</strong>: searching <code>resume</code> also finds <code>résumé</code>, <code>cafe</code> finds <code>café</code>.</li>
+<li><strong>Separator-agnostic</strong>: punctuation and separators are stripped during indexing, so
+  searching a partial number like <code>1312</code> finds documents containing <code>A-1312/B</code>.</li>
+</ul>
+<p>Paperless also offers advanced search syntax if you want to drill down further.</p>
+<h4 id="combining-terms">Combining terms</h4>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>shopname AND (product1 OR product2)
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>invoice NOT draft
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>&quot;quick brown fox&quot;
+</code></pre></div>
+<ul>
+<li><code>AND</code>, <code>OR</code> and <code>NOT</code> must be written in capitals. Parentheses group terms.</li>
+<li>Terms with no operator between them are combined with <code>AND</code>.</li>
+<li>Quotes match an exact phrase, with the words in that order.</li>
+</ul>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>A leading <code>-</code> does <strong>not</strong> exclude a term. <code>invoice -secret</code> finds documents containing both words. Use <code>invoice NOT secret</code> instead.</p>
+</div>
+<h4 id="searching-by-field">Searching by field</h4>
+<p>Put a field name and a colon in front of a value to search only that field:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>type:invoice tag:unpaid
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>correspondent:&quot;acme corp&quot;
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>tag:bills,unpaid
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>asn:[50 to 150]
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>checksum:9f86d081*
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Searches</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>title</code></td>
+<td>Title</td>
+</tr>
+<tr>
+<td><code>content</code></td>
+<td>Text content</td>
+</tr>
+<tr>
+<td><code>correspondent</code></td>
+<td>Correspondent</td>
+</tr>
+<tr>
+<td><code>document_type</code> or <code>type</code></td>
+<td>Document type</td>
+</tr>
+<tr>
+<td><code>storage_path</code> or <code>path</code></td>
+<td>Storage path</td>
+</tr>
+<tr>
+<td><code>tag</code></td>
+<td>Tags</td>
+</tr>
+<tr>
+<td><code>original_filename</code></td>
+<td>File name the document was consumed with</td>
+</tr>
+<tr>
+<td><code>asn</code></td>
+<td>Archive serial number</td>
+</tr>
+<tr>
+<td><code>page_count</code></td>
+<td>Number of pages</td>
+</tr>
+<tr>
+<td><code>num_notes</code></td>
+<td>Number of notes</td>
+</tr>
+<tr>
+<td><code>checksum</code></td>
+<td>Checksum of the original file</td>
+</tr>
+<tr>
+<td><code>created</code></td>
+<td>Created date</td>
+</tr>
+<tr>
+<td><code>added</code></td>
+<td>When the document was added to paperless</td>
+</tr>
+<tr>
+<td><code>modified</code></td>
+<td>When the document was last modified</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>A field applies only to the word right after it. Quote multi-word values: <code>correspondent:"acme corp"</code>.</li>
+<li>A comma-separated <code>tag</code> list requires every listed tag, so <code>tag:bills,unpaid</code> only matches documents tagged with both.</li>
+<li><code>asn</code>, <code>page_count</code> and <code>num_notes</code> are numbers. They accept ranges like <code>asn:[50 to 150]</code>, but not wildcards.</li>
+<li><code>checksum</code> only matches the complete checksum, in lowercase. To search by its first few characters, add a wildcard: <code>checksum:9f86d081*</code>.</li>
+<li><code>created</code>, <code>added</code> and <code>modified</code> take the values described in <a href="#searching-by-date">Searching by date</a>.</li>
+<li>Custom fields and notes have their own syntax, described <a href="#searching-custom-fields">below</a>.</li>
+</ul>
+<h4 id="wildcards">Wildcards</h4>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>invoice*
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>title:Invoice*
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>20[12]?
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>20[!0]?
+</code></pre></div>
+<ul>
+<li><code>*</code> matches any number of characters, and <code>?</code> matches exactly one.</li>
+<li><code>[...]</code> matches one character from a set or range, and <code>[!...]</code> matches one character not in it. <code>20[12]?</code> matches 2010 to 2029.</li>
+<li>Brackets only act as a wildcard when the value also contains a <code>*</code> or <code>?</code>. Otherwise they are searched as ordinary text. The exception is a single-character range such as <code>title:200[1-9]</code>, which is rejected with an error. Add a wildcard to use it as a pattern: <code>title:200[1-9]*</code>.</li>
+</ul>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>When a <a href="../configuration/#PAPERLESS_SEARCH_LANGUAGE">stemmer is available</a> for your search language, words are indexed by their stem, so <code>copy*</code> also finds "copies". A prefix that runs past the stem can find nothing: <code>universit*</code> misses "university", which is stored as <code>univers</code>. If a wildcard finds nothing, try a shorter prefix, such as <code>univers*</code>.</p>
+</div>
+<h4 id="searching-by-date">Searching by date</h4>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>added:yesterday
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>modified:&quot;previous month&quot;
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>created:[2005 to 2009]
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>added:[-1 week to now]
+</code></pre></div>
+<p>These keywords each cover a whole period, and work with or without quotes: <code>today</code>, <code>yesterday</code>, <code>tomorrow</code>, <code>previous week</code>, <code>this month</code>, <code>previous month</code>, <code>previous quarter</code>, <code>this year</code>, <code>previous year</code>.</p>
+<p>Other supported forms:</p>
+<table>
+<thead>
+<tr>
+<th>Example</th>
+<th>Matches</th>
+<th>Quotes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>created:2005</code>, <code>created:2005-01</code>, <code>created:2005-03-04</code></td>
+<td>That year, month or day</td>
+<td>Optional</td>
+</tr>
+<tr>
+<td><code>added:january</code></td>
+<td>That month in the current year</td>
+<td>Optional</td>
+</tr>
+<tr>
+<td><code>added:"next monday"</code>, <code>added:"last monday"</code></td>
+<td>That day</td>
+<td>Required</td>
+</tr>
+<tr>
+<td><code>added:"12 december 2019"</code></td>
+<td>That day</td>
+<td>Required</td>
+</tr>
+<tr>
+<td><code>added:"2005-01-01T00:00:00Z"</code></td>
+<td>That exact time</td>
+<td>Required</td>
+</tr>
+</tbody>
+</table>
+<p>Ranges take two bounds in square brackets, for example <code>created:[2005 to 2009]</code>. A bound can be any of the forms above, or a relative time like <code>-1 week</code>, <code>now-7d</code> or <code>now</code>. Bounds don't need quotes. If you do quote one, use single quotes (<code>added:['-1 week' to now]</code>), because double quotes are rejected.</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p><code>now</code>, <code>noon</code>, <code>midnight</code> and relative times like <code>-1 week</code> only work as range bounds. On their own they mean a single instant, so <code>added:"-1 week"</code> finds nothing. Use <code>added:[-1 week to now]</code> instead. A bare weekday (<code>monday</code>) and spellings like <code>3 days ago</code> or <code>this week</code> are not supported at all.</p>
+</div>
+<h4 id="searching-custom-fields">Searching custom fields</h4>
+<p>Custom field names and values are included in the full-text index, but a plain search without a field name does not look at them. Use the advanced search syntax to search by field name or value:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>custom_fields.value:policy
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>custom_fields.name:&quot;Contract Number&quot;
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>custom_fields.name:Insurance custom_fields.value:policy
+</code></pre></div>
+<ul>
+<li><code>custom_fields.value</code> matches against the value of any custom field.</li>
+<li><code>custom_fields.name</code> matches the name of the field (use quotes for multi-word names).</li>
+<li>Combine both to find documents where a specific named field contains a specific value.</li>
+<li>The bare <code>custom_fields:</code> prefix is shorthand for <code>custom_fields.value:</code>.</li>
+</ul>
+<p>Because separators are stripped during indexing, each part of a formatted code can be searched on its own. A value stored as <code>A-1312/99.50</code> is indexed as <code>a</code>, <code>1312</code>, <code>99</code> and <code>50</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>custom_fields.value:1312
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>custom_fields.name:&quot;Contract Number&quot; custom_fields.value:1312
+</code></pre></div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Custom date fields do not support relative date syntax such as <code>[now to 2 weeks]</code>. For date ranges on custom date fields, use the document list filters in the web UI.</p>
+</div>
+<h4 id="searching-notes">Searching notes</h4>
+<p>Notes are included in the full-text index, but a plain search without a field name does not look at them. Use the advanced search syntax to search by note author or content:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>notes.user:alice
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>notes.note:reminder
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>notes.user:alice notes.note:insurance
+</code></pre></div>
+<p>The bare <code>notes:</code> prefix is shorthand for <code>notes.note:</code>.</p>
+<h4 id="searching-barcodes">Searching barcodes</h4>
+<p>If <a href="../advanced_usage/#barcode-contents">barcode contents are stored</a>, they can be searched by
+content or type, but only with a field name:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>barcodes.value:DE89370400440532013000
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>barcodes.format:qrcode
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>barcodes:wifi barcodes:guest
+</code></pre></div>
+<p><code>barcodes:</code> is shorthand for <code>barcodes.value:</code>. Separators are stripped, so each part of e.g.
+<code>WIFI:S:Guest;P:secret;;</code> can be searched on its own.</p>
+<p>All of these can be combined. Syntax not described here may not work as expected, and an unknown field name is searched as ordinary text.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Fuzzy (approximate) matching can be enabled by setting <a href="../configuration/#PAPERLESS_ADVANCED_FUZZY_SEARCH_THRESHOLD"><code>PAPERLESS_ADVANCED_FUZZY_SEARCH_THRESHOLD</code></a>. When enabled, paperless also includes near-miss results, ranked below exact matches.</p>
+</div>
+<h2 id="keyboard-shortcuts-hotkeys">Keyboard shortcuts / hotkeys</h2>
+<p>A list of available hotkeys can be shown on any page using <kbd>Shift</kbd> +
+<kbd>?</kbd>. The help dialog shows only the keys that are currently available
+based on which area of Paperless-ngx you are using.</p>
+<h2 id="usage-recommended-workflow">The recommended workflow</h2>
+<p>Once you have familiarized yourself with paperless and are ready to use
+it for all your documents, the recommended workflow for managing your
+documents is as follows. This workflow also takes into account that some
+documents have to be kept in physical form, but still ensures that you
+get all the advantages for these documents as well.</p>
+<p>The following diagram shows how easy it is to manage your documents.</p>
+<p><a class="glightbox" data-type="image" href="../assets/recommended_workflow.png"><img alt="image" src="../assets/recommended_workflow.png" width="400" /></a></p>
+<h3 id="preparations-in-paperless">Preparations in paperless</h3>
+<ul>
+<li>Create an inbox tag that gets assigned to all new documents.</li>
+<li>Create a TODO tag.</li>
+</ul>
+<h3 id="processing-of-the-physical-documents">Processing of the physical documents</h3>
+<p>Keep a physical inbox. Whenever you receive a document that you need to
+archive, put it into your inbox. Regularly, do the following for all
+documents in your inbox:</p>
+<ol>
+<li>For each document, decide if you need to keep the document in
+    physical form. This applies to certain important documents, such as
+    contracts and certificates.</li>
+<li>If you need to keep the document, write a running number on the
+    document before scanning, starting at one and counting upwards. This
+    is the archive serial number, or ASN in short.</li>
+<li>Scan the document.</li>
+<li>If the document has an ASN assigned, store it in a <em>single</em> binder,
+    sorted by ASN. Don't order this binder in any other way.</li>
+<li>If the document has no ASN, throw it away. Yay!</li>
+</ol>
+<div class="admonition tip">
+<p class="admonition-title">Tip</p>
+<p>Instead of writing a number on the document by hand, you may also prepare
+a spool of labels with barcodes with an ascending serial number, that are
+formatted like <code>ASN00001</code>.
+This also enables Paperless to automatically parse and process the ASN
+(if enabled in the config), so that you don't need to manually assign it.</p>
+</div>
+<p>Over time, you will notice that your physical binder will fill up. If it
+is full, label the binder with the range of ASNs in this binder (i.e.,
+"Documents 1 to 343"), store the binder in your cellar or elsewhere,
+and start a new binder.</p>
+<p>The idea behind this process is that you will never have to use the
+physical binders to find a document. If you need a specific physical
+document, you may find this document by:</p>
+<ol>
+<li>Searching in paperless for the document.</li>
+<li>Identify the ASN of the document, since it appears on the scan.</li>
+<li>Grab the relevant document binder and get the document. This is easy
+    since they are sorted by ASN.</li>
+</ol>
+<h3 id="processing-of-documents-in-paperless">Processing of documents in paperless</h3>
+<p>Once you have scanned in a document, proceed in paperless as follows.</p>
+<ol>
+<li>If the document has an ASN, assign the ASN to the document.</li>
+<li>Assign a correspondent to the document (i.e., your employer, bank,
+    etc) This isn't strictly necessary but helps in finding a document
+    when you need it.</li>
+<li>Assign a document type (i.e., invoice, bank statement, etc) to the
+    document This isn't strictly necessary but helps in finding a
+    document when you need it.</li>
+<li>Assign a proper title to the document (the name of an item you
+    bought, the subject of the letter, etc)</li>
+<li>Check that the date of the document is correct. Paperless tries to
+    read the date from the content of the document, but this fails
+    sometimes if the OCR is bad or multiple dates appear on the
+    document.</li>
+<li>Remove inbox tags from the documents.</li>
+</ol>
+<div class="admonition tip">
+<p class="admonition-title">Tip</p>
+<p>You can setup manual matching rules for your correspondents and tags and
+paperless will assign them automatically. After consuming a couple
+documents, you can even ask paperless to <em>learn</em> when to assign tags and
+correspondents by itself. For details on this feature, see
+<a href="../advanced_usage/#matching">advanced matching</a>.</p>
+</div>
+<h3 id="task-management">Task management</h3>
+<p>Some documents require attention and require you to act on the document.
+You may take two different approaches to handle these documents based on
+how regularly you intend to scan documents and use paperless.</p>
+<ul>
+<li>If you scan and process your documents in paperless regularly,
+  assign a TODO tag to all scanned documents that you need to process.
+  Create a saved view on the dashboard that shows all documents with
+  this tag.</li>
+<li>If you do not scan documents regularly and use paperless solely for
+  archiving, create a physical todo box next to your physical inbox
+  and put documents you need to process in the TODO box. When you
+  performed the task associated with the document, move it to the
+  inbox.</li>
+</ul>
+<h2 id="remote-ocr">Remote OCR</h2>
+<div class="admonition important">
+<p class="admonition-title">Important</p>
+<p>This feature is disabled by default and will always remain strictly "opt-in".</p>
+</div>
+<p>Paperless-ngx supports performing OCR on documents using remote services. At the moment, this is limited to
+<a href="https://azure.microsoft.com/en-us/products/ai-services/ai-document-intelligence">Microsoft's Azure "Document Intelligence" service</a>.
+This is of course a paid service (with a free tier) which requires an Azure account and subscription. Azure AI is not affiliated with
+Paperless-ngx in any way. When enabled, Paperless-ngx will automatically send appropriate documents to Azure for OCR processing, bypassing
+the local OCR engine. See the <a href="../configuration/#PAPERLESS_REMOTE_OCR_ENGINE">configuration</a> options for more details. These
+settings can be supplied as environment variables or via <strong>Application Configuration</strong>.</p>
+<p>Additionally, when using a commercial service with this feature, consider both potential costs as well as any associated file size
+or page limitations (e.g. with a free tier).</p>
+<p>By default, every document of a supported file type is sent to the remote engine. To use it more selectively, set the
+<a href="../configuration/#PAPERLESS_REMOTE_OCR_MODE">remote OCR mode</a> to <code>workflow_only</code>. Documents are then processed locally
+unless a <a href="#workflow-action-remote-ocr">remote OCR workflow action</a> enables it for them, so you can limit the remote
+engine to particular documents.</p>
+<p>Setting the mode to <code>workflow_only</code> also allows the <strong>Reprocess</strong> actions to selectively use remote OCR for individual documents.</p>
+<h2 id="architecture">Architecture</h2>
+<p>Paperless-ngx consists of the following components:</p>
+<ul>
+<li><strong>The webserver:</strong> This serves the administration pages, the API,
+  and the new frontend. This is the main tool you'll be using to interact
+  with paperless. You may start the webserver directly with</li>
+</ul>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="go">cd /path/to/paperless/src/</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="go">granian --interface asginl --ws &quot;paperless.asgi:application&quot;</span>
+</code></pre></div>
+<p>or by any other means such as Apache <code>mod_wsgi</code>.</p>
+<ul>
+<li><strong>The consumer:</strong> This is what watches your consumption folder for
+  documents. However, the consumer itself does not really consume your
+  documents. Now it notifies a task processor that a new file is ready
+  for consumption. I suppose it should be named differently. This was
+  also used to check your emails, but that's now done elsewhere as
+  well.</li>
+</ul>
+<p>Start the consumer with the management command <code>document_consumer</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="go">cd /path/to/paperless/src/</span>
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="go">python3 manage.py document_consumer</span>
+</code></pre></div>
+<ul>
+<li><strong>The task processor:</strong> Paperless relies on <a href="https://docs.celeryq.dev/en/stable/index.html">Celery - Distributed
+  Task Queue</a> for doing
+  most of the heavy lifting. This is a task queue that accepts tasks
+  from multiple sources and processes these in parallel. It also comes
+  with a scheduler that executes certain commands periodically.</li>
+</ul>
+<p>This task processor is responsible for:
+  - Consuming documents. When the consumer finds new documents, it
+    notifies the task processor to start a consumption task.
+  - The task processor also performs the consumption of any
+    documents you upload through the web interface.
+  - Consuming emails. It periodically checks your configured
+    accounts for new emails and notifies the task processor to
+    consume the attachment of an email.
+  - Maintaining the search index and the automatic matching
+    algorithm. These are things that paperless needs to do from time
+    to time in order to operate properly.</p>
+<p>This allows paperless to process multiple documents from your
+  consumption folder in parallel! On a modern multi core system, this
+  makes the consumption process with full OCR blazingly fast.</p>
+<p>The task processor comes with a built-in admin interface that you
+  can use to check whenever any of the tasks fail and inspect the
+  errors (i.e., wrong email credentials, errors during consuming a
+  specific file, etc).</p>
+<ul>
+<li>
+<p>A message broker (such as Valkey or Redis): This is a really
+  lightweight service that is responsible for getting the tasks from
+  the webserver and the consumer to the task scheduler. These run in a
+  different process (maybe even on different machines!), and
+  therefore, this is necessary.</p>
+</li>
+<li>
+<p>Optional: A database server. Paperless supports PostgreSQL, MariaDB
+  and SQLite for storing its data.</p>
+</li>
+</ul>
+
+
+
+
+
+
+
+
+
+  
+  
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../setup/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Setup">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Setup
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../configuration/" class="md-footer__link md-footer__link--next" aria-label="Next: Configuration">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Configuration
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright &copy; 2016 - 2026 Daniel Quinn, Jonas Winkler, and the Paperless-ngx team
+
+    </div>
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://github.com/paperless-ngx/paperless-ngx" target="_blank" rel="noopener" title="github.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+    </a>
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://hub.docker.com/r/paperlessngx/paperless-ngx" target="_blank" rel="noopener" title="hub.docker.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M349.9 236.3h-66.1v-59.4h66.1zm0-204.3h-66.1v60.7h66.1zm78.2 144.8H362v59.4h66.1zm-156.3-72.1h-66.1v60.1h66.1zm78.1 0h-66.1v60.1h66.1zm276.8 100c-14.4-9.7-47.6-13.2-73.1-8.4-3.3-24-16.7-44.9-41.1-63.7l-14-9.3-9.3 14c-18.4 27.8-23.4 73.6-3.7 103.8-8.7 4.7-25.8 11.1-48.4 10.7H2.4c-8.7 50.8 5.8 116.8 44 162.1 37.1 43.9 92.7 66.2 165.4 66.2 157.4 0 273.9-72.5 328.4-204.2 21.4.4 67.6.1 91.3-45.2 1.5-2.5 6.6-13.2 8.5-17.1zm-511.1-27.9h-66v59.4h66.1v-59.4zm78.1 0h-66.1v59.4h66.1zm78.1 0h-66.1v59.4h66.1zm-78.1-72.1h-66.1v60.1h66.1z"/></svg>
+    </a>
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://matrix.to/#/#paperless:matrix.org" target="_blank" rel="noopener" title="matrix.to" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 3c5.5 0 10 3.58 10 8s-4.5 8-10 8c-1.24 0-2.43-.18-3.53-.5C5.55 21 2 21 2 21c2.33-2.33 2.7-3.9 2.75-4.5C3.05 15.07 2 13.13 2 11c0-4.42 4.5-8 10-8"/></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"..","features":["announce.dismiss","content.code.annotate","content.code.copy","content.code.select","content.footnote.tooltips","navigation.footer","navigation.instant","navigation.instant.prefetch","navigation.path","navigation.sections","navigation.tabs","navigation.top","navigation.tracking","search.highlight","toc.integrate"],"redirect":null,"search":"../assets/javascripts/workers/search.7d14d953.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.c04ba553.min.js"></script>
+      
+    
+  </body>
+</html>
