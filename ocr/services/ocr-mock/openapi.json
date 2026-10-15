@@ -1,0 +1,135 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Paperless OCR Mock API",
+    "version": "1",
+    "description": "Development-only OCR contract mock. It does not perform OCR."
+  },
+  "servers": [{"url": "http://localhost:18081"}],
+  "security": [{"serviceBearer": []}],
+  "paths": {
+    "/health": {
+      "get": {
+        "security": [],
+        "responses": {"200": {"description": "Service is healthy", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"const": "ok"}}, "required": ["status"]}}}}}
+      }
+    },
+    "/v1/ocr-jobs": {
+      "post": {
+        "operationId": "createOcrJob",
+        "parameters": [
+          {"in": "header", "name": "Idempotency-Key", "required": true, "schema": {"type": "string", "maxLength": 200}},
+          {"in": "header", "name": "X-Correlation-ID", "required": false, "schema": {"type": "string"}}
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["document", "options"],
+                "properties": {
+                  "document": {"type": "string", "format": "binary"},
+                  "options": {"$ref": "#/components/schemas/OcrRequest"}
+                }
+              },
+              "encoding": {"options": {"contentType": "application/json"}}
+            }
+          }
+        },
+        "responses": {
+          "202": {"description": "Job accepted", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcceptedJob"}}}},
+          "400": {"description": "Invalid request"},
+          "401": {"description": "Invalid service credential"},
+          "409": {"description": "Idempotency key reused with different request"},
+          "413": {"description": "Request exceeds configured size limit"}
+        }
+      }
+    },
+    "/v1/ocr-jobs/{operation_id}": {
+      "get": {
+        "operationId": "getOcrJob",
+        "parameters": [{"in": "path", "name": "operation_id", "required": true, "schema": {"type": "string", "format": "uuid"}}],
+        "responses": {
+          "200": {"description": "Job status and completed result", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/OcrResult"}}}},
+          "401": {"description": "Invalid service credential"},
+          "404": {"description": "Unknown operation"}
+        }
+      }
+    },
+    "/v1/ocr-jobs/{operation_id}/artifacts/{id}": {
+      "get": {
+        "operationId": "getOcrArtifact",
+        "parameters": [
+          {"in": "path", "name": "operation_id", "required": true, "schema": {"type": "string", "format": "uuid"}},
+          {"in": "path", "name": "id", "required": true, "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {"description": "PDF artifact", "headers": {"Digest": {"schema": {"type": "string"}}}, "content": {"application/pdf": {"schema": {"type": "string", "format": "binary"}}}},
+          "401": {"description": "Invalid service credential"},
+          "404": {"description": "Unknown job or artifact"}
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {"serviceBearer": {"type": "http", "scheme": "bearer"}},
+    "schemas": {
+      "OcrRequest": {
+        "type": "object",
+        "required": ["contract_version", "mime_type", "filename", "produce_archive", "ocr_mode", "language", "correlation_id", "task_id"],
+        "properties": {
+          "contract_version": {"const": "1"},
+          "mime_type": {"enum": ["application/pdf", "image/png", "image/jpeg"]},
+          "filename": {"type": "string", "maxLength": 255},
+          "produce_archive": {"type": "boolean"},
+          "ocr_mode": {"const": "AUTO"},
+          "language": {"type": "string", "maxLength": 64},
+          "correlation_id": {"type": "string"},
+          "task_id": {"type": "string"}
+        },
+        "additionalProperties": false
+      },
+      "AcceptedJob": {
+        "type": "object",
+          "required": ["contract_version", "operation_id", "status", "request_id", "expires_at"],
+        "properties": {
+          "contract_version": {"const": "1"},
+          "operation_id": {"type": "string", "format": "uuid"},
+          "status": {"const": "accepted"},
+            "request_id": {"type": "string"},
+            "expires_at": {"type": "string", "format": "date-time"}
+        }
+      },
+      "Artifact": {
+        "type": "object",
+        "required": ["id", "media_type", "size_bytes", "sha256", "expires_at"],
+        "properties": {
+          "id": {"type": "string"},
+          "media_type": {"const": "application/pdf"},
+          "size_bytes": {"type": "integer", "minimum": 1},
+          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "expires_at": {"type": "string", "format": "date-time"}
+        }
+      },
+      "OcrResult": {
+        "type": "object",
+        "required": ["contract_version", "operation_id", "status", "expires_at"],
+        "properties": {
+          "contract_version": {"const": "1"},
+          "operation_id": {"type": "string", "format": "uuid"},
+          "expires_at": {"type": "string", "format": "date-time"},
+          "status": {"enum": ["accepted", "queued", "running", "completed", "failed", "cancelled"]},
+          "text": {"type": "string"},
+          "date": {"type": "string", "format": "date-time"},
+          "page_count": {"type": "integer", "minimum": 0},
+          "engine": {"type": "string"},
+          "engine_version": {"type": "string"},
+          "warnings": {"type": "array", "items": {"type": "string"}},
+          "artifacts": {"type": "array", "items": {"$ref": "#/components/schemas/Artifact"}},
+          "error_code": {"type": "string"}
+        }
+      }
+    }
+  }
+}
