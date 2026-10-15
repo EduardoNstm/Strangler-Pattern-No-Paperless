@@ -1,0 +1,105 @@
+services:
+  broker:
+    image: docker.io/valkey/valkey:9-alpine
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - ocr-poc-integration
+
+  db:
+    image: docker.io/postgres:16-alpine
+    environment:
+      POSTGRES_DB: paperless_ocr_poc
+      POSTGRES_USER: paperless_ocr_poc
+      POSTGRES_PASSWORD: ${PAPERLESS_OCR_POC_DB_PASSWORD:?Set a disposable development DB password in your shell}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U paperless_ocr_poc -d paperless_ocr_poc"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - paperless-ocr-poc-db:/var/lib/postgresql/data
+    networks:
+      - ocr-poc-integration
+
+  ocr-mock:
+    build:
+      context: ${OCR_REPO:?Set OCR_REPO to the independent OCR checkout}/services/ocr-mock
+    environment:
+      OCR_MOCK_DEV_TOKEN: ${OCR_MOCK_DEV_TOKEN:?Set a disposable OCR mock token in your shell}
+      OCR_MOCK_MAX_DOCUMENT_BYTES: ${PAPERLESS_OCR_POC_MAX_DOCUMENT_BYTES:-10485760}
+      OCR_MOCK_RETENTION_SECONDS: "300"
+      OCR_MOCK_PORT: "8080"
+    networks:
+      - ocr-poc-integration
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  paperless:
+    build:
+      context: ../..
+      dockerfile: poc/Dockerfile.paperless-ocr-poc
+      additional_contexts:
+        ocr_acl: ${OCR_REPO:?Set OCR_REPO to the independent OCR checkout}
+      args:
+        PAPERLESS_BASE_IMAGE: ${PAPERLESS_OCR_POC_BASE_IMAGE:-ghcr.io/paperless-ngx/paperless-ngx:3.3.1}
+    depends_on:
+      broker:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+      ocr-mock:
+        condition: service_healthy
+    environment:
+      PAPERLESS_DBENGINE: postgresql
+      PAPERLESS_DBHOST: db
+      PAPERLESS_DBNAME: paperless_ocr_poc
+      PAPERLESS_DBUSER: paperless_ocr_poc
+      PAPERLESS_DBPASS: ${PAPERLESS_OCR_POC_DB_PASSWORD:?Set a disposable development DB password in your shell}
+      PAPERLESS_REDIS: redis://broker:6379
+      PAPERLESS_SECRET_KEY: ${PAPERLESS_OCR_POC_SECRET_KEY:?Set a disposable development Paperless secret in your shell}
+      PAPERLESS_URL: http://127.0.0.1:18000
+      PAPERLESS_TIME_ZONE: America/Recife
+      PAPERLESS_OCR_ACL_ENABLED: "true"
+      PAPERLESS_OCR_ACL_ENDPOINT: http://ocr-mock:8080
+      PAPERLESS_OCR_ACL_API_TOKEN: ${OCR_MOCK_DEV_TOKEN:?Set a disposable OCR mock token in your shell}
+      PAPERLESS_OCR_ACL_TIMEOUT_SECONDS: "30"
+      PAPERLESS_OCR_ACL_MAX_DOCUMENT_BYTES: ${PAPERLESS_OCR_POC_MAX_DOCUMENT_BYTES:-10485760}
+      PAPERLESS_OCR_MODE: auto
+      PAPERLESS_OCR_LANGUAGE: eng
+    ports:
+      - "127.0.0.1:18000:8000"
+    volumes:
+      - paperless-ocr-poc-data:/usr/src/paperless/data
+      - paperless-ocr-poc-media:/usr/src/paperless/media
+      - paperless-ocr-poc-export:/usr/src/paperless/export
+      - paperless-ocr-poc-consume:/usr/src/paperless/consume
+    networks:
+      - ocr-poc-integration
+
+volumes:
+  paperless-ocr-poc-db:
+    name: ${PAPERLESS_OCR_POC_VOLUME_NAMESPACE:-paperless-ocr-poc-integration-v2}-db
+  paperless-ocr-poc-data:
+    name: ${PAPERLESS_OCR_POC_VOLUME_NAMESPACE:-paperless-ocr-poc-integration-v2}-data
+  paperless-ocr-poc-media:
+    name: ${PAPERLESS_OCR_POC_VOLUME_NAMESPACE:-paperless-ocr-poc-integration-v2}-media
+  paperless-ocr-poc-export:
+    name: ${PAPERLESS_OCR_POC_VOLUME_NAMESPACE:-paperless-ocr-poc-integration-v2}-export
+  paperless-ocr-poc-consume:
+    name: ${PAPERLESS_OCR_POC_VOLUME_NAMESPACE:-paperless-ocr-poc-integration-v2}-consume
+
+networks:
+  ocr-poc-integration:
+    internal: true
