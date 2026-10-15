@@ -477,6 +477,19 @@ class ConsumerPlugin(
                     f"Unsupported mime type {mime_type}",
                 )
 
+            # Keep the legacy registry authoritative by default. The PoC ACL
+            # may replace only the local Tesseract winner when explicitly
+            # enabled and the ingestion policy permits remote processing.
+            acl_enabled = os.getenv("PAPERLESS_OCR_ACL_ENABLED", "false").strip().lower()
+            if acl_enabled in {"1", "true", "yes", "on"}:
+                from paperless_ocr_acl.parser import route_to_acl_if_eligible
+
+                parser_class = route_to_acl_if_eligible(
+                    parser_class,
+                    mime_type,
+                    allow_remote=allow_remote,
+                )
+
             if self.metadata.remote_ocr and not getattr(
                 parser_class,
                 "uses_remote_service",
