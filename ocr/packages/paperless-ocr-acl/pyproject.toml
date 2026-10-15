@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "paperless-ocr-acl"
+version = "0.1.0"
+description = "Anti-Corruption Layer between Paperless ParserProtocol and OCR API v1"
+requires-python = ">=3.11"
+dependencies = ["Django~=5.2.0", "celery~=5.6.2", "httpx~=0.28.1"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
