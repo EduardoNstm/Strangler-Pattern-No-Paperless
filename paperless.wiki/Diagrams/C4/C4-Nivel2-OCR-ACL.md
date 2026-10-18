@@ -94,5 +94,6 @@ flowchart TB
 ## Referências
 
 - [Laboratório 3 — Atividade 2: PoC da ACL](../../Laboratories/Lab3/Lab3-Atv2)
+- [Laboratório 3 — Atividade 3: Planejamento de Migração Segura e Incremental](../../Laboratories/Lab3/Lab3-Atv3)
 - Repositório OCR, branch `feature/lab3-ocr-acl-poc`: ACL em `packages/paperless-ocr-acl/` e OCR Mock em `services/ocr-mock/`
 - Repositório Paperless, branch `feature/lab3-ocr-acl-poc`: adaptador em `src/documents/consumer.py` e Compose isolado em `docker/compose/docker-compose.ocr-poc-integration.yml`
