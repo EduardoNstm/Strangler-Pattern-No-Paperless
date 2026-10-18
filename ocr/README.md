@@ -13,6 +13,17 @@ Repositório independente do serviço OCR, da Anti-Corruption Layer (ACL), dos c
 - [Pacote ACL](packages/paperless-ocr-acl/pyproject.toml)
 - [Evidências e limitações](docs/evidence/README.md)
 
+## Ambiente de desenvolvimento do mock
+
+Copie `.env.example` para `.env`, preencha `OCR_MOCK_DEV_TOKEN` e use:
+
+```bash
+./scripts/dev-up.sh     # sobe o mock e espera o healthcheck ficar verde
+./scripts/dev-down.sh   # derruba
+```
+
+A rede do Compose é interna: o mock não publica porta no host. Quem consome o serviço usa o nome dele na rede, `http://ocr-mock:8080`, como faz o Compose de integração.
+
 ## Execução da suíte integrada
 
 A suíte preserva os 13 casos: 7 da ACL, 5 do OCR Mock e 1 E2E real. Requer checkouts independentes e caminho explícito do Paperless:
