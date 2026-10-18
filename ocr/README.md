@@ -12,6 +12,7 @@ Repositório independente do serviço OCR, da Anti-Corruption Layer (ACL), dos c
 - [Microsserviço OCR Mock](services/ocr-mock/README.md)
 - [Pacote ACL](packages/paperless-ocr-acl/pyproject.toml)
 - [Evidências e limitações](docs/evidence/README.md)
+- [Template para serviço novo](services/_template/README.md)
 
 ## Ambiente de desenvolvimento do mock
 
