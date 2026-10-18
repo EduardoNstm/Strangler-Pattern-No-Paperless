@@ -1,0 +1,49 @@
+# Python bytecode and caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.pyright/
+.pyrefly/
+
+# Test and coverage output
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+junit.xml
+
+# Local Python environments and package builds
+.venv/
+/venv/
+/env/
+/build/
+/dist/
+*.egg-info/
+
+# Local credentials and environment overrides
+/.env
+/.env.*
+!/.env.example
+!/.env.*.example
+
+# Paperless local runtime data and temporary files
+/data/
+/media/
+/consume/
+/export/
+/tmp/
+*.sqlite3
+*.sqlite3-journal
+
+# Frontend dependencies and generated output
+node_modules/
+src-ui/dist/
+
+# Editors and operating systems
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
