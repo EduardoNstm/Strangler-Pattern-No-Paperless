@@ -2,7 +2,7 @@
 
 ## 1. Overview & Objectives
 
-During Week 3 (Oct 12 – Oct 18, 2026), the team achieved a critical architectural milestone in the Capstone modernization roadmap: the decomposition and planned extraction of the Paperless-ngx OCR ingestion pipeline. Guided by the **Strangler Fig Pattern** (*Martin Fowler*) and an **Anti-Corruption Layer (ACL)**, the sprint combined in-depth legacy reverse engineering, hands-on proof-of-concept (PoC) implementation, automated end-to-end testing, and formal interface contract design.
+During Week 3 (Oct 12 – Oct 18, 2026), the team achieved a critical architectural milestone in the Capstone modernization roadmap: the decomposition and planned extraction of the Paperless-ngx OCR ingestion pipeline. Guided by the Strangler Fig Pattern and an Anti-Corruption Layer (ACL), the sprint combined in-depth legacy reverse engineering, hands-on proof-of-concept (PoC) implementation, automated end-to-end testing, and formal interface contract design.
 
 The primary sprint goals achieved were:
 1. **Mapping Ingestion & OCR Integration Boundaries (Activity 1):** Reverse engineered the legacy codebase (`documents/consumer.py`, `documents/tasks.py`, `paperless/parsers/`) to produce a canonical inventory of 16 interaction points (`I-01` to `I-16`), an end-to-end sequence diagram, and an extraction boundary matrix evaluating impact and decoupling effort.
