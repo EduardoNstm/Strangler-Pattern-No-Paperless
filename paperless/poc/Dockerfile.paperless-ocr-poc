@@ -1,0 +1,11 @@
+ARG PAPERLESS_BASE_IMAGE=ghcr.io/paperless-ngx/paperless-ngx:3.3.1
+FROM ${PAPERLESS_BASE_IMAGE}
+
+# The prebuilt image supplies the runtime and compiled frontend; backend Python
+# modules are replaced with this checkout for isolated integration validation.
+COPY --chown=1000:1000 src/ /usr/src/paperless/src/
+
+# The ACL distribution is supplied as a separate Docker build context from
+# the independent OCR checkout; Paperless source remains the integration host.
+COPY --from=ocr_acl /packages/paperless-ocr-acl /tmp/paperless-ocr-acl
+RUN python3 -m pip install --no-deps /tmp/paperless-ocr-acl
