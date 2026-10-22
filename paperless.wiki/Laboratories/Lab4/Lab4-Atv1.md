@@ -33,3 +33,129 @@
 | **10. Paridade entre desenvolvimento e produção (Dev/Prod Parity)** | O formato do índice, o controle de versão do esquema e as dependências são os mesmos. Há testes para consultas, permissões, idiomas, concorrência e reconstrução.                                                              | Diferenças no banco, no sistema de arquivos, no volume de documentos e na quantidade de processos podem esconder problemas que aparecem somente em produção.                                             | Desenvolvimento e homologação poderiam reproduzir a mesma topologia de armazenamento e concorrência, além de utilizar conjuntos maiores de documentos em testes de carga.                                   |
 | **11. Logs (Logs)**                                                 | A busca registra reconstruções, incompatibilidades de esquema, corrupção, contenção de trava e agendamento de atualizações atrasadas por meio do sistema de logs do Paperless-ngx.                                             | Faltam indicadores operacionais mais completos, como tempo das consultas, taxa de consultas sem resultado, duração da indexação, tamanho do índice e quantidade de esperas por trava.                    | A busca poderia produzir logs estruturados, métricas e rastreamento, permitindo criar alertas para lentidão, falhas de indexação, contenção e divergência entre banco e índice.                             |
 | **12. Processos administrativos (Admin Processes)**                 | Existe uma operação administrativa para reconstruir o índice e outra para solicitar otimização, embora a otimização seja tratada automaticamente pelo Tantivy. A inicialização também verifica se a reconstrução é necessária. | Uma reconstrução completa pode consumir muita memória e processamento e afetar a aplicação em funcionamento. A operação atual não oferece uma troca independente entre índice antigo e novo.             | A reindexação poderia ser executada como um trabalho temporário e monitorado, construindo um índice paralelo. Depois da validação, o sistema faria a troca com possibilidade de retorno ao índice anterior. |
+
+---
+
+## 4. Plano de Adoção e Priorização do OCR
+
+A extração do OCR é o foco prioritário da Fase 1 da modernização do Paperless-ngx. O processamento ótico de caracteres envolve pesada computação gráfica e dependências binárias nativas que sobrecarregam o monólito. O plano de adoção prioriza ações que eliminam a contenção de recursos na CPU, separam as configurações operacionais e garantem a autonomia do serviço através de portas de rede e processos sem estado.
+
+| Fator 12FA | Fase de adoção | Ação concreta | Justificação | Prioridade |
+| :--- | :--- | :--- | :--- | :--- |
+| **3. Configurações (Config)** | Iniciação | Padronizar todas as variáveis de OCR (idiomas, DPI, modo de processamento, timeouts e limites de imagem) estritamente via variáveis de ambiente e arquivos `.env`, com validação na inicialização. | Desacopla a configuração do código-fonte e elimina divergências de precedência entre banco e arquivos, permitindo rodar em qualquer ambiente sem rebuild. | **Alta** |
+| **6. Processos (Processes)** | Iniciação | Tornar o worker de OCR estritamente sem estado (stateless), recebendo documentos via payload ou referência de armazenamento e retornando apenas o texto e PDF resultantes. | Elimina o acoplamento a diretórios temporários locais compartilhados, viabilizando replicação horizontal sem risco de corrupção ou perda de dados. | **Alta** |
+| **8. Concorrência (Concurrency)** | Desenvolvimento | Isolar as tarefas de OCR em uma fila Celery/Valkey exclusiva, com pool de workers e limites de CPU/memória segregados das tarefas comuns do monólito. | Evita que tarefas demoradas de OCR esgotem os recursos do servidor e causem degradação ou indisponibilidade na interface web e no consumo de novos arquivos. | **Alta** |
+| **7. Vínculo de porta (Port Binding)** | Desenvolvimento | Expor o serviço de OCR como um processo autônomo com porta HTTP própria, fornecendo endpoints RESTful versionados (`/api/v1/ocr`) para submissão, status e verificação de integridade (`/health`). | Fornece uma interface de rede limpa e independente, permitindo rotear, balancear e testar o serviço de OCR fora do ciclo do Paperless-ngx. | **Alta** |
+| **1. Base de código (Codebase)** | Desenvolvimento | Separar o código de processamento de OCR em um repositório e serviço independente, mantendo no monólito uma Camada Anticorrupção (ACL) compatível com o `ParserProtocol`. | Permite ciclo de vida e versionamento autônomos sem exigir deploy de todo o monólito para pequenas correções ou atualizações de OCR (princípio de Single Responsibility). | **Alta** |
+| **2. Dependências (Dependencies)** | Desenvolvimento | Construir uma imagem Docker dedicada exclusivamente para o OCR, contendo apenas o runtime necessário e os utilitários nativos (OCRmyPDF, Tesseract, Ghostscript). | Reduz drasticamente o tamanho e o tempo de build da imagem monolítica principal, isolando vulnerabilidades e conflitos de dependências C/nativas. | **Média** |
+| **9. Descartabilidade (Disposability)** | Implantação | Implementar desligamento seguro (`SIGTERM`), reprocessamento automático com chaves de idempotência e confirmação de mensagens apenas após o retorno completo do texto. | Garante que paradas repentinas ou reinicializações de contêineres não deixem tarefas órfãs ou arquivos intermediários inconsistentes. | **Média** |
+| **11. Logs (Logs)** | Implantação | Configurar a emissão de logs estruturados em formato JSON no `stdout`/`stderr`, incluindo `correlation_id`, quantidade de páginas, tempo de processamento por página e status de erro. | Transforma logs em fluxos contínuos de eventos, facilitando a agregação centralizada e o rastreamento ponta a ponta de falhas de OCR em ambientes distribuídos. | **Média** |
+| **5. Construção, lançamento e execução (Build, Release, Run)** | Implantação | Implementar pipeline de CI/CD dedicado para o serviço de OCR, separando os estágios de compilação da imagem, amarração das variáveis de release e execução em produção. | Garante builds reproduzíveis e imutáveis, permitindo deploys rápidos e reversões seguras (rollbacks) específicas do OCR sem afetar o Paperless-ngx. | **Média** |
+| **10. Paridade Dev/Prod** | Implantação | Utilizar a mesma imagem Docker, versões de Tesseract e pacotes de idiomas tanto no ambiente de desenvolvimento local quanto nos ambientes de homologação e produção. | Elimina o risco de comportamentos divergentes na qualidade do reconhecimento de texto causados por diferenças sutis entre bibliotecas nativas instaladas no host. | **Média** |
+| **12. Processos administrativos (Admin Processes)** | Futuro | Desenvolver ferramentas de manutenção e reprocessamento massivo de OCR como contêineres efêmeros (one-off tasks) disparados contra uma fila de baixa prioridade. | Assegura que reprocessamentos volumosos de documentos antigos não disputem recursos da fila de processamento em tempo real dos usuários. | **Baixa** |
+| **4. Serviços de apoio (Backing Services)** | Futuro | Tratar o backend de OCR como recurso conectável configurável via endpoint de serviço, possibilitando alternar entre Tesseract local e motores de OCR em nuvem sem alterar a regra de negócio. | Concede flexibilidade operacional de longo prazo para adotar provedores externos especializados com base em custos ou demandas de precisão. | **Baixa** |
+
+---
+
+## 5. Plano de Adoção e Priorização da Busca (Search)
+
+A Busca baseada em Tantivy apresenta características muito distintas do OCR: trata-se de um componente de leitura intensiva, mas cuja concorrência de escrita no disco local cria contenção severa (`file locks`) sob alta carga de documentos. O plano de adoção busca primeiro estabilizar a concorrência e isolar as configurações, preparando o terreno para que a busca se torne um serviço autônomo e sem estado para os nós web.
+
+| Fator 12FA | Fase de adoção | Ação concreta | Justificação | Prioridade |
+| :--- | :--- | :--- | :--- | :--- |
+| **3. Configurações (Config)** | Iniciação | Desvincular as variáveis de configuração de busca (memória de indexação, idioma do analisador, caminhos de índice) das opções de OCR, definindo-as de forma autônoma via ambiente. | Remove a dependência implícita de idioma entre busca e OCR, evitando reconstruções acidentais e permitindo sintonia fina por instância. | **Alta** |
+| **8. Concorrência (Concurrency)** | Iniciação | Separar o fluxo de escrita do índice do fluxo de leitura, implementando um modelo de escrita única orientado a eventos (Single-Writer via fila assíncrona) desacoplado das réplicas de consulta. | Elimina o gargalo crítico de contenção de travas de arquivo (`file locking`) em disco, que bloqueia operações simultâneas e causa lentidão nas buscas. | **Alta** |
+| **6. Processos (Processes)** | Desenvolvimento | Transformar os processos web em clientes stateless que despacham requisições de consulta e eventos de atualização para um serviço dedicado, sem acesso direto aos arquivos de índice. | Habilita a escalabilidade horizontal dos processos web do Paperless-ngx sem a necessidade de sincronizar pastas locais de índice ou usar discos compartilhados. | **Alta** |
+| **7. Vínculo de porta (Port Binding)** | Desenvolvimento | Empacotar o motor de busca em um contêiner independente com porta de rede exposta, provendo API REST/gRPC para consultas textuais, status de indexação e endpoint de saúde (`/healthz`). | Estabelece um contrato formal de rede que permite balancear requisições de consulta e desacoplar o ciclo de vida da busca da aplicação Django. | **Alta** |
+| **1. Base de código (Codebase)** | Desenvolvimento | Isolar o código de consultas, indexação e esquemas de busca em uma biblioteca/serviço com fronteira arquitetural explícita, mantendo um cliente leve no monólito. | Permite alterar mecanismos ou esquemas de busca sem introduzir alterações no ORM do Django ou nos modelos de dados centrais. | **Alta** |
+| **9. Descartabilidade (Disposability)** | Desenvolvimento | Adicionar mecanismo de gravação atômica, checkpoints de transação e replay de eventos pendentes na fila para recuperação imediata em reinicializações. | Torna o processo de busca rapidamente descartável e recuperável, eliminando a dependência de reconstruções demoradas após falhas abruptas. | **Média** |
+| **11. Logs (Logs)** | Implantação | Implementar telemetria com métricas e logs estruturados de busca, registrando latência (p95 e p99), consultas vazias, taxa de erros e tempo de retenção de trava. | Permite monitorar a experiência do usuário em tempo real e identificar degradação de performance antes que resulte em indisponibilidade do sistema. | **Média** |
+| **5. Construção, lançamento e execução (Build, Release, Run)** | Implantação | Desacoplar a reindexação do processo de inicialização do contêiner, utilizando a estratégia de índice paralelo (*blue-green index*) gerado durante o release e promovido após validação. | Evita janelas de indisponibilidade ou lentidão extrema na inicialização da aplicação após atualizações que demandam ajuste de esquema. | **Média** |
+| **2. Dependências (Dependencies)** | Implantação | Encapsular os binários do Tantivy e suas extensões compiladas exclusivamente na imagem de busca, eliminando dependências nativas de busca da imagem web do Paperless. | Reduz o atrito de compilação em múltiplos sistemas operacionais e previne que atualizações de bibliotecas de busca quebrem a aplicação principal. | **Média** |
+| **10. Paridade Dev/Prod** | Implantação | Padronizar corpora sintéticos de teste e topologias de concorrência similares entre desenvolvimento, testes automatizados e produção. | Assegura que divergências de desempenho e concorrência sob volume de documentos sejam descobertas na fase de testes, e não após o deploy. | **Média** |
+| **12. Processos Administrativos** | Futuro | Disponibilizar comandos administrativos de reindexação e otimização de índice como tarefas descartáveis executadas em contêineres pontuais e isolados da API de consulta. | Permite realizar manutenções pesadas de reindexação sob demanda sem degradar a capacidade de resposta das buscas feitas pelos usuários ativos. | **Baixa** |
+| **4. Serviços de apoio (Backing Services)** | Futuro | Tratar o cluster de busca como um backing service com armazenamento autônomo, avaliando a transição futura para soluções distribuídas (como Meilisearch ou Elasticsearch). | Oferece um caminho de expansão para suportar milhões de documentos e busca distribuída de alta disponibilidade sem reescrever a camada de aplicação. | **Baixa** |
+
+---
+
+## 6. Recomendações Finais e Roadmap de Modernização
+
+A modernização de um sistema legado funcional como o Paperless-ngx exige uma estratégia de migração segura, iterativa e orientada a valor. Em vez de uma reescrita em "big bang", a decomposição dos módulos de OCR e Busca deve seguir padrões consolidados da indústria, assegurando estabilidade operacional durante todas as etapas.
+
+```mermaid
+graph TD
+    subgraph Monolito["Monólito Paperless-ngx (Django)"]
+        UI["Web UI / API"]
+        Consumer["Consumer de Documentos"]
+        ACL["Anti-Corruption Layer (ACL)"]
+        SearchClient["Search Adapter / Client"]
+    end
+
+    subgraph Mensageria["Broker & Filas (Valkey / Redis)"]
+        QueueOCR["Fila Dedicada: OCR Jobs"]
+        QueueSearch["Fila Dedicada: Index Events"]
+    end
+
+    subgraph ServicosModernos["Microsserviços Desacoplados (12-Factor)"]
+        OCRService["Microsserviço de OCR\n(Porta HTTP própria + Tesseract isolado)"]
+        SearchService["Microsserviço de Busca\n(API REST + Single-Writer / Multi-Reader)"]
+    end
+
+    Consumer -->|Processamento de Imagem| ACL
+    ACL -->|Publica Job Assíncrono| QueueOCR
+    QueueOCR -->|Consome documento| OCRService
+    OCRService -->|Retorna Texto & Metadados| ACL
+
+    Consumer -->|Novo Documento Processado| SearchClient
+    SearchClient -->|Dispara Evento de Indexação| QueueSearch
+    QueueSearch -->|Atualiza Índice| SearchService
+
+    UI -->|Consulta Imediata / Query| SearchClient
+    SearchClient -->|Requisição HTTP Síncrona| SearchService
+```
+
+### 6.1 Roadmap de Execução Incremental
+
+O plano de modernização estrutura-se em quatro fases lógicas de maturidade técnica:
+
+1. **Fase 1: Iniciação e Estabilização dos Fundamentos**
+   * **Objetivo:** Preparar a aplicação para o desacoplamento sem quebrar a operação existente.
+   * **Entregas:**
+     * Externalização e validação de todas as configurações operacionais de OCR e Busca em variáveis de ambiente (`.env`).
+     * Segregação das filas de processamento no Celery/Valkey, garantindo que o OCR não concorra diretamente por recursos com o tráfego da API.
+     * Separação imediata do fluxo de escrita do índice Tantivy, resolvendo a contenção de *file locking*.
+
+2. **Fase 2: Desenvolvimento e Extração dos Microsserviços**
+   * **Objetivo:** Isolar o OCR e a Busca em serviços autônomos com interfaces de rede claras.
+   * **Entregas:**
+     * Extração do OCR como microsserviço independente com API REST e porta de rede própria, conectando-se ao monólito via Camada Anticorrupção (ACL) validada na Prova de Conceito (Lab 3).
+     * Desacoplamento da Busca em um serviço com portas dedicadas, tornando as instâncias web do Paperless-ngx clientes sem estado (*stateless*).
+     * Definição de contratos de API estáveis e versionados (OpenAPI/Swagger) entre o monólito e os novos serviços.
+
+3. **Fase 3: Implantação, CI/CD e Observabilidade**
+   * **Objetivo:** Assegurar governança, repetibilidade operacional e monitoramento aprofundado.
+   * **Entregas:**
+     * Construção de pipelines independentes de CI/CD para compilar imagens Docker leves e específicas para cada serviço.
+     * Padronização de logs estruturados (JSON) direcionados para o `stdout`/`stderr`, com injeção de `correlation_id` para correlacionar o ciclo de vida completo do documento (upload, OCR, indexação e busca).
+     * Implantação de *health checks* ativos (`/health`) para permitir orquestração resiliente e auto-recuperação de instâncias.
+
+4. **Fase 4: Evolução Contínua e Otimização de Recursos**
+   * **Objetivo:** Elevar a escalabilidade e a resiliência a padrões de nível corporativo.
+   * **Entregas:**
+     * Tratamento pleno de OCR e Busca como *Backing Services* intercambiáveis, viabilizando o uso transparente de clusters distribuídos ou APIs em nuvem.
+     * Execução de tarefas de reprocessamento e manutenção massiva exclusivamente em contêineres pontuais e descartáveis (*Admin Processes*).
+
+### 6.2 Decisões Arquiteturais e Padrões Recomendados
+
+* **Strangler Fig Pattern & Anti-Corruption Layer (ACL):**
+  A migração deve preservar a continuidade de serviço. A ACL atua como intermediária no monólito, mantendo o contrato original do `ParserProtocol` inalterado. Dessa forma, as alterações internas e o protocolo de rede do microsserviço de OCR evoluem de maneira transparente para o restante do Paperless-ngx, permitindo ligar e desligar a integração remota via chave de configuração operacional.
+
+* **Comunicação Híbrida: Síncrona vs. Assíncrona:**
+  * *Comunicação Assíncrona (Orientada a Eventos):* Recomendada para as etapas de OCR e indexação de documentos. O uso de filas garante amortecimento de carga e tolerância a picos de ingestão sem perda de dados.
+  * *Comunicação Síncrona (REST/HTTP):* Recomendada para consultas imediatas de busca e checagem de saúde operacional dos contêineres, onde o usuário aguarda o retorno instantâneo da interface.
+
+* **Isolamento de Dados (Database per Service):**
+  Cada serviço deve encapsular seu domínio de dados (*Bounded Context*). O serviço de OCR não deve acessar tabelas do PostgreSQL/SQLite do monólito nem armazenar dados persistentes; ele recebe o documento e devolve o texto estruturado. De forma correspondente, o serviço de busca deve gerenciar seu próprio índice e ciclo de persistência, evitando que processos externos manipulem arquivos diretamente em disco.
+
+* **Descartabilidade e Idempotência:**
+  Os contêineres de serviço devem suportar inicialização e encerramento rápidos (`SIGTERM`). As mensagens de processamento devem incluir identificadores únicos para permitir repetições seguras (idempotência), assegurando que reinicializações ou reescalonamentos não gerem documentos duplicados ou processamentos inconsistentes.
