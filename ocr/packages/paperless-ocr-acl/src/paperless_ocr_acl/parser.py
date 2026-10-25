@@ -54,6 +54,12 @@ class OCRACLConfig:
         self.timeout_seconds = float(
             os.getenv("PAPERLESS_OCR_ACL_TIMEOUT_SECONDS", "30"),
         )
+        self.request_timeout_seconds = float(
+            os.getenv(
+                "PAPERLESS_OCR_ACL_REQUEST_TIMEOUT_SECONDS",
+                str(min(10.0, self.timeout_seconds)),
+            ),
+        )
         self.max_document_bytes = int(
             os.getenv("PAPERLESS_OCR_ACL_MAX_DOCUMENT_BYTES", str(10 * 1024 * 1024)),
         )
@@ -183,6 +189,11 @@ class ACLDocumentParser:
                 raise OCRACLParseError("configuration_error", "ACL service token is not configured")
             if acl_config.timeout_seconds <= 0:
                 raise OCRACLParseError("configuration_error", "ACL timeout must be positive")
+            if acl_config.request_timeout_seconds <= 0:
+                raise OCRACLParseError(
+                    "configuration_error",
+                    "ACL request timeout must be positive",
+                )
 
             idempotency_key = task_id or correlation_id
             options = {
@@ -201,7 +212,7 @@ class ACLDocumentParser:
                 "X-Correlation-ID": correlation_id,
             }
             deadline = started + acl_config.timeout_seconds
-            with httpx.Client(timeout=acl_config.timeout_seconds) as client:
+            with httpx.Client(timeout=acl_config.request_timeout_seconds) as client:
                 with document_path.open("rb") as document_stream:
                     response = client.post(
                         f"{acl_config.endpoint}/v1/ocr-jobs",
@@ -236,7 +247,7 @@ class ACLDocumentParser:
                     state_response = client.get(
                         f"{acl_config.endpoint}/v1/ocr-jobs/{quote(operation_id, safe='')}",
                         headers=headers,
-                        timeout=max(0.01, deadline - time.monotonic()),
+                        timeout=self._prazo_da_requisicao(acl_config, deadline),
                     )
                     self._raise_for_response(state_response, "status_failed", expected_status=200)
                     result = self._json_object(state_response, "invalid_response")
@@ -255,6 +266,7 @@ class ACLDocumentParser:
                             headers,
                             deadline,
                             produce_archive,
+                            acl_config,
                         )
                         break
                     if state == "failed":
@@ -312,6 +324,7 @@ class ACLDocumentParser:
         headers: dict[str, str],
         deadline: float,
         produce_archive: bool,
+        acl_config: OCRACLConfig,
     ) -> None:
         text = result.get("text")
         if not isinstance(text, str):
@@ -357,13 +370,13 @@ class ACLDocumentParser:
             or not self._expiry_is_future(expires_at)
         ):
             raise OCRACLParseError("invalid_response", "Archive metadata is invalid")
-        if expected_size > OCRACLConfig().max_document_bytes:
+        if expected_size > acl_config.max_document_bytes:
             raise OCRACLParseError("artifact_too_large", "Archive artifact exceeds ACL limit")
         response = client.get(
-            f"{OCRACLConfig().endpoint}/v1/ocr-jobs/{quote(operation_id, safe='')}"
+            f"{acl_config.endpoint}/v1/ocr-jobs/{quote(operation_id, safe='')}"
             f"/artifacts/{quote(artifact_id, safe='')}",
             headers=headers,
-            timeout=max(0.01, deadline - time.monotonic()),
+            timeout=self._prazo_da_requisicao(acl_config, deadline),
         )
         self._raise_for_response(response, "artifact_failed", expected_status=200)
         payload = response.content
@@ -378,6 +391,11 @@ class ACLDocumentParser:
             raise OCRACLParseError("invalid_artifact", "Archive failed integrity validation")
         self.archive_path = self.tempdir / "archive.pdf"
         self.archive_path.write_bytes(payload)
+
+    @staticmethod
+    def _prazo_da_requisicao(acl_config: OCRACLConfig, deadline: float) -> float:
+        restante = deadline - time.monotonic()
+        return max(0.01, min(acl_config.request_timeout_seconds, restante))
 
     @staticmethod
     def _raise_for_response(
@@ -454,6 +472,6 @@ def route_to_acl_if_eligible(
         return parser_class
     from paperless.parsers.tesseract import RasterisedDocumentParser
 
-    if parser_class is RasterisedDocumentParser:
+    if isinstance(parser_class, type) and issubclass(parser_class, RasterisedDocumentParser):
         return ACLDocumentParser
     return parser_class
