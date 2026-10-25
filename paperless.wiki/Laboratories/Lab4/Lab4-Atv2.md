@@ -189,10 +189,57 @@ A tabela a seguir consolida as modificações implementadas entre o estado prév
 
 ---
 
-## 2. Referências
+## 2. Projeto C3 de alto nível dos contêineres principais: Fase 1 (OCR)
+
+### 2.1 Escopo escolhido
+
+O C3 foi feito sobre a versão mais recente do projeto: a `develop` do Paperless, que já contém o merge da PoC da ACL, e as branches da PoC e do template de serviços no repositório OCR. O critério de escopo foi o pedido da atividade: incluir só os contêineres onde há decisão de código ou de esquema, e documentar padrões, não casos de uso.
+
+| Contêiner | Incluído | Motivo resumido |
+| :--- | :---: | :--- |
+| Worker de ingestão (Backend) | Sim | Pipeline de plugins, registry de parsers e o único ponto de corte da ACL no monólito |
+| Anti-Corruption Layer | Sim | Código novo do grupo, com decisões de adaptação, erro e configuração |
+| Serviço OCR | Sim | Código novo do grupo, com decisões de contrato, idempotência e forma do contêiner |
+| Web / API (Backend) | Sim | Esquema e permissões que a extração precisa respeitar, inclusive para a futura busca |
+| Frontend (SPA Angular) | Não | O grupo não versiona o `src-ui`; a interface vem compilada na imagem oficial |
+
+### 2.2 Diagramas produzidos
+
+Os diagramas completos, com legenda, tabelas de padrões e estrutura de pastas, estão na página [C4 Nível 3: Componentes dos contêineres principais, Fase 1 (OCR)](../../Diagrams/C4/C4-Nivel3-Fase1-OCR.md). Resumo do que cada um mostra:
+
+1. **Worker de ingestão, diagrama de componentes.** A cadeia fixa de plugins da task `consume_file`, o `ParserRegistry` escolhendo por MIME e score, o `ParserProtocol` como contrato estrutural, o Feature Toggle `route_to_acl_if_eligible` decidindo entre ACL e Tesseract, a persistência em transação e os signals que alimentam o índice Tantivy.
+2. **Anti-Corruption Layer, diagrama de classes.** `ACLDocumentParser` satisfazendo o `ParserProtocol`, `OCRACLConfig` lendo o ambiente, `OCRACLParseError` estendendo `ParseError`, o cliente HTTP e a função de roteamento que preserva o parser legado quando não elegível.
+3. **Serviço OCR, diagrama de componentes.** Servidor HTTP da biblioteca padrão, roteador, autorização por Bearer, validação do contrato, mapa de idempotência, JobStore em memória com TTL, engine substituível e artefato por referência, tudo configurado por variáveis de ambiente num contêiner read-only e sem root.
+4. **Web / API, diagrama de componentes.** Camadas View, Serializer e Model, permissões por objeto com `django-guardian`, publicação da task como comando assíncrono e leitura do índice como read model separado.
+
+### 2.3 Padrões arquitetônicos consolidados
+
+| Padrão | Onde se aplica | Decisão do grupo |
+| :--- | :--- | :--- |
+| **Pipeline de plugins** | Worker | A ACL não virou um plugin novo; entra no passo de seleção do parser dentro do `ConsumerPlugin` |
+| **Registry + Strategy** | Worker, Serviço OCR | A ACL não é registrada como parser, para não disputar score com o Azure; no serviço, o engine é trocável sem mudar o contrato |
+| **Protocol + Adapter + ACL** | Worker, ACL | O `ParserProtocol` é o contrato que permite trocar Tesseract por ACL sem tocar o restante do pipeline |
+| **Feature Toggle** | Worker, ACL | `PAPERLESS_OCR_ACL_ENABLED`, desligada por padrão. Desligar é o rollback |
+| **Configuração 12-Factor** | ACL, Serviço OCR | Tudo por variável de ambiente; nada novo em `paperless/settings` |
+| **Async job + artefato por referência** | ACL e Serviço OCR | 202 com `operation_id`, status por `GET`, PDF por endpoint próprio com `Digest` |
+| **Idempotência por `task_id`** | Web, ACL, Serviço OCR | O mesmo id vai da API ao serviço como chave de idempotência e correlação |
+| **Erro classificado sem fallback silencioso** | ACL, Serviço OCR | Falha remota vira `ParseError` com código estável; não cai no Tesseract escondido |
+| **Unit of Work + Observer** | Worker | Persistência em uma transação; signals alimentam workflows e índice |
+| **Object-level RBAC** | Web | O IAM fica inteiro no monólito. O serviço OCR nunca vê usuário nem permissão |
+| **Read model separado** | Web, Worker | Escrita do índice pelo worker, leitura pela API com filtro de permissão. É o ponto de corte do futuro serviço de busca |
+| **Contêiner mínimo e template** | Serviço OCR | Imagem slim, stdlib, read-only, sem root, rede interna; `services/_template` replica a forma para a busca |
+
+### 2.4 Estruturas de pastas
+
+A página do C3 traz a árvore de pastas dos dois repositórios, limitada ao que carrega decisão: em `paperless/src`, os módulos `documents/` e `paperless/parsers/` mais o Compose e o Dockerfile da PoC; em `ocr`, as pastas `services/`, `packages/`, `docker/`, `scripts/` e `docs/`. A separação entre os dois repositórios é ela própria uma decisão: o Paperless guarda só o adaptador de 13 linhas, o Compose isolado e o teste ponta a ponta; tudo que é do serviço e da ACL vive no repositório OCR.
+
+---
+
+## 3. Referências
 
 * **Diagrama C4 Nível 1 Formal (Contexto):** [Diagrams/C4/C4-Nivel1-Contexto.md](../../Diagrams/C4/C4-Nivel1-Contexto.md)
 * **Diagrama C4 Nível 2 Formal (Contêineres):** [Diagrams/C4/C4-Nivel2-Modernizado.md](../../Diagrams/C4/C4-Nivel2-Modernizado.md)
+* **Diagrama C4 Nível 3 (Componentes, Fase 1 OCR):** [Diagrams/C4/C4-Nivel3-Fase1-OCR.md](../../Diagrams/C4/C4-Nivel3-Fase1-OCR.md)
 * **Diagrama C4 Nível 2 Histórico (PoC ACL Lab 3):** [Diagrams/C4/C4-Nivel2-OCR-ACL.md](../../Diagrams/C4/C4-Nivel2-OCR-ACL.md)
 * **Diagnóstico e Plano de Priorização 12 Fatores:** [Laboratories/Lab4/Lab4-Atv1.md](Lab4-Atv1.md)
 * **Prova de Conceito da Anti-Corruption Layer:** [Laboratories/Lab3/Lab3-Atv2.md](../Lab3/Lab3-Atv2.md)
