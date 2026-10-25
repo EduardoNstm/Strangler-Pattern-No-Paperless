@@ -15,6 +15,6 @@ A integração com Paperless é realizada pelo pacote ACL em `packages/paperless
 
 ## Operação local
 
-O serviço exige `OCR_MOCK_DEV_TOKEN`, publica `127.0.0.1:18081` no Compose independente, não usa volumes e não se conecta ao Paperless. `GET /health` e `GET /openapi.json` ficam disponíveis sem autenticação; os endpoints `/v1/ocr-jobs` exigem Bearer token. `OCR_MOCK_MAX_DOCUMENT_BYTES` configura o limite (padrão 10 MiB) e `OCR_MOCK_RETENTION_SECONDS` a retenção em memória (padrão 300 segundos).
+O serviço exige `OCR_MOCK_DEV_TOKEN`, não publica porta no host, já que a rede do Compose é interna, não usa volumes e não se conecta ao Paperless. `GET /health` e `GET /openapi.json` ficam disponíveis sem autenticação; os endpoints `/v1/ocr-jobs` exigem Bearer token. `OCR_MOCK_MAX_DOCUMENT_BYTES` configura o limite (padrão 10 MiB) e `OCR_MOCK_RETENTION_SECONDS` a retenção em memória (padrão 300 segundos).
 
 Os cinco testes HTTP podem ser executados pelo runner integrado. Eles também são descobertos como `unittest` pelo pytest. O runner único inicia o Compose E2E; ele não executa `down` nem apaga volumes. Para repetição do E2E com o mesmo namespace, use a mesma senha descartável de banco em cada execução. Se for necessário gerar novas credenciais, use novo `PAPERLESS_OCR_POC_VOLUME_NAMESPACE`; os volumes anteriores ficam preservados.
