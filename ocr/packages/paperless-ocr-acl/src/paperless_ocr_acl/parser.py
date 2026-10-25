@@ -407,9 +407,25 @@ class ACLDocumentParser:
         if response.status_code == 401 or response.status_code == 403:
             raise OCRACLParseError("unauthorized", "OCR service rejected service credentials")
         if response.status_code >= 400:
-            raise OCRACLParseError(code, "OCR service rejected the request")
+            raise OCRACLParseError(
+                ACLDocumentParser._codigo_do_corpo(response, code),
+                "OCR service rejected the request",
+            )
         if response.status_code != expected_status:
             raise OCRACLParseError("invalid_response", "OCR service returned an unexpected status")
+
+    @staticmethod
+    def _codigo_do_corpo(response: httpx.Response, padrao: str) -> str:
+        try:
+            corpo = response.json()
+        except ValueError:
+            return padrao
+        if not isinstance(corpo, dict):
+            return padrao
+        codigo = corpo.get("code")
+        if isinstance(codigo, str) and re.fullmatch(r"[A-Z][A-Z0-9_]{1,63}", codigo):
+            return codigo.lower()
+        return padrao
 
     @staticmethod
     def _json_object(response: httpx.Response, code: str) -> dict[str, object]:

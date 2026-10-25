@@ -31,6 +31,40 @@ JOBS: dict[str, dict[str, object]] = {}
 IDEMPOTENCY: dict[str, tuple[str, str]] = {}
 LOCK = threading.Lock()
 
+ERROR_CATALOG: dict[str, tuple[int, str, bool]] = {
+    "unauthorized": (401, "UNAUTHORIZED", False),
+    "not_found": (404, "NOT_FOUND", False),
+    "idempotency_conflict": (409, "IDEMPOTENCY_CONFLICT", False),
+    "request_too_large": (413, "RESOURCE_LIMIT", False),
+    "document_too_large": (413, "RESOURCE_LIMIT", False),
+    "unsupported_mime": (415, "UNSUPPORTED_MEDIA", False),
+    "mime_mismatch": (415, "UNSUPPORTED_MEDIA", False),
+    "invalid_content_length": (400, "INPUT_INVALID", False),
+    "empty_request": (400, "INPUT_INVALID", False),
+    "empty_document": (400, "INPUT_INVALID", False),
+    "multipart_required": (400, "INPUT_INVALID", False),
+    "document_and_options_required": (400, "INPUT_INVALID", False),
+    "invalid_filename": (400, "INPUT_INVALID", False),
+    "invalid_idempotency_key": (400, "INVALID_OPTIONS", False),
+    "invalid_options_json": (400, "INVALID_OPTIONS", False),
+    "unsupported_options": (400, "INVALID_OPTIONS", False),
+    "unsupported_contract_version": (400, "INVALID_OPTIONS", False),
+    "unsupported_mode": (400, "INVALID_OPTIONS", False),
+    "invalid_produce_archive": (400, "INVALID_OPTIONS", False),
+    "invalid_language": (400, "INVALID_OPTIONS", False),
+}
+DEFAULT_ERROR = (400, "INPUT_INVALID", False)
+ERROR_MESSAGES = {
+    "UNAUTHORIZED": "Service credentials are missing or invalid",
+    "NOT_FOUND": "The requested operation does not exist",
+    "IDEMPOTENCY_CONFLICT": "Idempotency key was reused with a different request",
+    "RESOURCE_LIMIT": "The request exceeds a configured limit",
+    "UNSUPPORTED_MEDIA": "The document media type is outside the supported set",
+    "INPUT_INVALID": "The request body could not be read",
+    "INVALID_OPTIONS": "The request options are invalid",
+    "INTERNAL": "The service could not complete the request",
+}
+
 
 def _pdf_bytes() -> bytes:
     """Build a tiny structurally valid one-page PDF without external tools."""
@@ -117,6 +151,20 @@ class OCRMockHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _send_error(self, reason: str) -> None:
+        status, code, retryable = ERROR_CATALOG.get(reason, DEFAULT_ERROR)
+        self._send_json(
+            status,
+            {
+                "code": code,
+                "message": ERROR_MESSAGES.get(code, "The request could not be processed"),
+                "retryable": retryable,
+                "request_id": str(uuid.uuid4()),
+                "correlation_id": self.headers.get("X-Correlation-ID", ""),
+                "error": reason,
+            },
+        )
+
     def _authorized(self) -> bool:
         presented = self.headers.get("Authorization", "")
         expected = f"Bearer {TOKEN}"
@@ -135,7 +183,7 @@ class OCRMockHandler(BaseHTTPRequestHandler):
             self.wfile.write(payload)
             return
         if not self._authorized():
-            self._send_json(401, {"error": "unauthorized"})
+            self._send_error("unauthorized")
             return
         parts = [unquote(part) for part in self.path.split("?")[0].strip("/").split("/")]
         if len(parts) == 3 and parts[:2] == ["v1", "ocr-jobs"]:
@@ -143,7 +191,7 @@ class OCRMockHandler(BaseHTTPRequestHandler):
                 _cleanup_expired_locked()
                 job = JOBS.get(parts[2])
             if job is None:
-                self._send_json(404, {"error": "not_found"})
+                self._send_error("not_found")
             else:
                 self._send_json(200, job["result"])
             return
@@ -156,7 +204,7 @@ class OCRMockHandler(BaseHTTPRequestHandler):
                 _cleanup_expired_locked()
                 job = JOBS.get(parts[2])
             if job is None or parts[4] != "archive-pdf" or not job["produce_archive"]:
-                self._send_json(404, {"error": "not_found"})
+                self._send_error("not_found")
                 return
             self.send_response(200)
             self.send_header("Content-Type", "application/pdf")
@@ -165,38 +213,38 @@ class OCRMockHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(PDF_ARTIFACT)
             return
-        self._send_json(404, {"error": "not_found"})
+        self._send_error("not_found")
 
     def do_POST(self) -> None:  # noqa: N802
         if self.path != "/v1/ocr-jobs":
-            self._send_json(404, {"error": "not_found"})
+            self._send_error("not_found")
             return
         if not self._authorized():
-            self._send_json(401, {"error": "unauthorized"})
+            self._send_error("unauthorized")
             return
         try:
             content_length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
-            self._send_json(400, {"error": "invalid_content_length"})
+            self._send_error("invalid_content_length")
             return
         if content_length <= 0:
-            self._send_json(400, {"error": "empty_request"})
+            self._send_error("empty_request")
             return
         if content_length > MAX_DOCUMENT_BYTES + 64 * 1024:
-            self._send_json(413, {"error": "request_too_large"})
+            self._send_error("request_too_large")
             return
         body = self.rfile.read(content_length)
         try:
             document, document_mime, options = self._parse_multipart(body)
             self._validate_request(document, document_mime, options)
         except ValueError as exc:
-            self._send_json(400, {"error": str(exc)})
+            self._send_error(str(exc))
             return
 
         idempotency_key = self.headers.get("Idempotency-Key", "")
         correlation_id = self.headers.get("X-Correlation-ID", "")
         if not idempotency_key or len(idempotency_key) > 200:
-            self._send_json(400, {"error": "invalid_idempotency_key"})
+            self._send_error("invalid_idempotency_key")
             return
         document_hash = hashlib.sha256(document).hexdigest()
         fingerprint = hashlib.sha256(
@@ -242,7 +290,7 @@ class OCRMockHandler(BaseHTTPRequestHandler):
                 }
                 IDEMPOTENCY[idempotency_key] = (fingerprint, operation_id)
         if conflict:
-            self._send_json(409, {"error": "idempotency_conflict"})
+            self._send_error("idempotency_conflict")
             return
         self._send_json(
             202,
