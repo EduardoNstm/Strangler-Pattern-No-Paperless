@@ -17,6 +17,7 @@ from email import policy
 from email.parser import BytesParser
 from http.server import BaseHTTPRequestHandler
 from http.server import ThreadingHTTPServer
+import engine
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -52,6 +53,11 @@ ERROR_CATALOG: dict[str, tuple[int, str, bool]] = {
     "unsupported_mode": (400, "INVALID_OPTIONS", False),
     "invalid_produce_archive": (400, "INVALID_OPTIONS", False),
     "invalid_language": (400, "INVALID_OPTIONS", False),
+    "input_invalid": (400, "INPUT_INVALID", False),
+    "configuration_error": (500, "INTERNAL", False),
+    "engine_failed": (500, "INTERNAL", True),
+    "engine_unavailable": (503, "ENGINE_UNAVAILABLE", True),
+    "deadline_exceeded": (504, "DEADLINE_EXCEEDED", True),
 }
 DEFAULT_ERROR = (400, "INPUT_INVALID", False)
 ERROR_MESSAGES = {
@@ -62,38 +68,57 @@ ERROR_MESSAGES = {
     "UNSUPPORTED_MEDIA": "The document media type is outside the supported set",
     "INPUT_INVALID": "The request body could not be read",
     "INVALID_OPTIONS": "The request options are invalid",
+    "ENGINE_UNAVAILABLE": "The OCR engine is not available on this deployment",
+    "DEADLINE_EXCEEDED": "The OCR engine exceeded its time limit",
     "INTERNAL": "The service could not complete the request",
 }
 
 
-def _pdf_bytes() -> bytes:
-    """Build a tiny structurally valid one-page PDF without external tools."""
-    objects = [
-        b"<< /Type /Catalog /Pages 2 0 R >>",
-        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 144] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-        b"<< /Length 48 >>\nstream\nBT /F1 12 Tf 30 80 Td (OCR mock artifact) Tj ET\nendstream",
-    ]
-    output = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
-    offsets = [0]
-    for number, body in enumerate(objects, 1):
-        offsets.append(len(output))
-        output.extend(f"{number} 0 obj\n".encode())
-        output.extend(body)
-        output.extend(b"\nendobj\n")
-    xref_offset = len(output)
-    output.extend(f"xref\n0 {len(offsets)}\n".encode())
-    output.extend(b"0000000000 65535 f \n")
-    for offset in offsets[1:]:
-        output.extend(f"{offset:010d} 00000 n \n".encode())
-    output.extend(
-        f"trailer\n<< /Size {len(offsets)} /Root 1 0 R >>\nstartxref\n{xref_offset}\n%%EOF\n".encode(),
-    )
-    return bytes(output)
+def _processar_job(
+    operation_id: str,
+    document: bytes,
+    mime_type: str,
+    language: str,
+    produce_archive: bool,
+    expires_at_text: str,
+) -> None:
+    """Roda o motor fora do ciclo da requisicao e atualiza o job no fim."""
+    try:
+        texto, pdf, pdf_sha256 = engine.processar(document, mime_type, language)
+    except engine.EngineError as exc:
+        with LOCK:
+            job = JOBS.get(operation_id)
+            if job is not None:
+                job["result"]["status"] = "failed"
+                job["result"]["error_code"] = exc.code
+        return
+    except Exception:
+        logger.exception("falha inesperada no motor de OCR")
+        with LOCK:
+            job = JOBS.get(operation_id)
+            if job is not None:
+                job["result"]["status"] = "failed"
+                job["result"]["error_code"] = "engine_failed"
+        return
+
+    artifact = {
+        "id": "archive-pdf",
+        "media_type": "application/pdf",
+        "size_bytes": len(pdf),
+        "sha256": pdf_sha256,
+        "expires_at": expires_at_text,
+    }
+    with LOCK:
+        job = JOBS.get(operation_id)
+        if job is None:
+            return
+        job["pdf"] = pdf
+        job["result"]["status"] = "completed"
+        job["result"]["text"] = texto
+        job["result"]["artifacts"] = [artifact] if produce_archive else []
 
 
-PDF_ARTIFACT = _pdf_bytes()
+PDF_ARTIFACT = engine.PDF_MOCK
 PDF_SHA256 = hashlib.sha256(PDF_ARTIFACT).hexdigest()
 
 
@@ -203,15 +228,22 @@ class OCRMockHandler(BaseHTTPRequestHandler):
             with LOCK:
                 _cleanup_expired_locked()
                 job = JOBS.get(parts[2])
-            if job is None or parts[4] != "archive-pdf" or not job["produce_archive"]:
+            if (
+                job is None
+                or parts[4] != "archive-pdf"
+                or not job["produce_archive"]
+                or job["result"]["status"] != "completed"
+            ):
                 self._send_error("not_found")
                 return
+            pdf = job["pdf"]
+            artefato = job["result"]["artifacts"][0]
             self.send_response(200)
             self.send_header("Content-Type", "application/pdf")
-            self.send_header("Content-Length", str(len(PDF_ARTIFACT)))
-            self.send_header("Digest", f"sha-256={PDF_SHA256}")
+            self.send_header("Content-Length", str(len(pdf)))
+            self.send_header("Digest", f"sha-256={artefato['sha256']}")
             self.end_headers()
-            self.wfile.write(PDF_ARTIFACT)
+            self.wfile.write(pdf)
             return
         self._send_error("not_found")
 
@@ -264,31 +296,35 @@ class OCRMockHandler(BaseHTTPRequestHandler):
                     seconds=RETENTION_SECONDS,
                 )
                 expires_at_text = expires_at.isoformat().replace("+00:00", "Z")
-                artifact = {
-                    "id": "archive-pdf",
-                    "media_type": "application/pdf",
-                    "size_bytes": len(PDF_ARTIFACT),
-                    "sha256": PDF_SHA256,
-                    "expires_at": expires_at_text,
-                }
-                result: dict[str, object] = {
-                    "contract_version": "1",
-                    "operation_id": operation_id,
-                    "status": "completed",
-                    "expires_at": expires_at_text,
-                    "text": "OCR mock result",
-                    "engine": "ocr-mock",
-                    "engine_version": "1.0",
-                    "warnings": [],
-                    "artifacts": [artifact] if options["produce_archive"] else [],
-                }
                 JOBS[operation_id] = {
-                    "result": result,
+                    "result": {
+                        "contract_version": "1",
+                        "operation_id": operation_id,
+                        "status": "running",
+                        "expires_at": expires_at_text,
+                        "engine": engine.nome_do_motor(),
+                        "engine_version": engine.versao_do_motor(),
+                        "warnings": [],
+                        "artifacts": [],
+                    },
                     "produce_archive": options["produce_archive"],
                     "expires_at": expires_at_text,
                     "expires_at_epoch": expires_at.timestamp(),
+                    "pdf": b"",
                 }
                 IDEMPOTENCY[idempotency_key] = (fingerprint, operation_id)
+                threading.Thread(
+                    target=_processar_job,
+                    args=(
+                        operation_id,
+                        document,
+                        document_mime,
+                        str(options.get("language", "")),
+                        bool(options["produce_archive"]),
+                        expires_at_text,
+                    ),
+                    daemon=True,
+                ).start()
         if conflict:
             self._send_error("idempotency_conflict")
             return

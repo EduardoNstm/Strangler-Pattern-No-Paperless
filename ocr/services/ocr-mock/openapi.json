@@ -151,6 +151,36 @@
                 }
               }
             }
+          },
+          "500": {
+            "description": "OCR engine failed; retry is allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "OCR engine is not available on this deployment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "OCR engine exceeded its time limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -464,7 +494,9 @@
               "UNSUPPORTED_MEDIA",
               "INPUT_INVALID",
               "INVALID_OPTIONS",
-              "INTERNAL"
+              "INTERNAL",
+              "ENGINE_UNAVAILABLE",
+              "DEADLINE_EXCEEDED"
             ]
           },
           "message": {
