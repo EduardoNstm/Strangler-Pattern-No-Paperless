@@ -44,11 +44,16 @@ class OCRMockContractTests(unittest.TestCase):
         connection.close()
         return response.status, headers, body
 
-    def multipart(self, payload: bytes, options: dict[str, object]) -> tuple[str, bytes]:
+    def multipart(
+        self,
+        payload: bytes,
+        options: dict[str, object],
+        mime: str = "application/pdf",
+    ) -> tuple[str, bytes]:
         boundary = f"test-{uuid.uuid4()}"
         body = (
             f"--{boundary}\r\nContent-Disposition: form-data; name=\"document\"; filename=\"sample.pdf\"\r\n"
-            "Content-Type: application/pdf\r\n\r\n"
+            f"Content-Type: {mime}\r\n\r\n"
         ).encode() + payload + (
             f"\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"options\"\r\n"
             "Content-Type: application/json\r\n\r\n"
@@ -73,10 +78,12 @@ class OCRMockContractTests(unittest.TestCase):
         key: str = "idem-1",
         payload: bytes = b"sample document",
         mode: str = "AUTO",
+        mime: str = "application/pdf",
     ):
         options = self.options()
         options["ocr_mode"] = mode
-        content_type, body = self.multipart(payload, options)
+        options["mime_type"] = mime
+        content_type, body = self.multipart(payload, options, mime)
         return self.request(
             "POST",
             "/v1/ocr-jobs",
@@ -144,7 +151,12 @@ class OCRMockContractTests(unittest.TestCase):
     def test_unsupported_mode_is_a_contract_error(self) -> None:
         status, _, body = self.post_job(mode="FORCE")
         self.assertEqual(status, 400)
-        self.assertEqual(json.loads(body)["error"], "unsupported_mode")
+        erro = json.loads(body)
+        self.assertEqual(erro["code"], "INVALID_OPTIONS")
+        self.assertIs(erro["retryable"], False)
+        self.assertTrue(erro["request_id"])
+        self.assertNotIn("FORCE", erro["message"])
+        self.assertEqual(erro["error"], "unsupported_mode")
 
     def test_idempotency_replays_same_operation_and_rejects_changed_payload(self) -> None:
         first = json.loads(self.post_job()[2])["operation_id"]
@@ -153,7 +165,12 @@ class OCRMockContractTests(unittest.TestCase):
         self.assertEqual(json.loads(second_body)["operation_id"], first)
         conflict_status, _, conflict_body = self.post_job(payload=b"different")
         self.assertEqual(conflict_status, 409)
-        self.assertEqual(json.loads(conflict_body)["error"], "idempotency_conflict")
+        self.assertEqual(json.loads(conflict_body)["code"], "IDEMPOTENCY_CONFLICT")
+
+    def test_unsupported_mime_uses_415_from_the_contract(self) -> None:
+        status, _, body = self.post_job(mime="image/tiff")
+        self.assertEqual(status, 415)
+        self.assertEqual(json.loads(body)["code"], "UNSUPPORTED_MEDIA")
 
 
 if __name__ == "__main__":

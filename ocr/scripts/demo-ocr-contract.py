@@ -160,13 +160,10 @@ def main() -> None:
                     "options": (None, options(other, "image/tiff"), "application/json"),
                 },
             )
-            # O desenho do contrato (04-design.md) prevê 415 para MIME não
-            # suportado; o mock atual responde 400. A divergência é uma
-            # descoberta registrada na Wiki do Lab 3, Atividade 2.
             step(
                 "MIME fora do escopo da PoC (image/tiff) é rejeitado",
-                tiff.status_code == 400,
-                f"HTTP {tiff.status_code} {tiff.json().get('error')} (desenho prevê 415)",
+                tiff.status_code == 415 and tiff.json().get("code") == "UNSUPPORTED_MEDIA",
+                f"HTTP {tiff.status_code} {tiff.json().get('code')}",
             )
     finally:
         httpd.shutdown()

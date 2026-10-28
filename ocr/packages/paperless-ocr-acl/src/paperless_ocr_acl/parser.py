@@ -13,6 +13,7 @@ import tempfile
 import time
 import uuid
 from pathlib import Path
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 from typing import Self
 from urllib.parse import quote
@@ -40,6 +41,11 @@ SUPPORTED_MIME_TYPES = {
     "image/jpeg": ".jpg",
 }
 LANGUAGE_PATTERN = re.compile(r"^[A-Za-z0-9_+-]{1,64}$")
+STATUS_RETENTAVEIS = {502, 503, 504}
+RETENTATIVA_INICIAL_SEGUNDOS = 0.25
+RETENTATIVA_MAXIMA_SEGUNDOS = 2.0
+POLL_INICIAL_SEGUNDOS = 0.1
+POLL_MAXIMO_SEGUNDOS = 2.0
 
 
 class OCRACLConfig:
@@ -54,8 +60,18 @@ class OCRACLConfig:
         self.timeout_seconds = float(
             os.getenv("PAPERLESS_OCR_ACL_TIMEOUT_SECONDS", "30"),
         )
+        self.request_timeout_seconds = float(
+            os.getenv(
+                "PAPERLESS_OCR_ACL_REQUEST_TIMEOUT_SECONDS",
+                str(min(10.0, self.timeout_seconds)),
+            ),
+        )
         self.max_document_bytes = int(
             os.getenv("PAPERLESS_OCR_ACL_MAX_DOCUMENT_BYTES", str(10 * 1024 * 1024)),
+        )
+        self.max_retries = max(
+            0,
+            int(os.getenv("PAPERLESS_OCR_ACL_MAX_RETRIES", "2")),
         )
 
 
@@ -183,6 +199,11 @@ class ACLDocumentParser:
                 raise OCRACLParseError("configuration_error", "ACL service token is not configured")
             if acl_config.timeout_seconds <= 0:
                 raise OCRACLParseError("configuration_error", "ACL timeout must be positive")
+            if acl_config.request_timeout_seconds <= 0:
+                raise OCRACLParseError(
+                    "configuration_error",
+                    "ACL request timeout must be positive",
+                )
 
             idempotency_key = task_id or correlation_id
             options = {
@@ -201,24 +222,28 @@ class ACLDocumentParser:
                 "X-Correlation-ID": correlation_id,
             }
             deadline = started + acl_config.timeout_seconds
-            with httpx.Client(timeout=acl_config.timeout_seconds) as client:
-                with document_path.open("rb") as document_stream:
-                    response = client.post(
-                        f"{acl_config.endpoint}/v1/ocr-jobs",
-                        headers=headers,
-                        files={
-                            "document": (
-                                document_path.name,
-                                document_stream,
-                                mime_type,
-                            ),
-                            "options": (
-                                None,
-                                json.dumps(options),
-                                "application/json",
-                            ),
-                        },
-                    )
+            with httpx.Client(timeout=acl_config.request_timeout_seconds) as client:
+
+                def enviar() -> httpx.Response:
+                    with document_path.open("rb") as document_stream:
+                        return client.post(
+                            f"{acl_config.endpoint}/v1/ocr-jobs",
+                            headers=headers,
+                            files={
+                                "document": (
+                                    document_path.name,
+                                    document_stream,
+                                    mime_type,
+                                ),
+                                "options": (
+                                    None,
+                                    json.dumps(options),
+                                    "application/json",
+                                ),
+                            },
+                        )
+
+                response = self._com_retentativa(enviar, acl_config, deadline)
                 self._raise_for_response(response, "submit_failed", expected_status=202)
                 accepted = self._json_object(response, "invalid_response")
                 operation_id = accepted.get("operation_id")
@@ -230,14 +255,19 @@ class ACLDocumentParser:
                 ):
                     raise OCRACLParseError("invalid_response", "Invalid job acceptance response")
 
+                espera = POLL_INICIAL_SEGUNDOS
                 while True:
                     if time.monotonic() >= deadline:
                         raise OCRACLParseError("timeout", "OCR operation exceeded its deadline")
-                    state_response = client.get(
-                        f"{acl_config.endpoint}/v1/ocr-jobs/{quote(operation_id, safe='')}",
-                        headers=headers,
-                        timeout=max(0.01, deadline - time.monotonic()),
-                    )
+
+                    def consultar() -> httpx.Response:
+                        return client.get(
+                            f"{acl_config.endpoint}/v1/ocr-jobs/{quote(operation_id, safe='')}",
+                            headers=headers,
+                            timeout=self._prazo_da_requisicao(acl_config, deadline),
+                        )
+
+                    state_response = self._com_retentativa(consultar, acl_config, deadline)
                     self._raise_for_response(state_response, "status_failed", expected_status=200)
                     result = self._json_object(state_response, "invalid_response")
                     if result.get("operation_id") != operation_id:
@@ -255,6 +285,7 @@ class ACLDocumentParser:
                             headers,
                             deadline,
                             produce_archive,
+                            acl_config,
                         )
                         break
                     if state == "failed":
@@ -268,7 +299,11 @@ class ACLDocumentParser:
                         raise OCRACLParseError(safe_code, "OCR service reported a failed operation")
                     if state not in {"accepted", "queued", "running"}:
                         raise OCRACLParseError("invalid_response", "OCR service returned an unknown status")
-                    time.sleep(min(0.1, max(0, deadline - time.monotonic())))
+                    espera = self._esperar_antes_do_proximo_polling(
+                        state_response,
+                        espera,
+                        deadline,
+                    )
             status = "completed"
             error_code = ""
         except OCRACLParseError as exc:
@@ -312,6 +347,7 @@ class ACLDocumentParser:
         headers: dict[str, str],
         deadline: float,
         produce_archive: bool,
+        acl_config: OCRACLConfig,
     ) -> None:
         text = result.get("text")
         if not isinstance(text, str):
@@ -357,13 +393,13 @@ class ACLDocumentParser:
             or not self._expiry_is_future(expires_at)
         ):
             raise OCRACLParseError("invalid_response", "Archive metadata is invalid")
-        if expected_size > OCRACLConfig().max_document_bytes:
+        if expected_size > acl_config.max_document_bytes:
             raise OCRACLParseError("artifact_too_large", "Archive artifact exceeds ACL limit")
         response = client.get(
-            f"{OCRACLConfig().endpoint}/v1/ocr-jobs/{quote(operation_id, safe='')}"
+            f"{acl_config.endpoint}/v1/ocr-jobs/{quote(operation_id, safe='')}"
             f"/artifacts/{quote(artifact_id, safe='')}",
             headers=headers,
-            timeout=max(0.01, deadline - time.monotonic()),
+            timeout=self._prazo_da_requisicao(acl_config, deadline),
         )
         self._raise_for_response(response, "artifact_failed", expected_status=200)
         payload = response.content
@@ -380,6 +416,62 @@ class ACLDocumentParser:
         self.archive_path.write_bytes(payload)
 
     @staticmethod
+    def _prazo_da_requisicao(acl_config: OCRACLConfig, deadline: float) -> float:
+        restante = deadline - time.monotonic()
+        return max(0.01, min(acl_config.request_timeout_seconds, restante))
+
+    @staticmethod
+    def _com_retentativa(
+        chamada: Callable[[], httpx.Response],
+        acl_config: OCRACLConfig,
+        deadline: float,
+    ) -> httpx.Response:
+        espera = RETENTATIVA_INICIAL_SEGUNDOS
+        ultima: httpx.HTTPError | None = None
+
+        for tentativa in range(acl_config.max_retries + 1):
+            if time.monotonic() >= deadline:
+                break
+            try:
+                resposta = chamada()
+            except (httpx.TimeoutException, httpx.TransportError) as exc:
+                ultima = exc
+            else:
+                if resposta.status_code not in STATUS_RETENTAVEIS:
+                    return resposta
+                ultima = None
+                if tentativa == acl_config.max_retries:
+                    return resposta
+
+            restante = deadline - time.monotonic()
+            if restante <= 0 or tentativa == acl_config.max_retries:
+                break
+            time.sleep(min(espera, restante))
+            espera = min(espera * 2, RETENTATIVA_MAXIMA_SEGUNDOS)
+
+        if ultima is not None:
+            raise ultima
+        raise OCRACLParseError("timeout", "OCR operation exceeded its deadline")
+
+    @staticmethod
+    def _esperar_antes_do_proximo_polling(
+        resposta: httpx.Response,
+        espera_atual: float,
+        deadline: float,
+    ) -> float:
+        indicado = resposta.headers.get("Retry-After", "")
+        try:
+            espera = float(indicado) if indicado else espera_atual
+        except ValueError:
+            espera = espera_atual
+
+        espera = max(POLL_INICIAL_SEGUNDOS, min(espera, POLL_MAXIMO_SEGUNDOS))
+        restante = deadline - time.monotonic()
+        if restante > 0:
+            time.sleep(min(espera, restante))
+        return min(espera * 2, POLL_MAXIMO_SEGUNDOS)
+
+    @staticmethod
     def _raise_for_response(
         response: httpx.Response,
         code: str,
@@ -389,9 +481,25 @@ class ACLDocumentParser:
         if response.status_code == 401 or response.status_code == 403:
             raise OCRACLParseError("unauthorized", "OCR service rejected service credentials")
         if response.status_code >= 400:
-            raise OCRACLParseError(code, "OCR service rejected the request")
+            raise OCRACLParseError(
+                ACLDocumentParser._codigo_do_corpo(response, code),
+                "OCR service rejected the request",
+            )
         if response.status_code != expected_status:
             raise OCRACLParseError("invalid_response", "OCR service returned an unexpected status")
+
+    @staticmethod
+    def _codigo_do_corpo(response: httpx.Response, padrao: str) -> str:
+        try:
+            corpo = response.json()
+        except ValueError:
+            return padrao
+        if not isinstance(corpo, dict):
+            return padrao
+        codigo = corpo.get("code")
+        if isinstance(codigo, str) and re.fullmatch(r"[A-Z][A-Z0-9_]{1,63}", codigo):
+            return codigo.lower()
+        return padrao
 
     @staticmethod
     def _json_object(response: httpx.Response, code: str) -> dict[str, object]:
@@ -454,6 +562,6 @@ def route_to_acl_if_eligible(
         return parser_class
     from paperless.parsers.tesseract import RasterisedDocumentParser
 
-    if parser_class is RasterisedDocumentParser:
+    if isinstance(parser_class, type) and issubclass(parser_class, RasterisedDocumentParser):
         return ACLDocumentParser
     return parser_class

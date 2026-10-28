@@ -64,7 +64,9 @@ def acl_settings(live_mock_server: str, tmp_path: Path, mocker, monkeypatch):
             endpoint=live_mock_server,
             api_token="test-acl-token",
             timeout_seconds=2.0,
+            request_timeout_seconds=2.0,
             max_document_bytes=10 * 1024 * 1024,
+            max_retries=2,
         ),
     )
     monkeypatch.setenv("PAPERLESS_OCR_ACL_API_TOKEN", "test-acl-token")
@@ -138,6 +140,37 @@ def test_acl_retry_reuses_task_idempotency_key(acl_settings, tmp_path: Path, moc
     assert len(mock_server.JOBS) == 1
 
 
+def test_acl_retries_transient_failure_without_creating_a_second_job(
+    acl_settings,
+    tmp_path: Path,
+    mocker,
+) -> None:
+    import httpx
+
+    source = tmp_path / "input.pdf"
+    source.write_bytes(mock_server.PDF_ARTIFACT)
+    mocker.patch("paperless_ocr_acl.parser._current_task_id", return_value="stable-transient")
+
+    original = httpx.Client.post
+    chamadas = {"n": 0}
+
+    def post_instavel(self, *args, **kwargs):
+        chamadas["n"] += 1
+        if chamadas["n"] == 1:
+            raise httpx.ConnectError("conexao recusada")
+        return original(self, *args, **kwargs)
+
+    mocker.patch.object(httpx.Client, "post", post_instavel)
+
+    with ACLDocumentParser() as parser:
+        parser.configure(ParserContext())
+        parser.parse(source, "application/pdf", produce_archive=True)
+        assert parser.get_text() == "OCR mock result"
+
+    assert chamadas["n"] == 2
+    assert len(mock_server.JOBS) == 1
+
+
 def test_acl_error_is_classified_and_never_falls_back(
     acl_settings,
     live_mock_server: str,
@@ -152,6 +185,8 @@ def test_acl_error_is_classified_and_never_falls_back(
             endpoint=live_mock_server,
             api_token="wrong-token",
             timeout_seconds=2.0,
+            request_timeout_seconds=2.0,
+            max_retries=2,
             max_document_bytes=10 * 1024 * 1024,
         ),
     )
@@ -171,6 +206,8 @@ def test_acl_rejects_oversize_before_network(acl_settings, tmp_path: Path, mocke
             endpoint="http://127.0.0.1:1",
             api_token="test-acl-token",
             timeout_seconds=2.0,
+            request_timeout_seconds=2.0,
+            max_retries=2,
             max_document_bytes=10,
         ),
     )
@@ -200,6 +237,8 @@ def test_acl_timeout_is_a_classified_parse_error(mocker, tmp_path: Path):
             endpoint=f"http://127.0.0.1:{httpd.server_address[1]}",
             api_token="test-token",
             timeout_seconds=0.05,
+            request_timeout_seconds=0.05,
+            max_retries=2,
             max_document_bytes=1024,
         ),
     )

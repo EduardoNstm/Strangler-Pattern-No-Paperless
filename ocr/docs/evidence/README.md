@@ -16,7 +16,7 @@
 - Data: 2026-10-17, Windows, Python 3.12.3, sem Docker.
 - `pytest services/ocr-mock/tests/test_server.py`: **5 passed in 0.55s**.
 - `python scripts/demo-ocr-contract.py`: 8 de 8 etapas aprovadas. Percorre as mesmas chamadas da ACL (submissão multipart, polling, download do artifact com validação de tamanho, SHA-256 e `Digest`) e as rejeições 401, 409 e MIME fora do escopo.
-- Divergência encontrada: para MIME não suportado o mock responde `400 unsupported_mime`, enquanto [04-design.md](../specs/ocr-extraction/04-design.md) prevê 415. O corpo de erro do mock usa `{"error": ...}`, diferente do formato candidato `{code, message, retryable, request_id, correlation_id}`.
+- Divergência encontrada: para MIME não suportado o mock respondia `400 unsupported_mime`, enquanto [04-design.md](../specs/ocr-extraction/04-design.md) prevê 415. O corpo de erro usava `{"error": ...}`, diferente do formato candidato `{code, message, retryable, request_id, correlation_id}`. **Resolvida na issue #1:** o mock passou a responder 415 e a emitir o formato do desenho, que agora tem schema no `openapi.json`. A chave `error` segue como alias obsoleto para não quebrar consumidor em andamento e sai na v2.
 - Os 7 testes da ACL e o E2E não foram repetidos nesta máquina: o lockfile do Paperless só suporta Linux/macOS e o Docker Desktop caiu ao extrair a imagem base.
 - Capturas publicadas na Wiki do projeto Paperless, página `Laboratories/Lab3/Lab3-Atv2`.
 
