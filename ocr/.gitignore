@@ -11,3 +11,8 @@ build/
 .env
 .env.*
 !.env.example
+
+# Documentos jogados para testar o OCR, e o que o motor devolveu
+entrada/*
+!entrada/.gitkeep
+saida/
