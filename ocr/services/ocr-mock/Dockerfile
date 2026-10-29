@@ -17,6 +17,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends \
          tesseract-ocr tesseract-ocr-eng tesseract-ocr-por ocrmypdf poppler-utils \
     && rm -rf /var/lib/apt/lists/*
+RUN pip install --no-cache-dir pillow==11.1.0
 ENV OCR_ENGINE=tesseract
 USER 10001:10001
 

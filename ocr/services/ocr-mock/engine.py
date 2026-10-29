@@ -58,6 +58,25 @@ def _motor_mock(document: bytes, mime_type: str, language: str) -> tuple[str, by
     return "OCR mock result", PDF_MOCK
 
 
+def _achatar_transparencia(imagem: Path) -> None:
+    """O ocrmypdf recusa imagem com canal alfa, e print de tela quase sempre tem."""
+    try:
+        from PIL import Image
+    except ImportError:
+        return
+
+    try:
+        with Image.open(imagem) as aberta:
+            if aberta.mode not in {"RGBA", "LA", "PA"} and "transparency" not in aberta.info:
+                return
+            com_alfa = aberta.convert("RGBA")
+            sobre_branco = Image.new("RGB", com_alfa.size, (255, 255, 255))
+            sobre_branco.paste(com_alfa, mask=com_alfa.split()[3])
+        sobre_branco.save(imagem)
+    except OSError:
+        return
+
+
 def _motor_tesseract(document: bytes, mime_type: str, language: str) -> tuple[str, bytes]:
     if shutil.which("ocrmypdf") is None:
         raise EngineError("engine_unavailable")
@@ -70,6 +89,8 @@ def _motor_tesseract(document: bytes, mime_type: str, language: str) -> tuple[st
         saida = base / "saida.pdf"
         texto = base / "saida.txt"
         entrada.write_bytes(document)
+        if mime_type != "application/pdf":
+            _achatar_transparencia(entrada)
 
         comando = [
             "ocrmypdf",

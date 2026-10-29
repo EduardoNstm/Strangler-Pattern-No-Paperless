@@ -2,16 +2,39 @@ from __future__ import annotations
 
 import http.client
 import json
+import struct
 import threading
 import time
 import unittest
 import uuid
+import zlib
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import server  # noqa: E402
+
+
+def png_rgba(largura: int, altura: int) -> bytes:
+    """PNG branco com canal alfa, que é o que sai de um print de tela."""
+    linhas = b"".join(b"\x00" + b"\xff\xff\xff\xff" * largura for _ in range(altura))
+    cabecalho = struct.pack(">IIBBBBB", largura, altura, 8, 6, 0, 0, 0)
+
+    def bloco(tipo: bytes, dados: bytes) -> bytes:
+        return (
+            struct.pack(">I", len(dados))
+            + tipo
+            + dados
+            + struct.pack(">I", zlib.crc32(tipo + dados))
+        )
+
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + bloco(b"IHDR", cabecalho)
+        + bloco(b"IDAT", zlib.compress(linhas))
+        + bloco(b"IEND", b"")
+    )
 
 
 class OCRMockContractTests(unittest.TestCase):
@@ -189,6 +212,16 @@ class OCRMockContractTests(unittest.TestCase):
         self.assertEqual(resultado["engine"], engine.nome_do_motor())
         if engine.ENGINE == "mock":
             self.assertEqual(resultado["text"], "OCR mock result")
+
+    def test_png_with_alpha_channel_is_accepted(self) -> None:
+        status, _, body = self.post_job(
+            payload=png_rgba(240, 80),
+            mime="image/png",
+            key="idem-alfa",
+        )
+        self.assertEqual(status, 202)
+        resultado = self.esperar_terminal(json.loads(body)["operation_id"])
+        self.assertEqual(resultado["status"], "completed", resultado.get("error_code"))
 
     def test_unsupported_mime_uses_415_from_the_contract(self) -> None:
         status, _, body = self.post_job(mime="image/tiff")
