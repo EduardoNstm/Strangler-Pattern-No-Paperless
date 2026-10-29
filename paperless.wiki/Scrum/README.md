@@ -31,4 +31,5 @@ The group is composed of 5 software engineering students working collaboratively
 | **Week 2** | Oct 06 – Oct 11, 2026 | AI assistant benchmarking (Codex vs Antigravity), AI guidelines, individual Webinar APIs | [Week 2 Detailed Report](Week2/Week2.md) |
 | **Week 3** | Oct 12 – Oct 18, 2026 | Ingestion mapping (16 points), ACL PoC & E2E suite, OpenAPI 3.1 contracts, Strangler Fig roadmap | [Week 3 Detailed Report](Week3/Week3.md) |
 | **Week 4** | Oct 19 – Oct 25, 2026 | 12-Factor App legacy modernization diagnosis (OCR & Search), C1/C2 architectural updates, high-level C3 component diagrams for Phase 1 (OCR) | [Week 4 Detailed Report](Week4/Week4.md) |
-| **Week 5** | Oct 26 – Nov 01, 2026 *(Planned)* | Real OCR engine integration (OCRmyPDF/Tesseract), shadow comparison pipeline, search service extraction prototyping | *Planned* |
+| **Week 5** | Oct 26 – Nov 01, 2026 | Orchestration vs. choreography analysis, legacy & modern upload sequence/interaction diagrams (Lab 5), Phase 2 real OCR engine (OCRmyPDF/Tesseract), OpenAPI error schema & ACL backoff resilience, Capstone Mid Term preparation | [Week 5 Detailed Report](Week5/Week5.md) |
+| **Week 6** | Nov 02 – Nov 08, 2026 *(Planned)* | Capstone Mid Term cumulative demo recording & release git tag, E2E real OCR integration merge, Search microservice extraction prototyping | *Planned* |

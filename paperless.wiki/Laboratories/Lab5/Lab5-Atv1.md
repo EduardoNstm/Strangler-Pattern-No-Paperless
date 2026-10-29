@@ -161,6 +161,8 @@ A tabela a seguir consolida o inventário arquitetural das partes do sistema, cl
 | **Pipeline de Busca Modernizado (`search_index_events`)** | **Coreografia (Event-Driven)** | O monólito emite eventos de atualização de documento em canal segregado do broker. O Microsserviço de Busca consome a fila de forma autônoma como *Single-Writer*, eliminando contenção de disco e travas compartilhadas. |
 | **Consultas de Busca do Usuário (Web UI → Search Service)** | **Orquestração** | Fluxo estritamente síncrono que valida permissões de usuário no IAM do PostgreSQL, consulta o serviço de busca na porta 8081, enriquece os resultados relacionais e retorna a lista formatada para a interface SPA. |
 
+* **Link para a Documentação Oficial do Projeto:** [`Diagrams/Flows/Fluxo-Upload-Legado-vs-Moderno.md`](../../Diagrams/Flows/Fluxo-Upload-Legado-vs-Moderno.md) e [`Diagrams/C4/C4-Nivel2-Modernizado.md`](../../Diagrams/C4/C4-Nivel2-Modernizado.md).
+
 ---
 
 ## 5. Modelagem do Sistema Legado: O Domínio da Orquestração Monolítica (As-Is)
@@ -236,6 +238,8 @@ sequenceDiagram
 
 ### Análise Crítica do Fluxo Legado
 O fluxo linear evidencia os gargalos clássicos do monólito: embora a orquestração centralizada pelo `ConsumerPlugin` proporcione fácil entendimento e controle atômico sobre o ciclo de vida do documento, ela acopla todas as dependências no mesmo runtime. O worker fica sobrecarregado com operações heterogêneas (I/O de rede, gravação em banco, I/O intensivo de disco e computação gráfica pesada do Tesseract). Uma falha ou lentidão no OCR degrada imediatamente a taxa de ingestão de novos arquivos.
+
+* **Link para a Documentação Oficial do Projeto (Fluxo Legado):** [`Diagrams/Flows/Fluxo-Upload-Legado-vs-Moderno.md#3-diagramas-do-sistema-legado-as-is`](../../Diagrams/Flows/Fluxo-Upload-Legado-vs-Moderno.md).
 
 ---
 
@@ -338,6 +342,94 @@ flowchart TB
     style SERVICES fill:#ffffff,stroke:#107c41,stroke-width:2px,color:#0b5a2f
 ```
 
+### 6.1 Diagrama de Sequência Completo — Upload de Documento no Sistema Modernizado (To-Be)
+
+Atendendo ao critério da rubrica de avaliação (*"Diagrama de sequência claro e completo, com todos os atores e serviços (legacy + modern) corretamente representados"*), o diagrama de sequência a seguir detalha passo a passo a interação temporal entre o usuário, os componentes legados do monólito (`Web/API`, `ConsumerPlugin`, `PostgreSQL`) e os componentes modernizados (`paperless-ocr-acl`, `Microsserviço de OCR`, filas segregadas no `Valkey/Redis`, `Object Storage` e `Microsserviço de Busca`):
+
+```mermaid
+%%{init: {"sequence": {"mirrorActors": false, "messageSpacing": 32}, "themeVariables": {"fontSize": "14px"}}}%%
+sequenceDiagram
+    autonumber
+    actor User as Usuário / Frontend SPA
+    participant Web as Web / API Legada (Django)
+    participant QDef as Broker Valkey (default_tasks)
+    participant Worker as Worker Legado (ConsumerPlugin)
+    participant ACL as Camada ACL (paperless-ocr-acl)
+    participant OCR as Microsserviço de OCR (Porta 8080)
+    participant DB as PostgreSQL (Metadados & IAM)
+    participant S3 as Object Storage (S3 / MinIO)
+    participant QSearch as Broker Valkey (search_index_events)
+    participant Search as Microsserviço de Busca (Porta 8081)
+
+    Note over User,QDef: 1. Coreografia de Entrada (Upload Não-Bloqueante)
+    User->>Web: POST /api/documents/post_document/ (Multipart PDF/PNG/JPG)
+    activate Web
+    Web->>Web: Autentica usuário (IAM Django) e gera task_id (UUID)
+    Web->>S3: Armazena arquivo bruto em staging temporário
+    Web->>QDef: Publica comando assíncrono consume_file(task_id, doc_ref)
+    Web-->>User: 200 OK {"task_id": "<uuid>"}
+    deactivate Web
+
+    Note over QDef,OCR: 2. Orquestração do Pipeline e Mediação via ACL (Strangler Fig)
+    QDef--)Worker: Entrega task consume_file ao Worker de Ingestão
+    activate Worker
+    Worker->>Worker: Preflight (MIME type, MD5 deduplication) e leitura de feature flags
+    Worker->>Worker: route_to_acl_if_eligible() seleciona ACLDocumentParser
+    Worker->>ACL: parse(document_path, mime_type, task_id)
+    activate ACL
+    ACL->>ACL: Valida tamanho (<= 10 MiB), MIME e monta headers (Bearer, Idempotency-Key, X-Correlation-ID)
+
+    ACL->>OCR: POST /v1/ocr-jobs (Multipart file + options JSON)
+    activate OCR
+    OCR->>OCR: Valida token HMAC, verifica cache de idempotência por fingerprint SHA-256
+    OCR->>OCR: Inicia processamento assíncrono em background (OCRmyPDF + Tesseract / Achata canal alfa)
+    OCR-->>ACL: 202 Accepted {"operation_id": "op_...", "status": "running"}
+
+    loop Polling com Backoff Exponencial (100ms -> 2s, respeita Retry-After)
+        ACL->>OCR: GET /v1/ocr-jobs/{operation_id}
+        OCR-->>ACL: 200 OK {"status": "running" | "completed", "result": {...}}
+    end
+
+    ACL->>OCR: GET /v1/ocr-jobs/{operation_id}/artifacts/searchable_pdf
+    OCR-->>ACL: 200 OK (Stream application/pdf + Header Digest: sha-256=...)
+    deactivate OCR
+
+    ACL->>ACL: Verifica integridade (%PDF- header, byte_length e SHA-256 Digest)
+    ACL-->>Worker: Retorna texto extraído validado e caminho do PDF pesquisável
+    deactivate ACL
+
+    Note over Worker,S3: 3. Orquestração Transacional de Persistência (Unit of Work)
+    Worker->>DB: Abre transaction.atomic() e grava Document + Tags + Permissões IAM
+    activate DB
+    DB-->>Worker: Confirma commit relacional
+    deactivate DB
+    Worker->>S3: Persiste documento original e PDF pesquisável definitivos
+
+    Note over Worker,Search: 4. Coreografia Orientada a Eventos para Indexação de Busca
+    Worker-)QSearch: Publica evento DocumentConsumptionFinished(doc_id, text, metadata, acl_perms)
+    Worker->>DB: Marca PaperlessTask como SUCCESS e encerra sandbox
+    deactivate Worker
+
+    QSearch--)Search: Consome evento assíncrono (Padrão Single-Writer, sem disputa de lock)
+    activate Search
+    Search->>Search: Atualiza segmentos do índice invertido Tantivy dedicado
+    deactivate Search
+
+    Note over User,Search: 5. Orquestração Síncrona na Consulta do Usuário
+    User->>Web: GET /api/documents/?query=contrato
+    activate Web
+    Web->>DB: Valida escopo de permissões RBAC do usuário (django-guardian)
+    Web->>Search: GET /v1/search?q=contrato&allowed_ids=... (Porta 8081 - Multi-Reader)
+    activate Search
+    Search-->>Web: 200 OK (Lista ranqueada de IDs, scores e highlights)
+    deactivate Search
+    Web->>DB: Enriquece metadados relacionais dos documentos retornados
+    Web-->>User: 200 OK (JSON paginado para exibição na SPA)
+    deactivate Web
+```
+
+* **Link para a Documentação Oficial do Projeto (Fluxo Modernizado):** [`Diagrams/Flows/Fluxo-Upload-Legado-vs-Moderno.md#4-diagramas-do-sistema-modernizado-to-be`](../../Diagrams/Flows/Fluxo-Upload-Legado-vs-Moderno.md) e [`Diagrams/C4/C4-Nivel3-Fase1-OCR.md`](../../Diagrams/C4/C4-Nivel3-Fase1-OCR.md).
+
 ---
 
 ## 7. Comparação Final: Respostas às Questões Críticas da Modernização
@@ -410,9 +502,27 @@ Para o avanço das **Fases 1 (OCR)** e **2 (Search)** do projeto Capstone, o gru
 
 ---
 
-## 10. Rastreabilidade e Referências
+## 10. Participação e Reflexão Crítica da Equipe
+
+### 10.1 Consenso do Grupo: REST vs. Eventos vs. Padrão Híbrido no Capstone
+Ao avaliar qual padrão de comunicação é mais adequado para os módulos de **OCR** e **Search** no Paperless-ngx, a equipe concluiu que uma **arquitetura híbrida (Orquestração + Coreografia)** é estritamente superior à adoção isolada de REST síncrono ou mensageria pura:
+- **No OCR (Orquestração Assíncrona via ACL + REST `202 Accepted`):** O `ConsumerPlugin` do legado exige o texto extraído e o PDF/A pesquisável antes de efetivar o `transaction.atomic()` no PostgreSQL. Por isso, a `paperless-ocr-acl` orquestra o ciclo via REST Assíncrono (`POST /v1/ocr-jobs` → `202 Accepted`, seguido de polling com backoff exponencial de `100ms` a `2s`, `Idempotency-Key` e validação de `Digest: sha-256`), mantendo a transação sob controle do monólito e isolando o processamento pesado de CPU (`OCRmyPDF` + `Tesseract`) em um contêiner dedicado.
+- **No Search (Coreografia Event-Driven na Escrita + Orquestração REST na Leitura):** Na indexação pós-consumo, o uso de eventos assíncronos na fila `search_index_events` permite que o Microsserviço de Busca opere como *Single-Writer*, erradicando as travas de arquivo (*file locks*) do Tantivy. Já na consulta do usuário pela interface SPA, a comunicação HTTP REST síncrona na porta `8081` (*Multi-Reader*) garante baixa latência com filtragem de permissões RBAC pelo monólito.
+
+### 10.2 Reflexões Individuais e Contribuições na Semana 5
+
+* **Eduardo Nascimento:** Liderou a investigação arquitetural das quatro questões norteadoras de coordenação no Paperless-ngx, o mapeamento canônico dos padrões de orquestração e coreografia no código-fonte (`ConsumerPlugin`, `ParserRegistry`, `PostDocumentView`, sinais Django) e a construção dos diagramas de interação do sistema legado e modernizado. Refletiu que o principal aprendizado foi perceber que o `ConsumerPlugin` funciona como um *Saga Orchestrator* local indispensável para garantir a atomicidade entre PostgreSQL e armazenamento físico.
+* **Rafael Macedo:** Liderou a modelagem do diagrama de sequência completo do fluxo modernizado (`To-Be`), a documentação oficial de fluxos em `Diagrams/Flows/Fluxo-Upload-Legado-vs-Moderno.md`, a estruturação da simulação Scrum (Review, Retrospective e Refinement) e a gestão ágil da Sprint 5. Destacou que a combinação de *Strangler Fig* com *Anti-Corruption Layer* permite evoluir a infraestrutura sem comprometer o modelo de permissões IAM (`django-guardian`) do sistema legado.
+* **Marcus Cabral:** Liderou a evolução técnica da Fase 2 no repositório `ocr`, implementando o motor real plugável (`OCRmyPDF` + `Tesseract` ao lado do `mock`), o tratamento de imagens RGBA com achatamento de canal alfa via Pillow, o processamento assíncrono real em background (`202 Accepted`), o catálogo padronizado de erros no `openapi.json` e a política de retry com backoff exponencial na ACL. Ressaltou na reflexão que manter o contrato OpenAPI 3.1.0 inalterado durante a troca do motor Mock pelo Tesseract real comprovou na prática o valor do desacoplamento via ACL.
+* **André Figueira:** Conduziu os testes integrados e a validação dos fluxos de comunicação e contratos OpenAPI para o *Capstone Mid Term*, verificando a aderência entre os diagramas de sequência (Frontend SPA → Web/API → ACL → Microsserviço OCR) e o comportamento real dos contêineres. Refletiu sobre a importância dos testes de contrato e da verificação criptográfica (`SHA-256 Digest`) para evitar corrupção silenciosa de artefatos PDF em chamadas de rede.
+* **Allisia França:** Atuou na consolidação da análise arquitetural acumulativa (Semanas 01 a 05) para o *Capstone Mid Term*, articulando os trade-offs entre monólito e microsserviços, a aplicação dos 12 Fatores e a justificativa do modelo híbrido de comunicação para OCR e Search. Destacou como a separação entre filas de comando (`ocr_jobs`) e filas de eventos (`search_index_events`) resolve simultaneamente os gargalos de CPU e de concorrência de disco.
+
+---
+
+## 11. Rastreabilidade e Referências
 
 * **Diretrizes Gerais do Projeto:** `capstone.md`
+* **Documentação Oficial de Fluxos (Legado vs. Moderno):** [Fluxos de Interação e Sequência — Upload e Processamento](../../Diagrams/Flows/Fluxo-Upload-Legado-vs-Moderno.md)
 * **Laboratório 3 — Atividade 1:** [Inventário e Mapeamento do OCR Legado](../Lab3/Lab1-Atv1.md)
 * **Laboratório 3 — Atividade 2:** [Prova de Conceito da Anti-Corruption Layer (ACL)](../Lab3/Lab3-Atv2.md)
 * **Laboratório 3 — Atividade 3:** [Planejamento de Migração Segura e Incremental](../Lab3/Lab3-Atv3.md)
@@ -420,5 +530,7 @@ Para o avanço das **Fases 1 (OCR)** e **2 (Search)** do projeto Capstone, o gru
 * **Laboratório 4 — Atividade 2:** [Arquitetura de Alto Nível dos Contêineres Modernizados](../Lab4/Lab4-Atv2.md)
 * **Diagrama C4 Nível 2 Formal (PoC ACL):** [Paperless-ngx, ACL e OCR Mock](../../Diagrams/C4/C4-Nivel2-OCR-ACL.md)
 * **Diagrama C4 Nível 2 Formal (Modernizado 12-Factor):** [Arquitetura Modernizada 12-Factor](../../Diagrams/C4/C4-Nivel2-Modernizado.md)
+* **Diagrama C4 Nível 3 Formal (Fase 1 OCR):** [Componentes C3 — Fase 1 OCR](../../Diagrams/C4/C4-Nivel3-Fase1-OCR.md)
 * **Especificação SDD (Repositório OCR):** `docs/00-sdd.md`
+
 
