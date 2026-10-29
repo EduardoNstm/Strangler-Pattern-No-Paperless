@@ -25,9 +25,20 @@ Copie `.env.example` para `.env`, preencha `OCR_MOCK_DEV_TOKEN` e use:
 
 A rede do Compose é interna: o mock não publica porta no host. Quem consome o serviço usa o nome dele na rede, `http://ocr-mock:8080`, como faz o Compose de integração.
 
+## OCR real
+
+O serviço tem dois motores atrás da mesma interface, escolhidos pelo build arg `OCR_ENGINE`: o `mock` determinístico, que é o padrão, e o `tesseract`, com OCRmyPDF e Tesseract de verdade, rodando local e sem serviço pago. Sem Paperless e sem `.env`:
+
+```bash
+./scripts/testar-ocr.sh     # constrói as duas imagens, roda a suíte nas duas e prova o OCR
+./scripts/ocr-arquivo.sh    # passa pelo contrato o que estiver em entrada/
+```
+
+Os mesmos 8 testes de contrato passam nos dois motores, sem alteração. Detalhes em [execução e testes](docs/testing/reproduzir-poc.md) e os números em [evidências](docs/evidence/README.md).
+
 ## Execução da suíte integrada
 
-A suíte preserva os 13 casos: 7 da ACL, 5 do OCR Mock e 1 E2E real. Requer checkouts independentes e caminho explícito do Paperless:
+A suíte preserva 7 casos da ACL, os do OCR Mock e 1 E2E real. Os casos de contrato do serviço passaram de 5 para 8 com a entrada do motor real, e a suíte integrada ainda não foi repetida depois disso. Requer checkouts independentes e caminho explícito do Paperless:
 
 ```bash
 PAPERLESS_REPO=/caminho/absoluto/para/paperless ./scripts/test-ocr-acl.sh
