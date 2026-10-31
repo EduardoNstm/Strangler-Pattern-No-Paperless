@@ -157,24 +157,21 @@ The primary sprint goals achieved were:
 
 ## 5. Sprint Refinement & Product Backlog Preparation
 
-During the Week 5 cadence, the team conducted a formal **Sprint Refinement** session to clarify, decompose, and prepare the upcoming product backlog items for the post-Mid Term iterations (Phase 2 modernization: Search microservice extraction, asynchronous event indexing, advanced ACL resilience, structured observability, and shadow validation).
-
-> [!NOTE]
-> **Refinement vs. Sprint Planning:** As defined in agile best practices, this Refinement session focuses on achieving a solid *Definition of Ready* (DoR)—clarifying business value, addressing developer technical questions, detailing acceptance criteria, estimating effort via Story Points, and reviewing priorities—without definitively committing or locking items into a specific sprint backlog.
->
-> The team's active backlog is officially tracked in the **Backlog** column of the [Paperless - Grupo 2 Trello Board](https://trello.com/b/mqV1TeTh/paperless-grupo-2).
+During the Week 5, the team conducted a formal Sprint Refinement session to clarify, decompose, and prepare the upcoming product backlog items for the post-Mid Term iterations (Phase 2 modernization: Search microservice extraction, asynchronous event indexing, advanced ACL resilience, structured observability, and shadow validation).
 
 ### 5.1 Refined User Stories
 
 #### US-01: Extração e Desacoplamento do Microsserviço de Busca (Porta 8081)
-* **Trello Card:** [[US-01] Extração e Desacoplamento do Microsserviço de Busca (Porta 8081)](https://trello.com/c/qRmrdWfZ)
+
+* **Trello Card:** [\[US-01\] Extração e Desacoplamento do Microsserviço de Busca (Porta 8081)](https://trello.com/c/qRmrdWfZ)
 * **História de Usuário:**
-  > **Como** usuário/operador do Paperless-ngx,  
-  > **eu quero** que as consultas de busca textual sejam executadas por um microsserviço independente (porta `8081`),  
+
+  > **Como** usuário/operador do Paperless-ngx,\
+  > **eu quero** que as consultas de busca textual sejam executadas por um microsserviço independente (porta `8081`),\
   > **para que** buscas complexas não degradem o servidor web do monólito e tenham escalabilidade desacoplada.
 * **Apresentação do PO (Valor de Negócio):** Eliminar o gargalo de concorrência no monólito. Atualmente, quando múltiplos usuários realizam buscas simultâneas na interface SPA, a CPU e o acesso ao índice Tantivy concorrem diretamente com os workers Celery de ingestão de documentos.
 * **Esclarecimentos Técnicos (Developers):**
-  - O índice Tantivy é migrado para um volume dedicado do novo contêiner de busca, operando em modelo *Multi-Reader* para consultas.
+  - O índice Tantivy é migrado para um volume dedicado do novo contêiner de busca, operando em modelo _Multi-Reader_ para consultas.
   - O monólito Django preserva as regras de autorização RBAC (`django-guardian`) e repassa apenas os IDs permitidos como filtro para a query no microsserviço.
 * **Critérios de Aceitação:**
   - [ ] O microsserviço de busca é inicializado em contêiner Docker dedicado expondo a porta `8081` (`docker-compose.yml`).
@@ -187,20 +184,22 @@ During the Week 5 cadence, the team conducted a formal **Sprint Refinement** ses
 
 ---
 
-#### US-02: Indexação Assíncrona via Fila de Eventos (*Single-Writer*)
-* **Trello Card:** [[US-02] Indexação Assíncrona via Fila de Eventos (Single-Writer)](https://trello.com/c/Pgal4gyv)
+#### US-02: Indexação Assíncrona via Fila de Eventos (_Single-Writer_)
+
+* **Trello Card:** [\[US-02\] Indexação Assíncrona via Fila de Eventos (Single-Writer)](https://trello.com/c/Pgal4gyv)
 * **História de Usuário:**
-  > **Como** arquiteto de sistemas,  
-  > **eu quero** que a atualização do índice de busca ocorra via consumo assíncrono da fila de eventos `search_index_events`,  
-  > **para que** seja eliminado o risco de corrupção ou travamento de arquivo (*file locks*) do Tantivy durante uploads concorrentes.
+
+  > **Como** arquiteto de sistemas,\
+  > **eu quero** que a atualização do índice de busca ocorra via consumo assíncrono da fila de eventos `search_index_events`,\
+  > **para que** seja eliminado o risco de corrupção ou travamento de arquivo (_file locks_) do Tantivy durante uploads concorrentes.
 * **Apresentação do PO (Valor de Negócio):** Garante integridade transacional e desacoplamento total. O upload e consumo do documento concluem rapidamente sem reter o worker aguardando a indexação em disco.
 * **Esclarecimentos Técnicos (Developers):**
   - Coreografia via mensageria na fila `search_index_events` (Valkey/Redis), disparada pelo sinal Django `document_consumption_finished`.
-  - Worker dedicado consome eventos sequencialmente como *Single-Writer*, erradicando disputas de lock no índice Tantivy.
+  - Worker dedicado consome eventos sequencialmente como _Single-Writer_, erradicando disputas de lock no índice Tantivy.
 * **Critérios de Aceitação:**
   - [ ] Finalização de upload no monólito gera evento em `search_index_events` em menos de `50ms`.
   - [ ] Worker de busca consome o evento e indexa o texto completo sem bloquear o monólito.
-  - [ ] Eventos com falhas persistentes são direcionados para *Dead Letter Queue* (DLQ) após 3 tentativas.
+  - [ ] Eventos com falhas persistentes são direcionados para _Dead Letter Queue_ (DLQ) após 3 tentativas.
   - [ ] Teste de carga com 10 uploads simultâneos comprova zero ocorrências de `LockError` no índice Tantivy.
 * **Estimativa de Esforço:** **5 Story Points** (Complexidade média-alta: mensageria, eventos e garantia de concorrência).
 * **Prioridade (MoSCoW):** **Must Have**.
@@ -209,12 +208,14 @@ During the Week 5 cadence, the team conducted a formal **Sprint Refinement** ses
 ---
 
 #### US-03: Resiliência da ACL com Circuit Breaker e Quarentena
-* **Trello Card:** [[US-03] Resiliência da ACL com Circuit Breaker e Quarentena](https://trello.com/c/UONmKPbT)
+
+* **Trello Card:** [\[US-03\] Resiliência da ACL com Circuit Breaker e Quarentena](https://trello.com/c/UONmKPbT)
 * **História de Usuário:**
-  > **Como** operador de infraestrutura,  
-  > **eu quero** que a Camada Anticorrupção (`paperless-ocr-acl`) implemente o padrão Circuit Breaker,  
+
+  > **Como** operador de infraestrutura,\
+  > **eu quero** que a Camada Anticorrupção (`paperless-ocr-acl`) implemente o padrão Circuit Breaker,\
   > **para que** falhas repetidas ou lentidão extrema no contêiner de OCR não travem a fila de workers Celery do monólito.
-* **Apresentação do PO (Valor de Negócio):** Resiliência operacional (*fail-fast*). Caso o contêiner de OCR entre em indisponibilidade ou esgotamento de memória, o sistema rejeita chamadas externas rapidamente e protege a capacidade dos workers.
+* **Apresentação do PO (Valor de Negócio):** Resiliência operacional (_fail-fast_). Caso o contêiner de OCR entre em indisponibilidade ou esgotamento de memória, o sistema rejeita chamadas externas rapidamente e protege a capacidade dos workers.
 * **Esclarecimentos Técnicos (Developers):**
   - Três estados formais: `CLOSED` (operação normal), `OPEN` (bloqueia requisições remotas por `N` segundos após 5 falhas consecutivas) e `HALF-OPEN` (dispara 1 requisição canário de teste).
   - Quando em estado `OPEN`, rejeita chamadas em `< 5ms` com código tipado `CIRCUIT_OPEN` e ativa a política de fallback ou quarentena configurada.
@@ -230,10 +231,12 @@ During the Week 5 cadence, the team conducted a formal **Sprint Refinement** ses
 ---
 
 #### US-04: Observabilidade e Métricas de OCR e Ingestão (Prometheus)
-* **Trello Card:** [[US-04] Observabilidade e Métricas de OCR e Ingestão (Prometheus)](https://trello.com/c/6vQ9RtXi)
+
+* **Trello Card:** [\[US-04\] Observabilidade e Métricas de OCR e Ingestão (Prometheus)](https://trello.com/c/6vQ9RtXi)
 * **História de Usuário:**
-  > **Como** engenheiro SRE / DevOps,  
-  > **eu quero** endpoints de métricas (`/metrics`) e verificação de saúde (`/health`) nos microsserviços,  
+
+  > **Como** engenheiro SRE / DevOps,\
+  > **eu quero** endpoints de métricas (`/metrics`) e verificação de saúde (`/health`) nos microsserviços,\
   > **para que** possamos monitorar a taxa de sucesso, tempo médio por página e uso de recursos em tempo real.
 * **Apresentação do PO (Valor de Negócio):** Cumprimento dos 12 Fatores e diretrizes acadêmicas do Capstone (telemetria e monitoramento contínuo). Permite avaliar o desempenho real do motor Tesseract e fundamentar decisões de auto-scaling.
 * **Esclarecimentos Técnicos (Developers):**
@@ -250,12 +253,14 @@ During the Week 5 cadence, the team conducted a formal **Sprint Refinement** ses
 ---
 
 #### US-05: Validação em Modo Shadow e Comparação de Acurácia de OCR
-* **Trello Card:** [[US-05] Validação em Modo Shadow e Comparação de Acurácia de OCR](https://trello.com/c/LuGbjHwB)
+
+* **Trello Card:** [\[US-05\] Validação em Modo Shadow e Comparação de Acurácia de OCR](https://trello.com/c/LuGbjHwB)
 * **História de Usuário:**
-  > **Como** Product Owner / Administrador,  
-  > **eu quero** uma rotina de execução em modo *Shadow* (espelho assíncrono sem persistência),  
+
+  > **Como** Product Owner / Administrador,\
+  > **eu quero** uma rotina de execução em modo _Shadow_ (espelho assíncrono sem persistência),\
   > **para que** possamos comparar a acurácia de texto extraído do microsserviço Tesseract contra o parser legado antes da substituição definitiva.
-* **Apresentação do PO (Valor de Negócio):** Segurança arquitetural na transição via *Strangler Fig*. Permite validar o comportamento do novo serviço com documentos reais de produção com risco zero de inconsistência de dados.
+* **Apresentação do PO (Valor de Negócio):** Segurança arquitetural na transição via _Strangler Fig_. Permite validar o comportamento do novo serviço com documentos reais de produção com risco zero de inconsistência de dados.
 * **Esclarecimentos Técnicos (Developers):**
   - O monólito processa o documento localmente (caminho seguro primário) e dispara cópia assíncrona em background para o microsserviço.
   - O resultado remoto é comparado em memória (similaridade textual Levenshtein) e descartado com limpeza imediata de arquivos temporários.
@@ -273,13 +278,13 @@ During the Week 5 cadence, the team conducted a formal **Sprint Refinement** ses
 ### 5.2 Resumo do Product Backlog Refinado
 
 | ID | Título da História de Usuário | Responsável Sugerido | SP | Prioridade | Link no Trello |
-| :--- | :--- | :--- | :---: | :---: | :--- |
+|----|-------------------------------|----------------------|:--:|:----------:|----------------|
 | **US-01** | Extração e Desacoplamento do Microsserviço de Busca (Porta 8081) | Marcus Cabral | **8** | **Must Have** | [Card #47](https://trello.com/c/qRmrdWfZ) |
-| **US-02** | Indexação Assíncrona via Fila de Eventos (*Single-Writer*) | André Figueira | **5** | **Must Have** | [Card #48](https://trello.com/c/Pgal4gyv) |
+| **US-02** | Indexação Assíncrona via Fila de Eventos (_Single-Writer_) | André Figueira | **5** | **Must Have** | [Card #48](https://trello.com/c/Pgal4gyv) |
 | **US-03** | Resiliência da ACL com Circuit Breaker e Quarentena | Eduardo Nascimento | **5** | **Should Have** | [Card #49](https://trello.com/c/UONmKPbT) |
 | **US-04** | Observabilidade e Métricas de OCR e Ingestão (Prometheus) | Rafael Macedo | **3** | **Should Have** | [Card #50](https://trello.com/c/6vQ9RtXi) |
 | **US-05** | Validação em Modo Shadow e Comparação de Acurácia de OCR | Allisia França | **5** | **Could Have** | [Card #51](https://trello.com/c/LuGbjHwB) |
-| **Total** | | | **26 SP** | | |
+| **Total** |  |  | **26 SP** |  |  |
 
 ---
 
