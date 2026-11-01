@@ -10,6 +10,7 @@ resetting the module-level singleton before and after every test.
 from __future__ import annotations
 
 import logging
+from dataclasses import FrozenInstanceError
 from importlib.metadata import EntryPoint
 from pathlib import Path
 from typing import Self
@@ -118,6 +119,49 @@ def dummy_parser_cls() -> type:
             """
 
     return DummyParser
+
+
+class TestParserContext:
+    @pytest.mark.parametrize(
+        ("context", "mailrule_id"),
+        [
+            (ParserContext(), None),
+            (ParserContext(7), 7),
+            (ParserContext(mailrule_id=7), 7),
+        ],
+    )
+    def test_legacy_constructors(
+        self,
+        context: ParserContext,
+        mailrule_id: int | None,
+    ) -> None:
+        assert context.mailrule_id == mailrule_id
+        assert context.ocr_mode is None
+        assert context.ocr_language is None
+        assert context.output_type is None
+        assert context.task_id is None
+        assert context.correlation_id is None
+
+    def test_effective_ocr_context(self) -> None:
+        context = ParserContext(
+            mailrule_id=7,
+            ocr_mode="auto",
+            ocr_language="por+eng",
+            output_type="pdf",
+            task_id="task-id",
+            correlation_id="task-id",
+        )
+        assert context.mailrule_id == 7
+        assert context.ocr_mode == "auto"
+        assert context.ocr_language == "por+eng"
+        assert context.output_type == "pdf"
+        assert context.task_id == context.correlation_id == "task-id"
+
+    def test_remains_frozen_and_slotted(self) -> None:
+        context = ParserContext()
+        with pytest.raises(FrozenInstanceError):
+            context.ocr_mode = "force"
+        assert not hasattr(context, "__dict__")
 
 
 class TestParserProtocol:

@@ -79,8 +79,8 @@ class MetadataEntry(TypedDict):
 class ParserContext:
     """Immutable context passed to a parser before parse().
 
-    The consumer assembles this from the ingestion event and Django
-    settings, then calls ``parser.configure(context)`` before
+    The consumer assembles this from the ingestion event and effective
+    application configuration, then calls ``parser.configure(context)`` before
     ``parser.parse()``.  Parsers read only the fields relevant to them;
     unneeded fields are ignored.
 
@@ -94,23 +94,25 @@ class ParserContext:
         or ``None`` when the document did not arrive via a mail rule.
         Used by ``MailDocumentParser`` to select the PDF layout.
 
-    Notes
-    -----
-    Future fields (not yet implemented):
-
-    * ``output_type`` — PDF/A variant for archive generation
-      (replaces ``settings.OCR_OUTPUT_TYPE`` reads inside parsers).
-    * ``ocr_mode`` — skip-text, redo, force, etc.
-      (replaces ``settings.OCR_MODE`` reads inside parsers).
-    * ``ocr_language`` — Tesseract language string.
-      (replaces ``settings.OCR_LANGUAGE`` reads inside parsers).
-
-    When those fields are added the consumer will read from Django
-    settings once and populate them here, decoupling parsers from
-    ``settings.*`` entirely.
+    ocr_mode : str | None
+        Effective OCR mode used to select the ACL parser.
+    ocr_language : str | None
+        Effective OCR language string, including language combinations.
+    output_type : str | None
+        Effective archive output format used to select the ACL parser.
+    task_id : str | None
+        Identifier of the consumption task, when available.
+    correlation_id : str | None
+        Correlation identifier for remote processing. When absent, the
+        parser may generate one.
     """
 
     mailrule_id: int | None = None
+    ocr_mode: str | None = None
+    ocr_language: str | None = None
+    output_type: str | None = None
+    task_id: str | None = None
+    correlation_id: str | None = None
 
 
 @runtime_checkable
