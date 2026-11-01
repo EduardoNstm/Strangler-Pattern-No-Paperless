@@ -1,0 +1,112 @@
+# Integração OCR isolada
+
+Execute os comandos abaixo na raiz do Paperless, com Docker Compose que suporte
+`additional_contexts` (2.17+). Use sempre `--env-file`; o `.env` pessoal não é
+necessário. O backend vem deste checkout e o frontend compilado vem da imagem
+oficial versionada. A ACL vem do checkout independente indicado em `OCR_REPO`.
+O build acrescenta o idioma `por` ao Paperless para suas checagens de inicialização
+e para o caminho legado, sem instalar idiomas durante o runtime na rede interna.
+
+Copie `.env.ocr-poc.example` para `.env.ocr-poc`. Preencha `OCR_REPO`, senha do
+banco, secret key e token com valores privados. Escolha projeto e namespace de
+volumes exclusivos para a execução. O exemplo seleciona `tesseract`; sem
+`OCR_ENGINE`, o Compose continua construindo `mock`. Ao trocar o motor, reconstrua
+a imagem; não injete `OCR_ENGINE` no ambiente de runtime.
+
+Em PowerShell, com a porta fixa configurada no exemplo:
+
+```powershell
+Copy-Item .env.ocr-poc.example .env.ocr-poc
+# Edite .env.ocr-poc e preencha os valores obrigatórios antes de continuar.
+$compose = @('--env-file', '.env.ocr-poc', '-f', 'docker/compose/docker-compose.ocr-poc-integration.yml')
+docker compose @compose config --quiet
+docker compose @compose build
+docker compose @compose up --detach --wait --wait-timeout 300
+docker compose @compose port paperless 8000
+```
+
+Se o Docker não puder ler caches protegidos no checkout OCR, prepare um contexto
+temporário somente com o pacote, sem alterar esse repositório. Use o mesmo
+caminho de `OCR_REPO` no comando abaixo; o override serve somente ao build:
+
+```powershell
+$ocrRepo = 'D:/caminho/para/ocr'
+$aclPackage = Join-Path $ocrRepo 'packages/paperless-ocr-acl'
+$aclStage = Join-Path (Get-Location).Path ('tmp/ocr-acl-' + [guid]::NewGuid().ToString('N'))
+$aclSource = Join-Path $aclStage 'src/paperless_ocr_acl'
+New-Item -ItemType Directory -Path $aclSource -Force | Out-Null
+Copy-Item -LiteralPath (Join-Path $aclPackage 'pyproject.toml') -Destination $aclStage
+Get-ChildItem -LiteralPath (Join-Path $aclPackage 'src/paperless_ocr_acl') -Filter '*.py' -File | Copy-Item -Destination $aclSource
+$buildOverride = Join-Path $aclStage 'compose-build.json'
+@{services=@{paperless=@{build=@{additional_contexts=@{ocr_acl=$aclStage}}}}} | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $buildOverride -Encoding utf8
+docker compose @compose -f $buildOverride build
+```
+
+O contexto temporário não contém `.env`, Git, testes nem seus caches. Na
+inicialização normal use somente `$compose` e as imagens já construídas.
+
+`PAPERLESS_OCR_POC_PROJECT_NAME` seleciona o projeto; seu default histórico é
+`paperless-ocr-poc-integration`. `PAPERLESS_OCR_POC_VOLUME_NAMESPACE` nomeia todos
+os volumes. A UI escuta somente em `127.0.0.1`; banco, broker e OCR não publicam
+portas. Ao trocar a porta fixa, ajuste também `PAPERLESS_OCR_POC_URL`.
+Somente o Paperless participa também da bridge `ocr-poc-ui`, necessária para
+publicar a UI no host. Os outros serviços permanecem apenas na rede interna.
+
+Para porta dinâmica, use a sequência abaixo em vez do `up` acima. O Compose
+instalado precisa aceitar a porta publicada `0`. A primeira inicialização não
+deve ser usada pela UI; descubra a porta, fixe-a e aplique a URL correspondente
+antes de acessá-la. A segunda inicialização recria somente o Paperless.
+
+```powershell
+$env:PAPERLESS_OCR_POC_HOST_PORT = '0'
+$env:PAPERLESS_OCR_POC_URL = 'http://127.0.0.1'
+docker compose @compose up --detach --wait --wait-timeout 300
+if ($LASTEXITCODE -ne 0) { throw 'Falha ao iniciar a integração' }
+$published = docker compose @compose port paperless 8000
+if ($LASTEXITCODE -ne 0 -or $published -notmatch '^127\.0\.0\.1:(\d+)$') { throw 'Porta publicada indisponível' }
+$env:PAPERLESS_OCR_POC_HOST_PORT = $Matches[1]
+$env:PAPERLESS_OCR_POC_URL = "http://127.0.0.1:$($Matches[1])"
+docker compose @compose up --detach --no-deps --wait --wait-timeout 300 paperless
+if ($LASTEXITCODE -ne 0) { throw 'Falha ao alinhar a URL da UI' }
+docker compose @compose port paperless 8000
+Write-Output $env:PAPERLESS_OCR_POC_URL
+```
+
+Mantenha essas duas variáveis na sessão (ou atualize o arquivo privado) nas
+próximas inicializações. Não use uma URL com porta `0`.
+
+Valide o runtime sem imprimir credenciais:
+
+```powershell
+docker compose @compose exec -T ocr-mock python -c "import json, urllib.request; print(json.load(urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=15)))"
+docker compose @compose exec -T ocr-mock tesseract --list-langs
+docker compose @compose exec -T ocr-mock python -c "import os, tempfile; print('uid=', os.getuid(), 'tmp=', tempfile.gettempdir()); f=tempfile.TemporaryFile(); f.close(); print('tmp gravavel')"
+docker compose @compose exec -T paperless python3 manage.py shell -c "from paperless.config import OcrConfig, RemoteOCRConfig; from paperless_ocr_acl.parser import route_to_acl_if_eligible; from paperless.parsers.tesseract import RasterisedDocumentParser; c=OcrConfig(); r=RemoteOCRConfig(); print({'mode':str(c.mode),'language':c.language,'output_type':str(c.output_type),'clean':str(c.clean),'deskew':c.deskew,'rotate':c.rotate,'pages':c.pages,'user_args_present':bool(c.user_args),'remote_mode':str(r.remote_ocr_mode),'remote_allowed':r.remote_ocr_by_default}); print({mime:route_to_acl_if_eligible(RasterisedDocumentParser,mime,allow_remote=r.remote_ocr_by_default,ocr_mode=str(c.mode),output_type=str(c.output_type),ocr_config=c).name for mime in ('application/pdf','image/png','image/jpeg')})"
+```
+
+`ApplicationConfiguration` persistida tem precedência sobre settings/env. O
+perfil deste Compose usa AUTO, PDF, `por+eng`, remoto `always`, limpeza `none`,
+deskew e rotação desabilitados. Não altera registros existentes nem força
+archive. Se a configuração efetiva for incompatível, use um namespace novo ou
+reporte a incompatibilidade; PDF/A e opções fora do contrato ficam no legado.
+
+Os prazos iniciais são 120 s por processo do motor, 300 s totais da ACL, 10 s por
+requisição e duas retentativas, com retenção de 600 s. Não representam metas de
+desempenho: o motor executa várias etapas e a ACL também envia, consulta e baixa
+artefatos. O limite inicial de 10 MiB é o mesmo no serviço e na ACL. O OCR tem
+`/tmp` em tmpfs de 512 MiB, configurável, e não monta volumes do Paperless.
+
+Saúde e elegibilidade não comprovam processamento E2E. O runner em
+`tests/integration/test_ocr_acl_e2e.py` também aceita
+`PAPERLESS_OCR_POC_PROJECT_NAME` no ambiente da sessão e mantém seu default
+histórico. Ele não lê `.env`; exporte `OCR_REPO` e o nome do projeto para usá-lo.
+Suas asserções ainda esperam o mock até a TEST-01; não use esse teste para
+declarar aprovação do motor real.
+
+Para encerrar o projeto selecionado, preservando todos os volumes:
+
+```powershell
+docker compose @compose down
+```
+
+Não use `down -v`, `prune` nem remova volumes de outros ambientes.

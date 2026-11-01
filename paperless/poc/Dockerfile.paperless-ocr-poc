@@ -1,11 +1,33 @@
 ARG PAPERLESS_BASE_IMAGE=ghcr.io/paperless-ngx/paperless-ngx:3.3.1
 FROM ${PAPERLESS_BASE_IMAGE}
 
+# Startup checks and the legacy route still require the configured languages.
+# Install them at build time: the integration network has no external egress.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends tesseract-ocr-por \
+    && rm -rf /var/lib/apt/lists/*
+
 # The prebuilt image supplies the runtime and compiled frontend; backend Python
 # modules are replaced with this checkout for isolated integration validation.
 COPY --chown=1000:1000 src/ /usr/src/paperless/src/
 
 # The ACL distribution is supplied as a separate Docker build context from
 # the independent OCR checkout; Paperless source remains the integration host.
-COPY --from=ocr_acl /packages/paperless-ocr-acl /tmp/paperless-ocr-acl
-RUN python3 -m pip install --no-deps /tmp/paperless-ocr-acl
+COPY --from=ocr_acl /pyproject.toml /tmp/paperless-ocr-acl/pyproject.toml
+COPY --from=ocr_acl /src/paperless_ocr_acl/*.py /tmp/paperless-ocr-acl/src/paperless_ocr_acl/
+RUN python3 -m pip install --no-cache-dir --no-deps /tmp/paperless-ocr-acl \
+    && rm -rf /tmp/paperless-ocr-acl
+
+# Fail on an incompatible base instead of upgrading its Django/Celery/HTTPX.
+RUN python3 - <<'PY'
+from importlib.metadata import requires, version
+
+from packaging.requirements import Requirement
+
+for requirement in requires("paperless-ocr-acl") or []:
+    dependency = Requirement(requirement)
+    if dependency.marker is None or dependency.marker.evaluate():
+        installed = version(dependency.name)
+        if installed not in dependency.specifier:
+            raise RuntimeError(f"ACL requires {dependency}; base supplies {installed}")
+PY

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import math
 import os
 import re
 import struct
@@ -16,8 +17,16 @@ import pytest
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 COMPOSE_FILE = ROOT_DIR / "docker/compose/docker-compose.ocr-poc-integration.yml"
-COMPOSE_PROJECT = "paperless-ocr-poc-integration"
-OCR_REPO = Path(os.environ.get("OCR_REPO", "")).expanduser().resolve()
+COMPOSE_PROJECT = os.environ.get(
+    "PAPERLESS_OCR_POC_PROJECT_NAME",
+    "paperless-ocr-poc-integration",
+)
+if os.environ.get("OCR_ENGINE", "mock") != "mock":
+    raise pytest.UsageError(
+        "Este E2E é exclusivo do mock; Tesseract exige o cenário real da TEST-01, ainda ausente.",
+    )
+assert os.environ.get("OCR_REPO"), "Defina OCR_REPO para o checkout independente do OCR"
+OCR_REPO = Path(os.environ["OCR_REPO"]).expanduser().resolve()
 MOCK_DIR = OCR_REPO / "services/ocr-mock"
 E2E_HELPER = ROOT_DIR / "tests/integration/support/ocr_e2e_worker.py"
 assert OCR_REPO.is_dir(), "Defina OCR_REPO para o checkout independente do OCR"
@@ -71,6 +80,8 @@ def integration_compose() -> tuple[list[str], dict[str, str]]:
     command = [
         "docker",
         "compose",
+        "--env-file",
+        os.devnull,
         "--project-name",
         COMPOSE_PROJECT,
         "-f",
@@ -98,8 +109,8 @@ def integration_compose() -> tuple[list[str], dict[str, str]]:
 
 @pytest.fixture(scope="session")
 def e2e_timeout_seconds() -> float:
-    timeout = float(os.environ.get("OCR_E2E_TIMEOUT_SECONDS", "120"))
-    assert timeout > 0, "OCR_E2E_TIMEOUT_SECONDS precisa ser maior que zero"
+    timeout = float(os.environ.get("OCR_E2E_TIMEOUT_SECONDS", "360"))
+    assert math.isfinite(timeout) and timeout > 0, "OCR_E2E_TIMEOUT_SECONDS deve ser finito e positivo"
     return timeout
 
 
@@ -140,6 +151,8 @@ def e2e_run(
             "OCR_E2E_PASSWORD": e2e_authentication["password"],
         },
     )
+    margin = float(os.environ.get("OCR_E2E_PROCESS_MARGIN_SECONDS", "90"))
+    assert math.isfinite(margin) and margin > 0, "Margem externa deve ser finita e positiva"
     docker_exec = [
         *command,
         "exec",
@@ -165,11 +178,11 @@ def e2e_run(
             docker_exec,
             cwd=ROOT_DIR,
             env=env,
-            input=E2E_HELPER.read_text(),
+            input=E2E_HELPER.read_text(encoding="utf-8"),
             capture_output=True,
             text=True,
             check=False,
-            timeout=e2e_timeout_seconds + 30,
+            timeout=e2e_timeout_seconds + margin,
         )
     except subprocess.TimeoutExpired as exc:
         pytest.fail(

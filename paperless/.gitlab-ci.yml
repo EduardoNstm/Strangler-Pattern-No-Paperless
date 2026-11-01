@@ -1,0 +1,77 @@
+stages:
+  - validate
+  - test
+
+# Linux runners must be provisioned externally with Bash, Git, GNU timeout,
+# Python 3.14.8, uv 0.11.11 and Paperless native libraries (including libmagic).
+# ocr-docker additionally requires an authorized Docker daemon, Compose >=2.24
+# and Buildx. No DinD, privileged mode or socket mount is enabled here.
+# Required variables: OCR_CI_REPOSITORY_URL (HTTPS .git without credentials),
+# OCR_CI_REVISION (full commit SHA). Authorize the Paperless CI_JOB_TOKEN in
+# the private OCR project's allowlist externally. No fallback branch is used.
+
+variables:
+  GIT_DEPTH: "1"
+  OCR_E2E_TIMEOUT_SECONDS: "360"
+
+.ocr-job:
+  timeout: 50m
+  cache:
+    key:
+      prefix: ocr-uv-linux-py314-uv01111
+      files:
+        - uv.lock
+    paths:
+      - .cache/uv/
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - tmp/test-results/*/ci-summary.json
+      - tmp/test-results/*/ci-junit.xml
+      - tmp/test-results/*/focused/junit.xml
+      - tmp/test-results/*/run-*/integration/summary.json
+      - tmp/test-results/*/run-*/integration/junit.xml
+    reports:
+      junit:
+        - tmp/test-results/*/ci-junit.xml
+        - tmp/test-results/*/focused/junit.xml
+        - tmp/test-results/*/run-*/integration/junit.xml
+
+paperless-ocr-compose:
+  extends: .ocr-job
+  stage: validate
+  tags: [ocr-docker]
+  cache: []
+  script:
+    - python3 scripts/ocr_integration_ci.py compose
+
+paperless-ocr-focused:
+  extends: .ocr-job
+  stage: test
+  tags: [ocr-linux]
+  script:
+    - python3 scripts/ocr_integration_ci.py focused
+
+paperless-ocr-e2e-mock:
+  extends: .ocr-job
+  stage: test
+  tags: [ocr-docker]
+  variables:
+    OCR_ENGINE: mock
+  script:
+    - python3 scripts/ocr_integration_ci.py integration
+
+# Opt-in preparation only: the inspected OCR runner rejects integration with
+# Tesseract until TEST-01 exists and its real scenario is selected there.
+# This job must fail, rather than substitute the deterministic mock scenario.
+paperless-ocr-e2e-tesseract:
+  extends: .ocr-job
+  stage: test
+  tags: [ocr-docker]
+  variables:
+    OCR_ENGINE: tesseract
+  rules:
+    - if: '$OCR_CI_ENABLE_TESSERACT == "true"'
+  script:
+    - python3 scripts/ocr_integration_ci.py integration

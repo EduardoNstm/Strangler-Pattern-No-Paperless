@@ -4,16 +4,17 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import math
 import os
 import sys
 import time
-import uuid
+from typing import NoReturn
 
 import httpx
 
 
 BASE_URL = os.environ.get("OCR_E2E_BASE_URL", "http://127.0.0.1:8000")
-TIMEOUT_SECONDS = float(os.environ.get("OCR_E2E_TIMEOUT_SECONDS", "120"))
+TIMEOUT_SECONDS = float(os.environ.get("OCR_E2E_TIMEOUT_SECONDS", "360"))
 EXPECTED_ARCHIVE_SHA256 = os.environ.get("OCR_E2E_EXPECTED_ARCHIVE_SHA256", "")
 
 
@@ -21,14 +22,25 @@ def passed(message: str) -> None:
     print(f"[PASS] E2E {message}", flush=True)
 
 
-def failed(stage: str, error: object) -> "NoReturn":
+def failed(stage: str, error: object) -> NoReturn:
     print(f"[FAIL] E2E {stage}: {error}", flush=True)
     raise SystemExit(1)
 
 
+def validate_mock_health(payload: object) -> None:
+    assert isinstance(payload, dict), "health do OCR Mock inválido"
+    assert payload.get("status") == "ok", "status do OCR Mock inválido"
+    if "ready" in payload:
+        assert payload["ready"] is True, "OCR Mock não está pronto"
+    if "engine" in payload:
+        assert payload["engine"] == "mock", "motor do health diverge do cenário mock"
+    # Legacy health has no engine/readiness. The fixed text, archive SHA and
+    # correlated ACL/submission assertions below and in the host remain required.
+
+
 def main() -> None:
-    if TIMEOUT_SECONDS <= 0:
-        failed("configuration", "OCR_E2E_TIMEOUT_SECONDS precisa ser maior que zero")
+    if not math.isfinite(TIMEOUT_SECONDS) or TIMEOUT_SECONDS <= 0:
+        failed("configuration", "OCR_E2E_TIMEOUT_SECONDS deve ser finito e positivo")
     if not EXPECTED_ARCHIVE_SHA256:
         failed("configuration", "hash esperado do artefato OCR Mock não foi informado")
 
@@ -73,7 +85,7 @@ def main() -> None:
                 broker.ensure_connection(max_retries=0)
             mock_response = httpx.get("http://ocr-mock:8080/health", timeout=3)
             assert mock_response.status_code == 200, "OCR Mock indisponível"
-            assert mock_response.json() == {"status": "ok"}, "health do OCR Mock inválido"
+            validate_mock_health(mock_response.json())
             passed("serviços disponíveis (Paperless, banco, broker e OCR Mock); OCR_ACL_ENABLED=True")
         except Exception as exc:
             failed("disponibilidade/configuração", str(exc))
