@@ -1,0 +1,42 @@
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 1.24kB 0.0s done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/python:3.12-slim
+#2 DONE 0.5s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [base 1/4] FROM docker.io/library/python:3.12-slim@sha256:aa943ce411423c7582288f18707ff66eddcbaeb510502d747a72aeb34f30d159
+#4 resolve docker.io/library/python:3.12-slim@sha256:aa943ce411423c7582288f18707ff66eddcbaeb510502d747a72aeb34f30d159 0.0s done
+#4 DONE 0.0s
+
+#5 [internal] load build context
+#5 transferring context: 94B done
+#5 DONE 0.0s
+
+#6 [base 2/4] WORKDIR /app
+#6 CACHED
+
+#7 [base 3/4] COPY --chmod=0444 server.py engine.py openapi.json ./
+#7 CACHED
+
+#8 [base 4/4] RUN useradd --system --uid 10001 ocrmock
+#8 CACHED
+
+#9 exporting to image
+#9 exporting layers done
+#9 exporting manifest sha256:7ba23fce08ae881e1134f1caae4c72eeb0761f1b87416a3e48e74a16d04d0758 done
+#9 exporting config sha256:53dc1128c96cf7999f0f70f62714ec68e295b5229a8669a7e2cdc0a49a75b5e8 done
+#9 exporting attestation manifest sha256:ca0425c3be749b85a17d12632d059f36f07936146da463b0e8b1eb8836194fce 0.0s done
+#9 exporting manifest list sha256:99e0d418da01a55263d834c1dca18cb5d8683711147bed31a9b768b58696471c
+#9 exporting manifest list sha256:99e0d418da01a55263d834c1dca18cb5d8683711147bed31a9b768b58696471c 0.0s done
+#9 naming to docker.io/library/test04-20261101-1383b4602a-ocr:mock done
+#9 unpacking to docker.io/library/test04-20261101-1383b4602a-ocr:mock done
+#9 DONE 0.1s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/bfyqlinfgmlfnfdhy4wq83dm8

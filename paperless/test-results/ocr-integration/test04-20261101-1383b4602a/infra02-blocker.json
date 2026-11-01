@@ -1,0 +1,9 @@
+{
+  "status": "não executado por dependência",
+  "exit_code": 2,
+  "duration_seconds": 0.779,
+  "rejection_observed": true,
+  "runner": "../ocr/scripts/test-ocr.sh --suite integration --engine tesseract --env-file <empty disposable file>",
+  "runner_sha256": "b99c7abaa00b678533abd0ab51105b853b61b662660c62b962d71dd1adfc2d16",
+  "reason": "INFRA-02 rejects the real integration target before pytest; direct existing Paperless target was used as documented in poc/README.md"
+}

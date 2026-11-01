@@ -1,0 +1,23 @@
+============================= test session starts =============================
+platform win32 -- Python 3.14.5, pytest-9.0.3, pluggy-1.6.0 -- C:\Python314\python.exe
+rootdir: D:\allis\Documents\Jala_Atividades\Semestre 6\M�dulo 3\DS6\C�digos\Grupo\paperless\tests\integration
+configfile: pytest.ini
+plugins: anyio-4.13.0
+collecting ... collected 1 item
+
+tests\integration\test_ocr_acl_permissions_e2e.py::test_ocr_preserves_ordinary_user_permissions [PASS] E2E servi�os e configura��o efetiva compat�veis com ACL/Tesseract
+[PASS] E2E autentica��o tempor�ria preparada
+[PASS] E2E upload pela API HTTP real
+[PASS] E2E task Celery conclu�da com sucesso
+[PASS] E2E propriet�rio acessa texto, arquivos e busca pelo corpo reconhecido
+[PASS] E2E upload, owner, bloqueios, arquivos e grant/revoke de detalhe/listagem verificados
+[PASS] E2E opera��o Tesseract correlacionada; SHA-256 do archive igual ao artifact remoto
+FAILED
+
+================================== FAILURES ===================================
+________________ test_ocr_preserves_ordinary_user_permissions _________________
+{"stage": "host", "task_id": "ceefaedb-91ab-409b-b05a-2835cfef07e5", "document_id": 2, "operation_id": "27fe9534-7f84-44fe-b314-b6728fbcdd71", "code": "OBJECT_PERMISSION_HTTP_SEARCH_REGRESSION", "failures": ["GRANTED_HTTP_BODY_SEARCH_MISSING"]}
+- generated xml file: D:\allis\Documents\Jala_Atividades\Semestre 6\M�dulo 3\DS6\C�digos\Grupo\paperless\test-results\ocr-integration\test04-20261101-1383b4602a\permissions\junit.xml -
+=========================== short test summary info ===========================
+FAILED tests\integration\test_ocr_acl_permissions_e2e.py::test_ocr_preserves_ordinary_user_permissions
+============================= 1 failed in 35.57s ==============================
