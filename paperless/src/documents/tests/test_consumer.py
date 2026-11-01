@@ -1,8 +1,12 @@
+import builtins
 import datetime
+import os
 import shutil
 import stat
+import sys
 import tempfile
 from pathlib import Path
+from types import ModuleType
 from unittest import mock
 from unittest.mock import MagicMock
 
@@ -31,6 +35,12 @@ from documents.parsers import ParseError
 from documents.plugins.helpers import ProgressStatusOptions
 from documents.tasks import sanity_check
 from documents.tests.utils import GetConsumerMixin
+from paperless.config import OcrConfig
+from paperless.models import ApplicationConfiguration
+from paperless.models import ModeChoices
+from paperless.models import OutputTypeChoices
+from paperless.parsers import ParserContext
+from paperless.parsers.remote import RemoteDocumentParser
 from paperless_mail.models import MailRule
 from paperless_testing.assertions import FileSystemAssertsMixin
 from paperless_testing.dirs import DirectoriesMixin
@@ -1647,6 +1657,244 @@ class TestConsumerRemoteOCR(
         self.assertTrue(
             self._consume(overrides=DocumentMetadataOverrides(remote_ocr=True)),
         )
+
+
+@override_settings(
+    REMOTE_OCR_MODE="always",
+    OCR_MODE="auto",
+    OCR_LANGUAGE="por+eng",
+    OCR_OUTPUT_TYPE="pdf",
+)
+class TestConsumerACL(DirectoriesMixin, GetConsumerMixin, TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.acl_parser = type(
+            "MockACLParser",
+            (DummyParser,),
+            {"uses_remote_service": True},
+        )
+        self.route = mock.Mock(return_value=self.acl_parser)
+        acl_package = ModuleType("paperless_ocr_acl")
+        acl_module = ModuleType("paperless_ocr_acl.parser")
+        acl_module.route_to_acl_if_eligible = self.route
+        self.enterContext(
+            mock.patch.dict(
+                sys.modules,
+                {
+                    "paperless_ocr_acl": acl_package,
+                    "paperless_ocr_acl.parser": acl_module,
+                },
+            ),
+        )
+        self.enterContext(mock.patch.dict(os.environ, PAPERLESS_OCR_ACL_ENABLED="true"))
+        self.registry = self.enterContext(
+            mock.patch("documents.consumer.get_parser_registry"),
+        ).return_value
+        self.registry.get_parser_for_file.return_value = DummyParser
+        self.configure = self.enterContext(
+            mock.patch.object(self.acl_parser, "configure"),
+        )
+        self.legacy_configure = self.enterContext(
+            mock.patch.object(DummyParser, "configure"),
+        )
+
+    def _consume(self, *, task_id="task-id", mailrule_id=None, overrides=None) -> None:
+        src = (
+            Path(__file__).parent
+            / "samples"
+            / "documents"
+            / "originals"
+            / "0000001.pdf"
+        )
+        dst = self.dirs.scratch_dir / "sample.pdf"
+        shutil.copy(src, dst)
+        with self.get_consumer(
+            dst,
+            overrides=overrides,
+            mailrule_id=mailrule_id,
+        ) as consumer:
+            # Exercise the consumer's task identifier, independently of Celery.
+            consumer.task_id = task_id
+            consumer.run()
+
+    def test_effective_settings_and_task_context(self) -> None:
+        self._consume(task_id="ingestion-task-123", mailrule_id=42)
+
+        self.registry.get_parser_for_file.assert_called_once()
+        self.route.assert_called_once()
+        self.assertEqual(self.route.call_args.args, (DummyParser, "application/pdf"))
+        kwargs = self.route.call_args.kwargs
+        self.assertTrue(kwargs["allow_remote"])
+        self.assertIsInstance(kwargs["ocr_config"], OcrConfig)
+        self.assertEqual(kwargs["ocr_config"].language, "por+eng")
+        self.assertEqual(kwargs["ocr_mode"], "auto")
+        self.assertEqual(kwargs["output_type"], "pdf")
+        self.assertIs(type(kwargs["ocr_mode"]), str)
+        self.assertIs(type(kwargs["output_type"]), str)
+        self.configure.assert_called_once_with(
+            ParserContext(
+                mailrule_id=42,
+                ocr_mode="auto",
+                ocr_language="por+eng",
+                output_type="pdf",
+                task_id="ingestion-task-123",
+                correlation_id="ingestion-task-123",
+            ),
+        )
+        self.legacy_configure.assert_not_called()
+
+    @override_settings(OCR_MODE="force", OCR_LANGUAGE="deu", OCR_OUTPUT_TYPE="pdfa")
+    def test_application_configuration_overrides_settings(self) -> None:
+        config, _ = ApplicationConfiguration.objects.get_or_create()
+        config.mode = ModeChoices.AUTO
+        config.language = "por"
+        config.output_type = OutputTypeChoices.PDF
+        config.save()
+
+        self._consume()
+
+        kwargs = self.route.call_args.kwargs
+        self.assertEqual(kwargs["ocr_mode"], "auto")
+        self.assertEqual(kwargs["output_type"], "pdf")
+        self.assertEqual(kwargs["ocr_config"].mode, "auto")
+        self.assertEqual(kwargs["ocr_config"].output_type, "pdf")
+        self.assertEqual(kwargs["ocr_config"].language, "por")
+        context = self.configure.call_args.args[0]
+        self.assertEqual(context.ocr_mode, "auto")
+        self.assertEqual(context.output_type, "pdf")
+        self.assertEqual(context.ocr_language, "por")
+
+    def test_route_and_context_share_configuration_snapshot(self) -> None:
+        config = OcrConfig()
+        with mock.patch("documents.consumer.OcrConfig", return_value=config) as resolve:
+            # Archive policy has its own configuration lookup, outside routing.
+            with mock.patch(
+                "documents.consumer.should_produce_archive",
+                return_value=False,
+            ):
+                self._consume()
+        resolve.assert_called_once_with()
+        self.assertIs(self.route.call_args.kwargs["ocr_config"], config)
+        context = self.configure.call_args.args[0]
+        self.assertEqual(context.ocr_mode, str(config.mode))
+        self.assertEqual(context.output_type, str(config.output_type))
+        self.assertEqual(context.ocr_language, config.language)
+
+    @override_settings(OCR_MODE="redo")
+    def test_incompatible_mode_keeps_legacy(self) -> None:
+        # Eligibility belongs to the external package; mock its decision.
+        self.route.return_value = DummyParser
+        self._consume(mailrule_id=42)
+        self.assertEqual(self.route.call_args.kwargs["ocr_mode"], "redo")
+        self.assertEqual(self.route.call_args.kwargs["ocr_config"].mode, "redo")
+        self.configure.assert_not_called()
+        self.legacy_configure.assert_called_once_with(ParserContext(mailrule_id=42))
+
+    @override_settings(OCR_OUTPUT_TYPE="pdfa-2")
+    def test_incompatible_output_keeps_legacy(self) -> None:
+        self.route.return_value = DummyParser
+        self._consume()
+        self.assertEqual(self.route.call_args.kwargs["output_type"], "pdfa-2")
+        self.assertEqual(
+            self.route.call_args.kwargs["ocr_config"].output_type,
+            "pdfa-2",
+        )
+        self.configure.assert_not_called()
+        self.legacy_configure.assert_called_once_with(ParserContext())
+
+    def test_incompatible_application_mode_keeps_legacy(self) -> None:
+        config, _ = ApplicationConfiguration.objects.get_or_create()
+        config.mode = ModeChoices.FORCE
+        config.save()
+        self.route.return_value = DummyParser
+
+        self._consume()
+
+        self.assertEqual(self.route.call_args.kwargs["ocr_mode"], "force")
+        self.configure.assert_not_called()
+        self.legacy_configure.assert_called_once_with(ParserContext())
+
+    def test_no_task_id_leaves_correlation_to_acl(self) -> None:
+        self._consume(task_id=None)
+        context = self.configure.call_args.args[0]
+        self.assertIsNone(context.task_id)
+        self.assertIsNone(context.correlation_id)
+
+    @override_settings(REMOTE_OCR_MODE="workflow_only")
+    def test_remote_not_authorized_never_routes_to_acl(self) -> None:
+        self._consume()
+        self.assertFalse(
+            self.registry.get_parser_for_file.call_args.kwargs["allow_remote"],
+        )
+        self.route.assert_not_called()
+        self.configure.assert_not_called()
+        self.legacy_configure.assert_called_once_with(ParserContext())
+
+    @override_settings(REMOTE_OCR_MODE="workflow_only")
+    def test_remote_ocr_override_still_authorizes_acl(self) -> None:
+        self._consume(overrides=DocumentMetadataOverrides(remote_ocr=True))
+        self.assertTrue(self.route.call_args.kwargs["allow_remote"])
+        self.configure.assert_called_once()
+
+    def test_disabled_flag_needs_no_acl_package(self) -> None:
+        real_import = builtins.__import__
+
+        def import_without_acl(name, *args, **kwargs):
+            if name == "paperless_ocr_acl" or name.startswith("paperless_ocr_acl."):
+                raise ModuleNotFoundError(name)
+            return real_import(name, *args, **kwargs)
+
+        with mock.patch.dict(os.environ, PAPERLESS_OCR_ACL_ENABLED="false"):
+            with mock.patch(
+                "builtins.__import__",
+                side_effect=import_without_acl,
+            ) as imports:
+                self._consume(mailrule_id=42)
+        self.assertFalse(
+            any(
+                call.args[0].startswith("paperless_ocr_acl")
+                for call in imports.call_args_list
+            ),
+        )
+        self.route.assert_not_called()
+        self.legacy_configure.assert_called_once_with(ParserContext(mailrule_id=42))
+
+    def test_other_registry_winner_is_preserved(self) -> None:
+        self.registry.get_parser_for_file.return_value = CopyParser
+        self.route.return_value = CopyParser
+        with mock.patch.object(CopyParser, "configure") as configure:
+            self._consume()
+        self.assertIs(self.route.call_args.args[0], CopyParser)
+        configure.assert_called_once_with(ParserContext())
+        self.configure.assert_not_called()
+
+    def test_remote_failure_does_not_fall_back_to_local(self) -> None:
+        with mock.patch.object(
+            self.acl_parser,
+            "parse",
+            side_effect=ParseError("remote failed"),
+        ) as remote_parse:
+            with mock.patch.object(DummyParser, "parse") as local_parse:
+                with self.assertRaisesRegex(ConsumerError, "remote failed"):
+                    self._consume()
+        remote_parse.assert_called_once()
+        local_parse.assert_not_called()
+        self.legacy_configure.assert_not_called()
+        self.assertFalse(Document.objects.exists())
+
+    def test_azure_registry_winner_is_preserved(self) -> None:
+        self.registry.get_parser_for_file.return_value = RemoteDocumentParser
+        self.route.return_value = RemoteDocumentParser
+        with mock.patch.object(
+            RemoteDocumentParser,
+            "configure",
+            side_effect=RuntimeError("Azure selected before OCR"),
+        ) as configure:
+            with self.assertRaisesRegex(RuntimeError, "Azure selected before OCR"):
+                self._consume()
+        self.assertIs(self.route.call_args.args[0], RemoteDocumentParser)
+        configure.assert_called_once_with(ParserContext())
+        self.configure.assert_not_called()
 
 
 class TestMetadataOverrides(TestCase):
