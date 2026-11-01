@@ -53,7 +53,11 @@ ERROR_CATALOG: dict[str, tuple[int, str, bool]] = {
     "unsupported_mode": (400, "INVALID_OPTIONS", False),
     "invalid_produce_archive": (400, "INVALID_OPTIONS", False),
     "invalid_language": (400, "INVALID_OPTIONS", False),
+    "invalid_correlation_id": (400, "INVALID_OPTIONS", False),
+    "invalid_task_id": (400, "INVALID_OPTIONS", False),
+    "correlation_mismatch": (400, "INVALID_OPTIONS", False),
     "input_invalid": (400, "INPUT_INVALID", False),
+    "language_unavailable": (400, "LANGUAGE_UNAVAILABLE", False),
     "configuration_error": (500, "INTERNAL", False),
     "engine_failed": (500, "INTERNAL", True),
     "engine_unavailable": (503, "ENGINE_UNAVAILABLE", True),
@@ -68,10 +72,55 @@ ERROR_MESSAGES = {
     "UNSUPPORTED_MEDIA": "The document media type is outside the supported set",
     "INPUT_INVALID": "The request body could not be read",
     "INVALID_OPTIONS": "The request options are invalid",
+    "LANGUAGE_UNAVAILABLE": "The requested OCR language is not available on this deployment",
     "ENGINE_UNAVAILABLE": "The OCR engine is not available on this deployment",
     "DEADLINE_EXCEEDED": "The OCR engine exceeded its time limit",
     "INTERNAL": "The service could not complete the request",
 }
+
+
+def _error_payload(reason: str, request_id: str, correlation_id: str) -> dict[str, object]:
+    _, code, retryable = ERROR_CATALOG.get(reason, DEFAULT_ERROR)
+    return {
+        "code": code,
+        "message": ERROR_MESSAGES.get(code, "The request could not be processed"),
+        "retryable": retryable,
+        "request_id": request_id,
+        "correlation_id": correlation_id,
+    }
+
+
+def _log_event(event: str, *, level: int = logging.INFO, **fields: object) -> None:
+    logger.log(
+        level,
+        json.dumps({"event": event, **fields}, separators=(",", ":"), sort_keys=True),
+    )
+
+
+def _job_fields(job: dict[str, object]) -> dict[str, object]:
+    # Only scalar, approved metadata is copied, never document/text/PDF data.
+    return {**job["log_context"], "status": job["result"]["status"]}
+
+
+def _fail_job(operation_id: str, reason: str, duration_ms: float | None = None) -> None:
+    if reason not in ERROR_CATALOG:
+        reason = "engine_failed"
+    fields = None
+    with LOCK:
+        job = JOBS.get(operation_id)
+        if job is not None and job["result"]["status"] in {"accepted", "running"}:
+            job["result"]["error_code"] = reason
+            job["result"]["error"] = _error_payload(
+                reason,
+                job["request_id"],
+                job["correlation_id"],
+            )
+            job["result"]["status"] = "failed"
+            fields = _job_fields(job)
+    if fields is not None:
+        if duration_ms is not None:
+            fields["duration_ms"] = duration_ms
+        _log_event("ocr_job_failed", level=logging.ERROR, **fields, error_code=reason)
 
 
 def _processar_job(
@@ -83,39 +132,52 @@ def _processar_job(
     expires_at_text: str,
 ) -> None:
     """Roda o motor fora do ciclo da requisicao e atualiza o job no fim."""
+    with LOCK:
+        job = JOBS.get(operation_id)
+        if job is None or job["result"]["status"] != "accepted":
+            return
+        job["result"]["status"] = "running"
+        fields = _job_fields(job)
+    _log_event("ocr_job_started", **fields)
+    started = time.monotonic()
     try:
-        texto, pdf, pdf_sha256 = engine.processar(document, mime_type, language)
+        resultado = engine.processar(document, mime_type, language)
     except engine.EngineError as exc:
-        with LOCK:
-            job = JOBS.get(operation_id)
-            if job is not None:
-                job["result"]["status"] = "failed"
-                job["result"]["error_code"] = exc.code
+        _fail_job(operation_id, exc.code, round((time.monotonic() - started) * 1000, 2))
         return
-    except Exception:
-        logger.exception("falha inesperada no motor de OCR")
-        with LOCK:
-            job = JOBS.get(operation_id)
-            if job is not None:
-                job["result"]["status"] = "failed"
-                job["result"]["error_code"] = "engine_failed"
+    except Exception:  # noqa: BLE001 - sanitize engine failures without traceback/content
+        _fail_job(
+            operation_id, "engine_failed", round((time.monotonic() - started) * 1000, 2)
+        )
         return
+    finally:
+        del document
+    duration_ms = round((time.monotonic() - started) * 1000, 2)
 
     artifact = {
         "id": "archive-pdf",
         "media_type": "application/pdf",
-        "size_bytes": len(pdf),
-        "sha256": pdf_sha256,
+        "size_bytes": len(resultado.pdf),
+        "sha256": resultado.sha256,
         "expires_at": expires_at_text,
     }
     with LOCK:
         job = JOBS.get(operation_id)
         if job is None:
             return
-        job["pdf"] = pdf
-        job["result"]["status"] = "completed"
-        job["result"]["text"] = texto
+        if produce_archive:
+            job["pdf"] = resultado.pdf
+        job["result"]["text"] = resultado.text
+        if resultado.page_count is not None:
+            job["result"]["page_count"] = resultado.page_count
         job["result"]["artifacts"] = [artifact] if produce_archive else []
+        job["result"]["status"] = "completed"
+        job["log_context"]["output_bytes"] = len(resultado.pdf)
+        if resultado.page_count is not None:
+            job["log_context"]["page_count"] = resultado.page_count
+        fields = _job_fields(job)
+    fields["duration_ms"] = duration_ms
+    _log_event("ocr_job_completed", **fields)
 
 
 PDF_ARTIFACT = engine.PDF_MOCK
@@ -126,18 +188,34 @@ def _json_bytes(payload: dict[str, object]) -> bytes:
     return json.dumps(payload, separators=(",", ":"), sort_keys=True).encode()
 
 
-def _cleanup_expired_locked() -> None:
+def _cleanup_expired_locked() -> list[dict[str, object]]:
     now = time.time()
     expired = [
         operation_id
         for operation_id, job in JOBS.items()
         if float(job["expires_at_epoch"]) <= now
     ]
+    events = []
     for operation_id in expired:
-        del JOBS[operation_id]
+        job = JOBS.pop(operation_id)
+        events.append({**_job_fields(job), "status": "expired"})
     for key, (_, operation_id) in list(IDEMPOTENCY.items()):
         if operation_id not in JOBS:
             del IDEMPOTENCY[key]
+    return events
+
+
+def _log_expired(events: list[dict[str, object]]) -> None:
+    for fields in events:
+        _log_event("ocr_job_expired", **fields)
+
+
+def _valid_identifier(value: object) -> bool:
+    return (
+        isinstance(value, str)
+        and 0 < len(value) <= 200
+        and all(char.isprintable() for char in value)
+    )
 
 
 class OCRMockHandler(BaseHTTPRequestHandler):
@@ -145,28 +223,48 @@ class OCRMockHandler(BaseHTTPRequestHandler):
     sys_version = ""
 
     def log_message(self, format: str, *args: object) -> None:
-        # The standard access log can include request data; keep only route/status.
-        logger.info(
-            json.dumps(
-                {
-                    "event": "http_access",
-                    "status": int(args[1]) if len(args) > 1 and str(args[1]).isdigit() else None,
-                    "route": self.path.split("?", 1)[0],
-                    "correlation_id": self.headers.get("X-Correlation-ID"),
-                    "duration_ms": round((time.monotonic() - self._request_started) * 1000, 2),
-                    "error_code": getattr(self, "_error_code", None),
-                },
-                separators=(",", ":"),
-            ),
-        )
+        # BaseHTTPRequestHandler error messages can contain request data.
+        pass
 
-    def __init__(self, *args: object, **kwargs: object) -> None:
+    def log_request(self, code: int | str = "-", size: int | str = "-") -> None:
+        if str(code).isdigit():
+            self._http_status = int(code)
+
+    def _log_http_access(self) -> None:
+        # Ignore raw access/error messages, URLs and unvalidated header values.
+        path = getattr(self, "path", "").split("?", 1)[0]
+        parts = path.strip("/").split("/")
+        route = (
+            path if path in {"/health", "/openapi.json", "/v1/ocr-jobs"} else "unknown"
+        )
+        if parts[:2] == ["v1", "ocr-jobs"]:
+            if len(parts) == 3:
+                route = "/v1/ocr-jobs/{operation_id}"
+            elif len(parts) == 5 and parts[3] == "artifacts":
+                route = "/v1/ocr-jobs/{operation_id}/artifacts/{id}"
+        fields = {
+            **self._log_context,
+            "route": route,
+            "duration_ms": round((time.monotonic() - self._request_started) * 1000, 2),
+        }
+        fields["status"] = self._http_status
+        if self._error_code is not None:
+            fields["error_code"] = self._error_code
+        _log_event("http_access", **fields)
+
+    def handle_one_request(self) -> None:
         self._request_started = time.monotonic()
         self._error_code: str | None = None
-        super().__init__(*args, **kwargs)
+        self._http_status: int | None = None
+        self._log_context: dict[str, object] = {}
+        try:
+            super().handle_one_request()
+        finally:
+            if self._http_status is not None:
+                self._log_http_access()
 
     def _send_json(self, status: int, payload: dict[str, object]) -> None:
-        error = payload.get("error")
+        error = payload.get("error_code") or payload.get("error")
         if isinstance(error, str):
             self._error_code = error
         body = _json_bytes(payload)
@@ -177,15 +275,11 @@ class OCRMockHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _send_error(self, reason: str) -> None:
-        status, code, retryable = ERROR_CATALOG.get(reason, DEFAULT_ERROR)
+        status, _, _ = ERROR_CATALOG.get(reason, DEFAULT_ERROR)
         self._send_json(
             status,
             {
-                "code": code,
-                "message": ERROR_MESSAGES.get(code, "The request could not be processed"),
-                "retryable": retryable,
-                "request_id": str(uuid.uuid4()),
-                "correlation_id": self.headers.get("X-Correlation-ID", ""),
+                **_error_payload(reason, str(uuid.uuid4()), self.headers.get("X-Correlation-ID", "")),
                 "error": reason,
             },
         )
@@ -197,7 +291,8 @@ class OCRMockHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:  # noqa: N802
         if self.path == "/health":
-            self._send_json(200, {"status": "ok"})
+            health = engine.verificar_prontidao()
+            self._send_json(200 if health.ready else 503, health.payload())
             return
         if self.path == "/openapi.json":
             payload = OPENAPI_PATH.read_bytes()
@@ -213,12 +308,16 @@ class OCRMockHandler(BaseHTTPRequestHandler):
         parts = [unquote(part) for part in self.path.split("?")[0].strip("/").split("/")]
         if len(parts) == 3 and parts[:2] == ["v1", "ocr-jobs"]:
             with LOCK:
-                _cleanup_expired_locked()
+                expired = _cleanup_expired_locked()
                 job = JOBS.get(parts[2])
+                if job is not None:
+                    result = dict(job["result"])
+                    self._log_context = dict(job["log_context"])
+            _log_expired(expired)
             if job is None:
                 self._send_error("not_found")
             else:
-                self._send_json(200, job["result"])
+                self._send_json(200, result)
             return
         if (
             len(parts) == 5
@@ -226,8 +325,11 @@ class OCRMockHandler(BaseHTTPRequestHandler):
             and parts[3] == "artifacts"
         ):
             with LOCK:
-                _cleanup_expired_locked()
+                expired = _cleanup_expired_locked()
                 job = JOBS.get(parts[2])
+                if job is not None:
+                    self._log_context = dict(job["log_context"])
+            _log_expired(expired)
             if (
                 job is None
                 or parts[4] != "archive-pdf"
@@ -268,13 +370,22 @@ class OCRMockHandler(BaseHTTPRequestHandler):
         body = self.rfile.read(content_length)
         try:
             document, document_mime, options = self._parse_multipart(body)
+            del body
             self._validate_request(document, document_mime, options)
         except ValueError as exc:
             self._send_error(str(exc))
             return
 
         idempotency_key = self.headers.get("Idempotency-Key", "")
-        correlation_id = self.headers.get("X-Correlation-ID", "")
+        correlation_id = options["correlation_id"]
+        header_correlation = self.headers.get("X-Correlation-ID")
+        if header_correlation is not None and header_correlation != correlation_id:
+            self._send_error("correlation_mismatch")
+            return
+        self._log_context = {
+            "correlation_id": correlation_id,
+            "task_id": options["task_id"],
+        }
         if not idempotency_key or len(idempotency_key) > 200:
             self._send_error("invalid_idempotency_key")
             return
@@ -283,14 +394,19 @@ class OCRMockHandler(BaseHTTPRequestHandler):
             document_hash.encode() + b"\0" + _json_bytes(options),
         ).hexdigest()
         conflict = False
+        is_new = False
+        # Version discovery must never run while holding the job lock.
+        engine_name = engine.nome_do_motor()
+        engine_version = engine.versao_do_motor()
         with LOCK:
-            _cleanup_expired_locked()
+            expired = _cleanup_expired_locked()
             previous = IDEMPOTENCY.get(idempotency_key)
             if previous and previous[0] != fingerprint:
                 conflict = True
             elif previous:
                 operation_id = previous[1]
             else:
+                is_new = True
                 operation_id = str(uuid.uuid4())
                 expires_at = datetime.now(timezone.utc) + timedelta(
                     seconds=RETENTION_SECONDS,
@@ -300,44 +416,63 @@ class OCRMockHandler(BaseHTTPRequestHandler):
                     "result": {
                         "contract_version": "1",
                         "operation_id": operation_id,
-                        "status": "running",
+                        "status": "accepted",
                         "expires_at": expires_at_text,
-                        "engine": engine.nome_do_motor(),
-                        "engine_version": engine.versao_do_motor(),
+                        "engine": engine_name,
                         "warnings": [],
                         "artifacts": [],
                     },
                     "produce_archive": options["produce_archive"],
+                    "request_id": correlation_id or operation_id,
+                    "correlation_id": correlation_id,
                     "expires_at": expires_at_text,
                     "expires_at_epoch": expires_at.timestamp(),
-                    "pdf": b"",
+                    "log_context": {
+                        "operation_id": operation_id,
+                        "task_id": options["task_id"],
+                        "correlation_id": correlation_id,
+                        "engine": engine_name,
+                        "mime_type": document_mime,
+                        "input_bytes": len(document),
+                    },
                 }
+                if engine_version is not None:
+                    JOBS[operation_id]["result"]["engine_version"] = engine_version
+                    JOBS[operation_id]["log_context"]["engine_version"] = engine_version
                 IDEMPOTENCY[idempotency_key] = (fingerprint, operation_id)
+            if not conflict:
+                job = JOBS[operation_id]
+                fields = _job_fields(job)
+                self._log_context = dict(job["log_context"])
+                accepted = {
+                    "contract_version": "1",
+                    "operation_id": operation_id,
+                    "status": "accepted",
+                    "request_id": job["request_id"],
+                    "expires_at": job["expires_at"],
+                }
+        _log_expired(expired)
+        if conflict:
+            self._send_error("idempotency_conflict")
+            return
+        _log_event("ocr_job_accepted" if is_new else "ocr_job_reused", **fields)
+        if is_new:
+            try:
                 threading.Thread(
                     target=_processar_job,
                     args=(
                         operation_id,
                         document,
                         document_mime,
-                        str(options.get("language", "")),
+                        str(options["language"]),
                         bool(options["produce_archive"]),
                         expires_at_text,
                     ),
                     daemon=True,
                 ).start()
-        if conflict:
-            self._send_error("idempotency_conflict")
-            return
-        self._send_json(
-            202,
-            {
-                "contract_version": "1",
-                "operation_id": operation_id,
-                "status": "accepted",
-                "request_id": correlation_id or operation_id,
-                "expires_at": JOBS[operation_id]["expires_at"],
-            },
-        )
+            except RuntimeError:
+                _fail_job(operation_id, "engine_failed")
+        self._send_json(202, accepted)
 
     def _parse_multipart(
         self,
@@ -422,7 +557,7 @@ class OCRMockHandler(BaseHTTPRequestHandler):
             raise ValueError("invalid_filename")
         for key in ("correlation_id", "task_id"):
             value = options.get(key)
-            if not isinstance(value, str) or not value or len(value) > 200:
+            if not _valid_identifier(value):
                 raise ValueError(f"invalid_{key}")
 
 
@@ -432,8 +567,11 @@ def main() -> None:
     if MAX_DOCUMENT_BYTES <= 0 or RETENTION_SECONDS <= 0:
         raise SystemExit("Mock document limit and retention must be positive")
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    server = ThreadingHTTPServer(("0.0.0.0", int(os.getenv("OCR_MOCK_PORT", "8080"))), OCRMockHandler)
-    logger.info(json.dumps({"event": "server_started", "port": server.server_port}))
+    health = engine.verificar_prontidao()
+    server = ThreadingHTTPServer(
+        ("0.0.0.0", int(os.getenv("OCR_MOCK_PORT", "8080"))), OCRMockHandler
+    )
+    _log_event("server_started", port=server.server_port, **health.payload())
     try:
         server.serve_forever()
     except KeyboardInterrupt:
