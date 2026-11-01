@@ -16,3 +16,7 @@ build/
 entrada/*
 !entrada/.gitkeep
 saida/
+
+# Relatórios controlados e ambientes temporários dos runners/CI
+reports/
+.ci/

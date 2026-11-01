@@ -2,14 +2,22 @@ services:
   ocr-mock:
     build:
       context: ../../services/ocr-mock
+      args:
+        OCR_ENGINE: ${OCR_ENGINE:-mock}
     environment:
-      OCR_MOCK_DEV_TOKEN: ${OCR_MOCK_DEV_TOKEN:?Set OCR_MOCK_DEV_TOKEN in your shell}
+      OCR_MOCK_DEV_TOKEN: ${OCR_MOCK_DEV_TOKEN:?Set OCR_MOCK_DEV_TOKEN in .env or your shell}
       OCR_MOCK_MAX_DOCUMENT_BYTES: ${OCR_MOCK_MAX_DOCUMENT_BYTES:-10485760}
       OCR_MOCK_RETENTION_SECONDS: ${OCR_MOCK_RETENTION_SECONDS:-300}
+      OCR_ENGINE_LANGUAGE: ${OCR_ENGINE_LANGUAGE:-eng}
+      OCR_ENGINE_TIMEOUT_SECONDS: ${OCR_ENGINE_TIMEOUT_SECONDS:-120}
+      # OCR_ENGINE vem do estágio da imagem; não deve ser sobrescrito em runtime.
       OCR_MOCK_PORT: "8080"
+      TMPDIR: /tmp
     networks:
       - ocr-poc
     read_only: true
+    tmpfs:
+      - /tmp:size=${OCR_TMPFS_SIZE:-512m},mode=1777,uid=10001,gid=10001
     security_opt:
       - no-new-privileges:true
     cap_drop:

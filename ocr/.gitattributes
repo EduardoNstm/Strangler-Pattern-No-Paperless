@@ -1,2 +1,5 @@
-# Script de shell precisa de LF, senao o shebang vira "#!/usr/bin/env bash" e quebra.
+# Scripts de shell precisam de LF para o shebang funcionar.
 *.sh text eol=lf
+scripts/*.py text eol=lf
+scripts/*.ini text eol=lf
+.gitlab-ci.yml text eol=lf
