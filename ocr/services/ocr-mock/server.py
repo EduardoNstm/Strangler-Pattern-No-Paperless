@@ -287,7 +287,38 @@ class OCRMockHandler(BaseHTTPRequestHandler):
     def _authorized(self) -> bool:
         presented = self.headers.get("Authorization", "")
         expected = f"Bearer {TOKEN}"
-        return bool(TOKEN) and hmac.compare_digest(presented, expected)
+        return bool(TOKEN) and hmac.compare_digest(
+            presented.encode("utf-8"), expected.encode("utf-8")
+        )
+
+    def _discard_rejected_upload(self) -> None:
+        # A close with unread multipart bytes can reset TCP while HTTPX is
+        # still uploading, hiding the 401 behind a retryable transport error.
+        # Send the refusal first, then drain raw bytes without parsing them.
+        # Bound both bytes and total time even for an unauthenticated caller.
+        try:
+            remaining = min(
+                max(0, int(self.headers.get("Content-Length", "0"))),
+                MAX_DOCUMENT_BYTES + 64 * 1024,
+            )
+        except ValueError:
+            return
+        deadline = time.monotonic() + 1.0
+        previous_timeout = self.connection.gettimeout()
+        try:
+            while remaining:
+                budget = deadline - time.monotonic()
+                if budget <= 0:
+                    break
+                self.connection.settimeout(budget)
+                chunk = self.rfile.read1(min(remaining, 64 * 1024))
+                if not chunk:
+                    break
+                remaining -= len(chunk)
+        except OSError:
+            pass
+        finally:
+            self.connection.settimeout(previous_timeout)
 
     def do_GET(self) -> None:  # noqa: N802
         if self.path == "/health":
@@ -355,6 +386,7 @@ class OCRMockHandler(BaseHTTPRequestHandler):
             return
         if not self._authorized():
             self._send_error("unauthorized")
+            self._discard_rejected_upload()
             return
         try:
             content_length = int(self.headers.get("Content-Length", "0"))
@@ -485,6 +517,10 @@ class OCRMockHandler(BaseHTTPRequestHandler):
             f"Content-Type: {content_type}\r\nMIME-Version: 1.0\r\n\r\n".encode()
             + body,
         )
+        # The email parser tolerates a missing closing boundary. Such a body is
+        # not a complete HTTP upload and must not create an OCR operation.
+        if not message.is_multipart() or any(part.defects for part in message.walk()):
+            raise ValueError("document_and_options_required")
         document: bytes | None = None
         document_mime: str | None = None
         options: dict[str, object] | None = None

@@ -203,8 +203,8 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(summary["counts"]["tests"], 2)
         self.assertEqual(summary["engine"], "mock")
 
-    def test_acl_uses_frozen_paperless_and_mock_without_docker(self):
-        result, _ = self.run_script("--engine", "tesseract", script="test-ocr-acl.sh")
+    def test_acl_selects_real_checks_with_frozen_paperless_without_docker(self):
+        result, reports = self.run_script("--engine", "tesseract", script="test-ocr-acl.sh")
         self.assertEqual(result.returncode, 0, result.stderr)
         calls = self.calls()
         self.assertEqual([call["tool"] for call in calls], ["uv"])
@@ -212,6 +212,10 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("--frozen", calls[0]["args"])
         self.assertIn("src", calls[0]["pythonpath"])
         self.assertNotIn("test_ocr_acl_e2e.py", " ".join(calls[0]["args"]))
+        for filename in ("test_acl_parser.py", "test_acl_validation.py", "test_acl_real.py"):
+            self.assertIn(filename, " ".join(calls[0]["args"]))
+        summary = json.loads(next(reports.glob("*/acl/summary.json")).read_text(encoding="utf-8"))
+        self.assertEqual(summary["controlled_server_engine"], "mock+tesseract")
 
     def test_invalid_parameters_do_not_start_tools(self):
         for args in (
@@ -327,6 +331,9 @@ class RunnerTests(unittest.TestCase):
             {"contract", "acl", "integration"},
         )
         self.assertEqual(sum(call["tool"] == "uv" for call in self.calls()), 2)
+        acl = next(call for call in self.calls() if call["tool"] == "uv")
+        self.assertIn("test_acl_validation.py", " ".join(acl["args"]))
+        self.assertNotIn("test_acl_real.py", " ".join(acl["args"]))
 
     def test_volume_api_error_is_not_treated_as_an_unused_namespace(self):
         result, _ = self.run_script(

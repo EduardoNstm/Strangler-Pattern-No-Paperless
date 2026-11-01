@@ -30,18 +30,20 @@ A rede do Compose é interna: o mock não publica porta no host. Quem consome o 
 O serviço tem dois motores atrás da mesma interface, escolhidos pelo build arg `OCR_ENGINE`: o `mock` determinístico, que é o padrão, e o `tesseract`, com OCRmyPDF e Tesseract de verdade, rodando local e sem serviço pago. Sem Paperless e sem `.env`:
 
 ```bash
-./scripts/testar-ocr.sh     # constrói as duas imagens, roda a suíte nas duas e prova o OCR
+./scripts/testar-ocr.sh --suite contract --engine mock
+./scripts/testar-ocr.sh --suite contract --engine tesseract
 ./scripts/ocr-arquivo.sh    # passa pelo contrato o que estiver em entrada/
 ```
 
-Os mesmos 8 testes de contrato passam nos dois motores, sem alteração. Detalhes em [execução e testes](docs/testing/reproduzir-poc.md) e os números em [evidências](docs/evidence/README.md).
+Os testes HTTP usam o motor selecionado; as simulações e as verificações de reconhecimento real ficam em módulos separados. O corpus inclui sete documentos sintéticos com manifesto e hashes de entrada. Comandos, resultados e limitações da TEST-02 estão em [validação do serviço e da ACL](docs/testing/TEST-02.md).
 
 ## Execução da suíte integrada
 
-A suíte preserva 7 casos da ACL, os do OCR Mock e 1 E2E real. Os casos de contrato do serviço passaram de 5 para 8 com a entrada do motor real, e a suíte integrada ainda não foi repetida depois disso. Requer checkouts independentes e caminho explícito do Paperless:
+A suíte da ACL reutiliza as interfaces do checkout Paperless e não inicia o Compose. Requer Linux/macOS/WSL2, `uv`, dependências nativas e caminho explícito do Paperless:
 
 ```bash
 PAPERLESS_REPO=/caminho/absoluto/para/paperless ./scripts/test-ocr-acl.sh
+PAPERLESS_REPO=/caminho/absoluto/para/paperless ./scripts/test-ocr-acl.sh --engine tesseract
 ```
 
-O script constrói e inicia somente o projeto Compose isolado `paperless-ocr-poc-integration`; não aponta para o Compose/volumes do Paperless de desenvolvimento. As variáveis de credencial descartável da PoC devem estar configuradas no ambiente, sem serem gravadas no repositório. Consulte [execução e testes](docs/testing/reproduzir-poc.md).
+`--engine tesseract` acrescenta os testes reais da ACL aos testes rápidos. O E2E Compose é uma suíte separada, selecionada por `scripts/testar-ocr.sh --suite integration`, e não foi executado na TEST-02. Consulte [validação do serviço e da ACL](docs/testing/TEST-02.md).

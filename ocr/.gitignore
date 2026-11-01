@@ -20,3 +20,4 @@ saida/
 # Relatórios controlados e ambientes temporários dos runners/CI
 reports/
 .ci/
+test-results/

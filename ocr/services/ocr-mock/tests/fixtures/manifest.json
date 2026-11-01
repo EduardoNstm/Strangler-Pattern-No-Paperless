@@ -1,0 +1,132 @@
+{
+  "description": "Synthetic TEST-02 inputs. Hashes describe inputs, never generated OCR PDFs.",
+  "fixtures": [
+    {
+      "id": "digital",
+      "file": "digital.pdf",
+      "mime": "application/pdf",
+      "pages": 1,
+      "language": "eng",
+      "expected_words": [
+        "DIGITAL",
+        "BLUE",
+        "DOCUMENT"
+      ],
+      "expected_accents": [],
+      "text_layer_by_page": [
+        true
+      ],
+      "input_sha256": "00a6266541316279d87ab78dadf2a6b319ad8591a4247dbdf835748737860178"
+    },
+    {
+      "id": "scanned",
+      "file": "scanned.pdf",
+      "mime": "application/pdf",
+      "pages": 1,
+      "language": "eng",
+      "expected_words": [
+        "SCANNED",
+        "ORANGE",
+        "DOCUMENT"
+      ],
+      "expected_accents": [],
+      "text_layer_by_page": [
+        false
+      ],
+      "input_sha256": "cee1dbd3c29338066e3559fe2aefa73e16ce8167194746a02ae4d4ea55e2a351"
+    },
+    {
+      "id": "mixed",
+      "file": "mixed.pdf",
+      "mime": "application/pdf",
+      "pages": 2,
+      "language": "eng",
+      "expected_words": [
+        "DIGITAL",
+        "BLUE",
+        "DOCUMENT",
+        "SCANNED",
+        "ORANGE",
+        "DOCUMENT"
+      ],
+      "expected_accents": [],
+      "text_layer_by_page": [
+        true,
+        false
+      ],
+      "input_sha256": "df1d4a8f014de86060839c735e51d28a858ccfb234ad6de0aa83496dc0a1f4a4"
+    },
+    {
+      "id": "alpha",
+      "file": "alpha.png",
+      "mime": "image/png",
+      "pages": 1,
+      "language": "eng",
+      "expected_words": [
+        "SCANNED",
+        "ORANGE",
+        "DOCUMENT"
+      ],
+      "expected_accents": [],
+      "text_layer_by_page": [
+        false
+      ],
+      "input_sha256": "484375648bbb7d1d82a771a8dce02edf5e187fd268abef7ca3b70b89eec60821"
+    },
+    {
+      "id": "jpeg",
+      "file": "document.jpg",
+      "mime": "image/jpeg",
+      "pages": 1,
+      "language": "eng",
+      "expected_words": [
+        "SCANNED",
+        "ORANGE",
+        "DOCUMENT"
+      ],
+      "expected_accents": [],
+      "text_layer_by_page": [
+        false
+      ],
+      "input_sha256": "a88b64da54238f2a782bf7fc141289992c49d97276e7d6eb35a677f04a433d3e"
+    },
+    {
+      "id": "portuguese",
+      "file": "portuguese.png",
+      "mime": "image/png",
+      "pages": 1,
+      "language": "por",
+      "expected_words": [
+        "AÇÃO",
+        "CAFÉ",
+        "ÓRGÃO",
+        "SAÚDE",
+        "INFORMAÇÃO"
+      ],
+      "expected_accents": [
+        "AÇÃO",
+        "CAFÉ",
+        "ÓRGÃO",
+        "SAÚDE",
+        "INFORMAÇÃO"
+      ],
+      "text_layer_by_page": [
+        false
+      ],
+      "input_sha256": "f5635ba242a7ec5b2b3646ae170a59ec32b0107821d0683ce8abfb92c091b62a"
+    },
+    {
+      "id": "blank",
+      "file": "blank.pdf",
+      "mime": "application/pdf",
+      "pages": 1,
+      "language": "eng",
+      "expected_words": [],
+      "expected_accents": [],
+      "text_layer_by_page": [
+        false
+      ],
+      "input_sha256": "a0d355be8951fb92799c695206ec1f13e2ff88affcdea07a94d72b2f72d83642"
+    }
+  ]
+}

@@ -13,6 +13,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 import unittest
 import xml.etree.ElementTree as ET
@@ -227,18 +228,23 @@ def run_contract(report, engine):
     loader = unittest.TestLoader()
     suite = unittest.TestSuite(
         loader.discover("/tests", pattern=pattern)
-        for pattern in ("test_server.py", "test_engine.py")
+        for pattern in (
+            "test_corpus.py", "test_http_contract.py", "test_server.py",
+            "test_engine.py", "test_lifecycle.py", "test_process.py",
+        )
     )
     if engine == "tesseract":
         suite.addTests(loader.discover("/tests", pattern="test_engine_real.py"))
 
         class RecognitionProof(unittest.TestCase):
             def test_existing_rasterized_document_proof(self):
-                result = subprocess.run(
-                    [sys.executable, "/tools/ocr-arquivo.py", "ignored", "/tmp/proof"],
-                    env={**os.environ, "OCR_PROVA": "1"},
-                    check=False,
-                )
+                with tempfile.TemporaryDirectory(prefix="test-recognition-") as directory:
+                    result = subprocess.run(
+                        [sys.executable, "/tools/ocr-arquivo.py", "ignored", str(Path(directory) / "output")],
+                        env={**os.environ, "OCR_PROVA": "1", "TMPDIR": directory},
+                        timeout=45,
+                        check=False,
+                    )
                 self.assertEqual(result.returncode, 0, "real recognition proof failed")
 
         suite.addTest(RecognitionProof("test_existing_rasterized_document_proof"))
@@ -305,7 +311,10 @@ def summary(args):
         {
             "suite": args.suite,
             "engine": args.engine,
-            "controlled_server_engine": "mock" if args.suite == "acl" else None,
+            "controlled_server_engine": (
+                ("mock+tesseract" if args.engine == "tesseract" else "mock")
+                if args.suite == "acl" else None
+            ),
             "exit_code": args.status,
             "duration_seconds": args.duration,
             "ocr_commit": args.ocr_commit,
