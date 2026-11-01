@@ -1,9 +1,9 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Paperless OCR Mock API",
+    "title": "Paperless OCR API",
     "version": "1",
-    "description": "Development-only OCR contract mock. It does not perform OCR."
+    "description": "OCR contract v1 with a deterministic mock engine or OCRmyPDF/Tesseract. Supports PDF, PNG and JPEG, AUTO mode and PDF output."
   },
   "servers": [
     {
@@ -28,12 +28,68 @@
                   "type": "object",
                   "properties": {
                     "status": {
+                      "type": "string",
                       "const": "ok"
+                    },
+                    "ready": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "engine": {
+                      "type": "string",
+                      "enum": ["ocr-mock", "ocrmypdf-tesseract"]
+                    },
+                    "engine_version": {
+                      "type": "string"
+                    },
+                    "contract_version": {
+                      "type": "string",
+                      "const": "1"
                     }
                   },
                   "required": [
-                    "status"
-                  ]
+                    "status", "ready", "engine", "engine_version", "contract_version"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "OCR engine is unavailable; readiness is cached for up to 30 seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "const": "unavailable"
+                    },
+                    "ready": {
+                      "type": "boolean",
+                      "const": false
+                    },
+                    "engine": {
+                      "type": "string",
+                      "enum": ["ocr-mock", "ocrmypdf-tesseract", "unknown"]
+                    },
+                    "engine_version": {
+                      "type": "string"
+                    },
+                    "contract_version": {
+                      "type": "string",
+                      "const": "1"
+                    },
+                    "error_code": {
+                      "type": "string",
+                      "enum": ["configuration_error", "engine_unavailable", "engine_version_unavailable", "language_unavailable", "readiness_timeout"]
+                    }
+                  },
+                  "required": [
+                    "status", "ready", "engine", "contract_version", "error_code"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -151,6 +207,36 @@
                 }
               }
             }
+          },
+          "500": {
+            "description": "OCR engine failed; retry is allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "OCR engine is not available on this deployment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "OCR engine exceeded its time limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -255,7 +341,7 @@
             }
           },
           "404": {
-            "description": "Unknown job or artifact",
+            "description": "Unknown job or artifact, or archive was not requested",
             "content": {
               "application/json": {
                 "schema": {
@@ -304,7 +390,8 @@
             "maxLength": 255
           },
           "produce_archive": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "When true, publish the PDF artifact and its metadata. When false, return text and processing information with an empty artifacts array; no PDF is retained in the job or available for download."
           },
           "ocr_mode": {
             "const": "AUTO"
@@ -420,7 +507,8 @@
           },
           "page_count": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 1,
+            "description": "Page count of the final PDF, when obtained. Available independently of produce_archive; older servers may omit it."
           },
           "engine": {
             "type": "string"
@@ -436,12 +524,17 @@
           },
           "artifacts": {
             "type": "array",
+            "description": "Empty when produce_archive is false.",
             "items": {
               "$ref": "#/components/schemas/Artifact"
             }
           },
           "error_code": {
-            "type": "string"
+            "type": "string",
+            "description": "Legacy failure reason, retained for compatibility. Prefer error.code."
+          },
+          "error": {
+            "$ref": "#/components/schemas/JobError"
           }
         }
       },
@@ -464,7 +557,10 @@
               "UNSUPPORTED_MEDIA",
               "INPUT_INVALID",
               "INVALID_OPTIONS",
-              "INTERNAL"
+              "LANGUAGE_UNAVAILABLE",
+              "INTERNAL",
+              "ENGINE_UNAVAILABLE",
+              "DEADLINE_EXCEEDED"
             ]
           },
           "message": {
@@ -473,7 +569,7 @@
           },
           "retryable": {
             "type": "boolean",
-            "description": "Se true, reenviar com a mesma Idempotency-Key e seguro."
+            "description": "Indicates a transient failure. A job that has reached failed is terminal and must not be automatically resubmitted."
           },
           "request_id": {
             "type": "string",
@@ -487,6 +583,40 @@
             "type": "string",
             "deprecated": true,
             "description": "Alias do motivo no formato antigo. Mantido por compatibilidade, sera removido na v2."
+          }
+        }
+      },
+      "JobError": {
+        "type": "object",
+        "description": "Structured failure of a terminal job. Messages contain no document content, paths or tool stderr.",
+        "required": [
+          "code",
+          "message",
+          "retryable",
+          "request_id",
+          "correlation_id"
+        ],
+        "properties": {
+          "code": {
+            "enum": [
+              "INPUT_INVALID",
+              "LANGUAGE_UNAVAILABLE",
+              "ENGINE_UNAVAILABLE",
+              "DEADLINE_EXCEEDED",
+              "INTERNAL"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "retryable": {
+            "type": "boolean"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "correlation_id": {
+            "type": "string"
           }
         }
       }

@@ -1,10 +1,17 @@
 from __future__ import annotations
 
 import http.client
+import hashlib
 import json
+import struct
+import subprocess
 import threading
+import time
 import unittest
 import uuid
+import zlib
+from unittest.mock import Mock
+from unittest.mock import patch
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 import sys
@@ -13,9 +20,32 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import server  # noqa: E402
 
 
+def png_rgba(largura: int, altura: int) -> bytes:
+    """PNG branco com canal alfa, que é o que sai de um print de tela."""
+    linhas = b"".join(b"\x00" + b"\xff\xff\xff\xff" * largura for _ in range(altura))
+    cabecalho = struct.pack(">IIBBBBB", largura, altura, 8, 6, 0, 0, 0)
+
+    def bloco(tipo: bytes, dados: bytes) -> bytes:
+        return (
+            struct.pack(">I", len(dados))
+            + tipo
+            + dados
+            + struct.pack(">I", zlib.crc32(tipo + dados))
+        )
+
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + bloco(b"IHDR", cabecalho)
+        + bloco(b"IDAT", zlib.compress(linhas))
+        + bloco(b"IEND", b"")
+    )
+
+
 class OCRMockContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
+        cls.engine_patch = patch.object(server.engine, "ENGINE", "mock")
+        cls.engine_patch.start()
         cls.old_token = server.TOKEN
         server.TOKEN = "test-only-token"
         cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.OCRMockHandler)
@@ -29,8 +59,11 @@ class OCRMockContractTests(unittest.TestCase):
         cls.httpd.server_close()
         cls.thread.join(timeout=2)
         server.TOKEN = cls.old_token
+        cls.engine_patch.stop()
 
     def setUp(self) -> None:
+        server.engine._READINESS_CACHE.clear()
+        server.engine._versao_identificada.cache_clear()
         with server.LOCK:
             server.JOBS.clear()
             server.IDEMPOTENCY.clear()
@@ -76,11 +109,12 @@ class OCRMockContractTests(unittest.TestCase):
         self,
         *,
         key: str = "idem-1",
-        payload: bytes = b"sample document",
+        payload: bytes = server.PDF_ARTIFACT,
         mode: str = "AUTO",
         mime: str = "application/pdf",
+        produce_archive: bool = True,
     ):
-        options = self.options()
+        options = self.options(produce_archive=produce_archive)
         options["ocr_mode"] = mode
         options["mime_type"] = mime
         content_type, body = self.multipart(payload, options, mime)
@@ -100,13 +134,45 @@ class OCRMockContractTests(unittest.TestCase):
     def test_health_and_openapi_contract_are_available(self) -> None:
         status, _, body = self.request("GET", "/health")
         self.assertEqual(status, 200)
-        self.assertEqual(json.loads(body), {"status": "ok"})
+        self.assertEqual(json.loads(body), {
+            "status": "ok", "ready": True, "engine": "ocr-mock",
+            "engine_version": "1.0", "contract_version": "1",
+        })
         status, _, body = self.request("GET", "/openapi.json")
         self.assertEqual(status, 200)
         spec = json.loads(body)
         self.assertEqual(spec["openapi"], "3.1.0")
         self.assertIn("/v1/ocr-jobs", spec["paths"])
         self.assertIn("/v1/ocr-jobs/{operation_id}/artifacts/{id}", spec["paths"])
+        health = spec["paths"]["/health"]["get"]
+        self.assertEqual(health["security"], [])
+        self.assertIn("503", health["responses"])
+        schema = health["responses"]["200"]["content"]["application/json"]["schema"]
+        payload = json.loads(self.request("GET", "/health")[2])
+        self.assertEqual(set(payload), set(schema["required"]))
+        self.assertEqual(schema["properties"]["ready"], {"type": "boolean", "const": True})
+        self.assertEqual(schema["properties"]["contract_version"], {"type": "string", "const": "1"})
+        schemas = spec["components"]["schemas"]
+        self.assertEqual(schemas["OcrResult"]["properties"]["page_count"]["minimum"], 1)
+        self.assertEqual(schemas["OcrResult"]["properties"]["error"]["$ref"], "#/components/schemas/JobError")
+        self.assertIn("LANGUAGE_UNAVAILABLE", schemas["Error"]["properties"]["code"]["enum"])
+        self.assertEqual(set(schemas["JobError"]["required"]), {"code", "message", "retryable", "request_id", "correlation_id"})
+
+    def esperar_terminal(self, operation_id: str, limite: float = 60.0) -> dict:
+        """Consulta ate o job sair de running, como manda o contrato assincrono."""
+        fim = time.monotonic() + limite
+        while time.monotonic() < fim:
+            status, _, body = self.request(
+                "GET",
+                f"/v1/ocr-jobs/{operation_id}",
+                headers={"Authorization": f"Bearer {server.TOKEN}"},
+            )
+            self.assertEqual(status, 200)
+            resultado = json.loads(body)
+            if resultado["status"] not in {"accepted", "queued", "running"}:
+                return resultado
+            time.sleep(0.1)
+        self.fail(f"job {operation_id} nao atingiu estado terminal em {limite}s")
 
     def test_success_returns_job_and_valid_pdf_artifact(self) -> None:
         status, _, body = self.post_job()
@@ -116,14 +182,9 @@ class OCRMockContractTests(unittest.TestCase):
         self.assertIn("expires_at", accepted)
         operation_id = accepted["operation_id"]
 
-        status, _, body = self.request(
-            "GET",
-            f"/v1/ocr-jobs/{operation_id}",
-            headers={"Authorization": "Bearer test-only-token"},
-        )
-        result = json.loads(body)
-        self.assertEqual(status, 200)
+        result = self.esperar_terminal(operation_id)
         self.assertEqual(result["status"], "completed")
+        self.assertEqual(result["page_count"], 1)
         artifact = result["artifacts"][0]
         self.assertIn("expires_at", artifact)
         status, headers, payload = self.request(
@@ -134,9 +195,58 @@ class OCRMockContractTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(headers.get("Content-Type"), "application/pdf")
         self.assertEqual(headers.get("Digest"), f"sha-256={artifact['sha256']}")
-        self.assertTrue(payload.startswith(b"%PDF-1.4"))
-        self.assertTrue(payload.endswith(b"%%EOF\n"))
+        self.assertTrue(payload.startswith(b"%PDF-"))
+        self.assertIn(b"%%EOF", payload[-32:])
         self.assertEqual(len(payload), artifact["size_bytes"])
+        self.assertEqual(hashlib.sha256(payload).hexdigest(), artifact["sha256"])
+
+    def test_no_archive_keeps_processing_information_but_does_not_retain_pdf(self):
+        status, _, body = self.post_job(produce_archive=False)
+        self.assertEqual(status, 202)
+        operation_id = json.loads(body)["operation_id"]
+        result = self.esperar_terminal(operation_id)
+        self.assertEqual(result["text"], "OCR mock result")
+        self.assertEqual(result["page_count"], 1)
+        self.assertEqual(result["artifacts"], [])
+        self.assertNotIn("pdf", server.JOBS[operation_id])
+        status, _, _ = self.request("GET", f"/v1/ocr-jobs/{operation_id}/artifacts/archive-pdf", headers={"Authorization": "Bearer test-only-token"})
+        self.assertEqual(status, 404)
+
+    def test_unknown_page_count_is_omitted(self):
+        with patch.object(server.engine, "processar", return_value=server.engine.EngineResult("text", server.PDF_ARTIFACT, None)):
+            _, _, body = self.post_job()
+            result = self.esperar_terminal(json.loads(body)["operation_id"])
+        self.assertEqual(result["status"], "completed")
+        self.assertNotIn("page_count", result)
+
+    def test_job_failures_use_the_http_error_mapping_and_remain_terminal(self):
+        cases = (("input_invalid", "INPUT_INVALID", False), ("language_unavailable", "LANGUAGE_UNAVAILABLE", False), ("engine_unavailable", "ENGINE_UNAVAILABLE", True), ("deadline_exceeded", "DEADLINE_EXCEEDED", True), ("engine_failed", "INTERNAL", True))
+        for reason, code, retryable in cases:
+            with self.subTest(reason=reason), patch.object(server.engine, "processar", side_effect=server.engine.EngineError(reason)) as process:
+                _, _, body = self.post_job(key=reason)
+                accepted = json.loads(body)
+                result = self.esperar_terminal(accepted["operation_id"])
+                self.assertEqual(result["status"], "failed")
+                self.assertEqual(result["error_code"], reason)
+                error = result["error"]
+                self.assertEqual(error, server._error_payload(reason, accepted["request_id"], "corr-1"))
+                self.assertEqual(error["code"], code)
+                self.assertIs(error["retryable"], retryable)
+                self.assertEqual(set(error), {"code", "message", "retryable", "request_id", "correlation_id"})
+                self.post_job(key=reason)
+                self.assertEqual(self.esperar_terminal(accepted["operation_id"]), result)
+                process.assert_called_once()
+                self.assertNotIn("pdf", server.JOBS[accepted["operation_id"]])
+
+    def test_unexpected_exception_is_sanitized_in_job_result(self):
+        with patch.object(server.engine, "processar", side_effect=RuntimeError("SECRET /tmp/private-document stderr")), self.assertLogs(server.logger, level="ERROR") as logs:
+            _, _, body = self.post_job()
+            result = self.esperar_terminal(json.loads(body)["operation_id"])
+        self.assertEqual(result["error"]["code"], "INTERNAL")
+        self.assertNotIn("SECRET", json.dumps(result))
+        self.assertNotIn("/tmp/", json.dumps(result))
+        self.assertNotIn("SECRET", "".join(logs.output))
+        self.assertNotIn("/tmp/", "".join(logs.output))
 
     def test_unauthorized_requests_are_rejected(self) -> None:
         content_type, body = self.multipart(b"doc", self.options())
@@ -167,10 +277,557 @@ class OCRMockContractTests(unittest.TestCase):
         self.assertEqual(conflict_status, 409)
         self.assertEqual(json.loads(conflict_body)["code"], "IDEMPOTENCY_CONFLICT")
 
+    def test_engine_declared_matches_the_configured_one(self) -> None:
+        import engine
+
+        status, _, body = self.post_job()
+        self.assertEqual(status, 202)
+        operation_id = json.loads(body)["operation_id"]
+        resultado = self.esperar_terminal(operation_id)
+        self.assertEqual(resultado["status"], "completed")
+        self.assertEqual(resultado["engine"], engine.nome_do_motor())
+        if engine.ENGINE == "mock":
+            self.assertEqual(resultado["text"], "OCR mock result")
+
+    def test_png_with_alpha_channel_is_accepted(self) -> None:
+        status, _, body = self.post_job(
+            payload=png_rgba(240, 80),
+            mime="image/png",
+            key="idem-alfa",
+        )
+        self.assertEqual(status, 202)
+        resultado = self.esperar_terminal(json.loads(body)["operation_id"])
+        self.assertEqual(resultado["status"], "completed", resultado.get("error_code"))
+
     def test_unsupported_mime_uses_415_from_the_contract(self) -> None:
         status, _, body = self.post_job(mime="image/tiff")
         self.assertEqual(status, 415)
         self.assertEqual(json.loads(body)["code"], "UNSUPPORTED_MEDIA")
+
+    @staticmethod
+    def probe(command, **kwargs):
+        if command == ["ocrmypdf", "--version"]:
+            stdout = b"16.10.4\n"
+        elif command == ["tesseract", "--list-langs"]:
+            stdout = (
+                b'List of available languages in "/PRIVATE_TESSDATA" (2):\neng\npor\n'
+            )
+        else:
+            raise AssertionError("Health must not run OCR")
+        return subprocess.CompletedProcess(command, 0, stdout, b"PRIVATE_STDERR")
+
+    def test_mock_health_needs_no_external_tools_or_ocr(self):
+        with (
+            patch.object(server.engine.shutil, "which") as which,
+            patch.object(server.engine.subprocess, "run") as run,
+            patch.object(server.engine, "processar") as process,
+        ):
+            for _ in range(3):
+                self.assertEqual(self.request("GET", "/health")[0], 200)
+        which.assert_not_called()
+        run.assert_not_called()
+        process.assert_not_called()
+
+    def test_tesseract_health_and_submissions_share_cached_version(self):
+        with (
+            patch.object(server.engine, "ENGINE", "tesseract"),
+            patch.object(server.engine, "DEFAULT_LANGUAGE", "por+eng"),
+            patch.object(server.engine.shutil, "which", side_effect=lambda name: name),
+            patch.object(
+                server.engine.subprocess, "run", side_effect=self.probe
+            ) as run,
+            patch.object(
+                server.engine,
+                "processar",
+                return_value=server.engine.EngineResult("text", server.PDF_ARTIFACT, 1),
+            ) as process,
+        ):
+            for _ in range(3):
+                status, _, body = self.request("GET", "/health")
+                self.assertEqual(status, 200)
+                self.assertEqual(
+                    json.loads(body),
+                    {
+                        "status": "ok",
+                        "ready": True,
+                        "engine": "ocrmypdf-tesseract",
+                        "engine_version": "16.10.4",
+                        "contract_version": "1",
+                    },
+                )
+            process.assert_not_called()
+            for key in ("first", "second"):
+                accepted = json.loads(self.post_job(key=key)[2])
+                self.esperar_terminal(accepted["operation_id"])
+            self.assertEqual(run.call_count, 2)
+            self.assertTrue(
+                all(
+                    c.kwargs["timeout"] == server.engine.PROBE_TIMEOUT_SECONDS
+                    for c in run.call_args_list
+                )
+            )
+
+    def test_missing_required_tool_is_unavailable_and_matches_openapi(self):
+        spec = json.loads(self.request("GET", "/openapi.json")[2])
+        schema = spec["paths"]["/health"]["get"]["responses"]["503"]["content"][
+            "application/json"
+        ]["schema"]
+        for tool in ("ocrmypdf", "tesseract", "pdftotext", "pdfinfo", "gs"):
+            server.engine._READINESS_CACHE.clear()
+            with (
+                self.subTest(tool=tool),
+                patch.object(server.engine, "ENGINE", "tesseract"),
+                patch.object(
+                    server.engine.shutil,
+                    "which",
+                    side_effect=lambda name: None if name == tool else name,
+                ),
+                patch.object(server.engine.subprocess, "run", side_effect=self.probe),
+            ):
+                status, _, body = self.request("GET", "/health")
+                self.assertEqual(status, 503)
+                health = json.loads(body)
+                self.assertFalse(health["ready"])
+                self.assertEqual(health["error_code"], "engine_unavailable")
+                self.assertTrue(set(schema["required"]).issubset(health))
+                self.assertTrue(set(health).issubset(schema["properties"]))
+                self.assertEqual(
+                    schema["properties"]["status"]["const"], health["status"]
+                )
+                self.assertIn(
+                    health["error_code"], schema["properties"]["error_code"]["enum"]
+                )
+                self.assertNotIn("PRIVATE", body.decode())
+
+    def test_unknown_engine_is_unavailable_without_leaking_configuration(self):
+        with (
+            patch.object(server.engine, "ENGINE", "/PRIVATE_ENGINE/token"),
+            patch.object(server.engine.subprocess, "run") as run,
+        ):
+            status, _, body = self.request("GET", "/health")
+        self.assertEqual(status, 503)
+        self.assertEqual(
+            json.loads(body),
+            {
+                "status": "unavailable",
+                "ready": False,
+                "engine": "unknown",
+                "contract_version": "1",
+                "error_code": "configuration_error",
+            },
+        )
+        run.assert_not_called()
+
+    def test_default_language_and_probe_failures_are_safe(self):
+        cases = (
+            ("eng+deu", self.probe, "language_unavailable"),
+            ("eng+", self.probe, "configuration_error"),
+            ("eng", FileNotFoundError("PRIVATE_PATH"), "engine_unavailable"),
+            (
+                "eng",
+                subprocess.TimeoutExpired("PRIVATE_COMMAND", 3),
+                "readiness_timeout",
+            ),
+        )
+        for language, probe, code in cases:
+            server.engine._READINESS_CACHE.clear()
+            with (
+                self.subTest(code=code),
+                patch.object(server.engine, "ENGINE", "tesseract"),
+                patch.object(server.engine, "DEFAULT_LANGUAGE", language),
+                patch.object(
+                    server.engine, "_versao_identificada", return_value="16.10.4"
+                ),
+                patch.object(
+                    server.engine.shutil, "which", side_effect=lambda name: name
+                ),
+                patch.object(server.engine.subprocess, "run", side_effect=probe),
+            ):
+                status, _, body = self.request("GET", "/health")
+                self.assertEqual(status, 503)
+                self.assertEqual(json.loads(body)["error_code"], code)
+                self.assertNotIn("PRIVATE", body.decode())
+
+    def test_version_probe_failures_are_cached_and_never_exposed(self):
+        for failure in (
+            FileNotFoundError("PRIVATE_PATH"),
+            subprocess.TimeoutExpired("PRIVATE_COMMAND", 3),
+            subprocess.CompletedProcess(
+                [], 0, b"PRIVATE_PATH/token", b"PRIVATE_STDERR"
+            ),
+            subprocess.CompletedProcess([], 1, b"16.10.4", b"PRIVATE_STDERR"),
+        ):
+            server.engine._versao_identificada.cache_clear()
+            with (
+                self.subTest(failure=type(failure)),
+                patch.object(server.engine, "ENGINE", "tesseract"),
+                patch.object(
+                    server.engine.shutil, "which", side_effect=lambda name: name
+                ),
+                patch.object(
+                    server.engine.subprocess,
+                    "run",
+                    **(
+                        {"side_effect": failure}
+                        if isinstance(failure, Exception)
+                        else {"return_value": failure}
+                    ),
+                ) as run,
+            ):
+                for _ in range(2):
+                    server.engine._READINESS_CACHE.clear()
+                    status, _, body = self.request("GET", "/health")
+                    self.assertEqual(status, 503)
+                    self.assertEqual(
+                        json.loads(body)["error_code"], "engine_version_unavailable"
+                    )
+                    self.assertNotIn("engine_version", json.loads(body))
+                    self.assertNotIn("PRIVATE", body.decode())
+                self.assertEqual(run.call_count, 1)
+
+    def test_readiness_rechecks_after_ttl_without_repeating_version_probe(self):
+        with (
+            patch.object(server.engine, "ENGINE", "tesseract"),
+            patch.object(server.engine.shutil, "which", side_effect=lambda name: name),
+            patch.object(
+                server.engine.subprocess, "run", side_effect=self.probe
+            ) as run,
+        ):
+            self.assertTrue(server.engine.verificar_prontidao().ready)
+            key = (server.engine.ENGINE, server.engine.DEFAULT_LANGUAGE)
+            expiry, health = server.engine._READINESS_CACHE[key]
+            server.engine._READINESS_CACHE[key] = (expiry - 31, health)
+            self.assertTrue(server.engine.verificar_prontidao().ready)
+            self.assertEqual(
+                [c.args[0] for c in run.call_args_list].count(
+                    ["ocrmypdf", "--version"]
+                ),
+                1,
+            )
+            self.assertEqual(
+                [c.args[0] for c in run.call_args_list].count(
+                    ["tesseract", "--list-langs"]
+                ),
+                2,
+            )
+
+    def log_events(self, captured, terminal="ocr_job_completed"):
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline:
+            events = [
+                json.loads(record.getMessage()) for record in list(captured.records)
+            ]
+            if any(event["event"] == terminal for event in events):
+                return events
+            time.sleep(0.001)
+        self.fail("Terminal log event missing")
+
+    def test_correlated_lifecycle_and_replay_do_not_duplicate_processing(self):
+        with (
+            self.assertLogs(server.logger, level="INFO") as logs,
+            patch.object(
+                server.engine, "processar", wraps=server.engine.processar
+            ) as process,
+        ):
+            accepted = json.loads(self.post_job()[2])
+            self.esperar_terminal(accepted["operation_id"])
+            replay = json.loads(self.post_job()[2])
+            events = self.log_events(logs)
+            process.assert_called_once()
+        self.assertEqual(replay, accepted)
+        lifecycle = [e for e in events if e["event"].startswith("ocr_job_")]
+        self.assertEqual(
+            [e["event"] for e in lifecycle],
+            [
+                "ocr_job_accepted",
+                "ocr_job_started",
+                "ocr_job_completed",
+                "ocr_job_reused",
+            ],
+        )
+        for event in lifecycle:
+            for key, value in {
+                "operation_id": accepted["operation_id"],
+                "task_id": "task-1",
+                "correlation_id": "corr-1",
+                "engine": "ocr-mock",
+                "engine_version": "1.0",
+                "mime_type": "application/pdf",
+                "input_bytes": len(server.PDF_ARTIFACT),
+            }.items():
+                self.assertEqual(event[key], value)
+        self.assertEqual(lifecycle[2]["output_bytes"], len(server.PDF_ARTIFACT))
+        self.assertEqual(lifecycle[2]["page_count"], 1)
+
+    def test_processing_duration_is_independent_of_http_duration(self):
+        entered = threading.Event()
+        release = threading.Event()
+
+        def process(*args):
+            entered.set()
+            self.assertTrue(release.wait(2))
+            return server.engine.EngineResult("text", server.PDF_ARTIFACT, None)
+
+        with (
+            self.assertLogs(server.logger, level="INFO") as logs,
+            patch.object(server.engine, "processar", side_effect=process),
+        ):
+            try:
+                accepted = json.loads(self.post_job()[2])
+                self.assertTrue(entered.wait(2))
+                time.sleep(0.06)
+            finally:
+                release.set()
+            self.esperar_terminal(accepted["operation_id"])
+            events = self.log_events(logs)
+        http = next(
+            e for e in events if e["event"] == "http_access" and e.get("status") == 202
+        )
+        completed = next(e for e in events if e["event"] == "ocr_job_completed")
+        self.assertGreaterEqual(completed["duration_ms"], 60)
+        self.assertGreater(completed["duration_ms"], http["duration_ms"] + 40)
+        self.assertNotIn("page_count", completed)
+
+    def test_expiration_is_logged_once_only_when_removed(self):
+        with self.assertLogs(server.logger, level="INFO") as logs:
+            accepted = json.loads(self.post_job()[2])
+            operation = accepted["operation_id"]
+            self.esperar_terminal(operation)
+            self.log_events(logs)
+            self.assertFalse(
+                any(
+                    json.loads(r.getMessage())["event"] == "ocr_job_expired"
+                    for r in logs.records
+                )
+            )
+            with server.LOCK:
+                server.JOBS[operation]["expires_at_epoch"] = 0
+            for _ in range(2):
+                self.assertEqual(
+                    self.request(
+                        "GET",
+                        f"/v1/ocr-jobs/{operation}",
+                        headers={"Authorization": "Bearer test-only-token"},
+                    )[0],
+                    404,
+                )
+            events = self.log_events(logs, "ocr_job_expired")
+        expired = [e for e in events if e["event"] == "ocr_job_expired"]
+        self.assertEqual(len(expired), 1)
+        self.assertEqual(expired[0]["operation_id"], operation)
+        self.assertEqual(expired[0]["status"], "expired")
+        self.assertNotIn(operation, server.JOBS)
+        self.assertNotIn("idem-1", server.IDEMPOTENCY)
+
+    def test_header_options_correlation_mismatch_rejects_before_processing(self):
+        options = self.options()
+        content_type, body = self.multipart(b"input", options)
+        with patch.object(server.engine, "processar") as process:
+            status, _, body = self.request(
+                "POST",
+                "/v1/ocr-jobs",
+                body=body,
+                headers={
+                    "Authorization": "Bearer test-only-token",
+                    "Content-Type": content_type,
+                    "Idempotency-Key": "key",
+                    "X-Correlation-ID": "other-correlation",
+                },
+            )
+        self.assertEqual(status, 400)
+        self.assertEqual(json.loads(body)["error"], "correlation_mismatch")
+        process.assert_not_called()
+        self.assertFalse(server.JOBS)
+
+    def test_missing_header_uses_original_options_identifiers_on_replay(self):
+        content_type, body = self.multipart(b"input", self.options())
+        headers = {
+            "Authorization": "Bearer test-only-token",
+            "Content-Type": content_type,
+            "Idempotency-Key": "key",
+        }
+        with self.assertLogs(server.logger, level="INFO") as logs:
+            first = json.loads(
+                self.request("POST", "/v1/ocr-jobs", body=body, headers=headers)[2]
+            )
+            self.esperar_terminal(first["operation_id"])
+            headers["X-Correlation-ID"] = "corr-1"
+            replay = json.loads(
+                self.request("POST", "/v1/ocr-jobs", body=body, headers=headers)[2]
+            )
+            events = self.log_events(logs, "ocr_job_reused")
+        self.assertEqual(first, replay)
+        reused = next(e for e in events if e["event"] == "ocr_job_reused")
+        self.assertEqual(reused["correlation_id"], "corr-1")
+        self.assertEqual(reused["task_id"], "task-1")
+
+    def test_success_and_failure_logs_do_not_contain_sensitive_markers(self):
+        for failure in (False, True):
+            with (
+                self.subTest(failure=failure),
+                self.assertLogs(server.logger, level="INFO") as logs,
+                patch.object(server, "TOKEN", "PRIVATE_TOKEN"),
+            ):
+                options = self.options()
+                options["filename"] = "PRIVATE_FILENAME.pdf"
+                content_type, body = self.multipart(b"PRIVATE_INPUT_BYTES", options)
+                body = body.replace(b"sample.pdf", b"PRIVATE_FILENAME.pdf")
+                result = server.engine.EngineResult(
+                    "PRIVATE_EXTRACTED_TEXT", b"%PDF-PRIVATE_OUTPUT_BYTES", 1
+                )
+                behavior = (
+                    {
+                        "side_effect": RuntimeError(
+                            "PRIVATE_STDERR /PRIVATE_PATH PRIVATE_EXTRACTED_TEXT"
+                        )
+                    }
+                    if failure
+                    else {"return_value": result}
+                )
+                with patch.object(server.engine, "processar", **behavior):
+                    accepted = json.loads(
+                        self.request(
+                            "POST",
+                            "/v1/ocr-jobs",
+                            body=body,
+                            headers={
+                                "Authorization": "Bearer PRIVATE_TOKEN",
+                                "Content-Type": content_type,
+                                "Idempotency-Key": str(failure),
+                                "X-Correlation-ID": "corr-1",
+                            },
+                        )[2]
+                    )
+                    self.esperar_terminal(accepted["operation_id"])
+                    events = self.log_events(
+                        logs, "ocr_job_failed" if failure else "ocr_job_completed"
+                    )
+                self.request(
+                    "GET", "/PRIVATE_PATH/PRIVATE_FILENAME.pdf?token=PRIVATE_TOKEN"
+                )
+            captured = "".join(logs.output)
+            self.assertNotIn("PRIVATE_", captured)
+            self.assertNotIn("Authorization", captured)
+            self.assertNotIn("Traceback", captured)
+            self.assertNotIn("multipart", captured)
+            if failure:
+                terminal = [
+                    e
+                    for e in events
+                    if e["event"] in {"ocr_job_failed", "ocr_job_completed"}
+                ]
+                self.assertEqual(len(terminal), 1)
+                self.assertEqual(terminal[0]["event"], "ocr_job_failed")
+                self.assertEqual(terminal[0]["error_code"], "engine_failed")
+                self.assertEqual(terminal[0]["status"], "failed")
+
+    def test_startup_logs_cached_engine_identity_and_readiness(self):
+        httpd = Mock(server_port=8080)
+        httpd.serve_forever.side_effect = KeyboardInterrupt
+        with (
+            self.assertLogs(server.logger, level="INFO") as logs,
+            patch.object(server, "ThreadingHTTPServer", return_value=httpd),
+            patch.object(server.logging, "basicConfig"),
+        ):
+            server.main()
+        started = next(
+            json.loads(r.getMessage())
+            for r in logs.records
+            if json.loads(r.getMessage())["event"] == "server_started"
+        )
+        self.assertEqual(
+            started,
+            {
+                "event": "server_started",
+                "port": 8080,
+                "engine": "ocr-mock",
+                "engine_version": "1.0",
+                "contract_version": "1",
+                "status": "ok",
+                "ready": True,
+            },
+        )
+        httpd.server_close.assert_called_once()
+
+    def test_processing_and_logging_never_hold_the_job_lock(self):
+        class ObservedLock:
+            def __init__(self):
+                self.lock = threading.Lock()
+                self.owner = None
+
+            def __enter__(self):
+                self.lock.acquire()
+                self.owner = threading.get_ident()
+
+            def __exit__(self, *args):
+                self.owner = None
+                self.lock.release()
+
+        lock = ObservedLock()
+        original_log = server._log_event
+        original_process = server.engine.processar
+
+        def check_log(event, **fields):
+            self.assertNotEqual(lock.owner, threading.get_ident())
+            original_log(event, **fields)
+
+        def check_process(*args):
+            self.assertNotEqual(lock.owner, threading.get_ident())
+            return original_process(*args)
+
+        with (
+            patch.object(server, "LOCK", lock),
+            patch.object(server, "_log_event", side_effect=check_log),
+            patch.object(server.engine, "processar", side_effect=check_process),
+            self.assertLogs(server.logger, level="INFO") as logs,
+        ):
+            accepted = json.loads(self.post_job()[2])
+            self.esperar_terminal(accepted["operation_id"])
+            self.log_events(logs)
+            job = server.JOBS[accepted["operation_id"]]
+            self.assertTrue(
+                all(
+                    isinstance(value, (str, int))
+                    for value in job["log_context"].values()
+                )
+            )
+            self.assertNotIn("document", job)
+            self.assertNotIn("handler", job)
+            self.post_job()
+            with lock:
+                job["expires_at_epoch"] = 0
+            self.request(
+                "GET",
+                f"/v1/ocr-jobs/{accepted['operation_id']}",
+                headers={"Authorization": f"Bearer {server.TOKEN}"},
+            )
+            self.log_events(logs, "ocr_job_expired")
+
+    def test_engine_error_with_unrecognized_code_is_sanitized(self):
+        with (
+            patch.object(
+                server.engine,
+                "processar",
+                side_effect=server.engine.EngineError("PRIVATE_TEXT /PRIVATE_PATH"),
+            ),
+            self.assertLogs(server.logger, level="INFO") as logs,
+        ):
+            accepted = json.loads(self.post_job()[2])
+            result = self.esperar_terminal(accepted["operation_id"])
+            events = self.log_events(logs, "ocr_job_failed")
+        self.assertEqual(result["error_code"], "engine_failed")
+        self.assertNotIn("PRIVATE_", json.dumps(events))
+
+    def test_readiness_rejects_missing_image_support(self):
+        with (
+            patch.object(server.engine, "ENGINE", "tesseract"),
+            patch.object(server.engine, "_versao_identificada", return_value="16.10.4"),
+            patch.object(server.engine.shutil, "which", side_effect=lambda name: name),
+            patch.dict(sys.modules, {"PIL": None}),
+        ):
+            status, _, body = self.request("GET", "/health")
+        self.assertEqual(status, 503)
+        self.assertEqual(json.loads(body)["error_code"], "engine_unavailable")
 
 
 if __name__ == "__main__":
