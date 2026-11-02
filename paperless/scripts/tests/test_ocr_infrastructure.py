@@ -420,7 +420,10 @@ class PipelineTests(unittest.TestCase):
 
         pipeline = yaml.safe_load((ROOT / ".gitlab-ci.yml").read_text(encoding="utf-8"))
         self.assertEqual(pipeline["default"]["image"], {
-            "name": "$OCR_CI_JOB_IMAGE", "entrypoint": [""]})
+            "name": (
+                "registry.gitlab.com/jala-university1/cohort-3/pt.cssd-365.ga.t2.26.m2/sb/grupo2/"
+                "paperless/ci-tools@sha256:fb82a877c4047d699be4fa8d46490f04f38093e5acda6e033b7c8e7da5efbd20"
+            ), "entrypoint": [""]})
         self.assertEqual(pipeline["variables"]["GIT_CLONE_PATH"],
                          "$CI_BUILDS_DIR/$CI_CONCURRENT_ID/$CI_PROJECT_PATH")
         self.assertNotIn("OCR_CI_JOB_IMAGE", pipeline["variables"])

@@ -4,10 +4,10 @@ stages:
 
 default:
   image:
-    name: "$OCR_CI_JOB_IMAGE"
+    name: "registry.gitlab.com/jala-university1/cohort-3/pt.cssd-365.ga.t2.26.m2/sb/grupo2/paperless/ci-tools@sha256:fb82a877c4047d699be4fa8d46490f04f38093e5acda6e033b7c8e7da5efbd20"
     entrypoint: [""]
 
-# Docker executor: set OCR_CI_JOB_IMAGE to the published OCR CI toolchain image.
+# Docker executor: pin the published ci-tools:20261102 image by digest.
 # It provides Bash, Git, timeout, Python 3.14.8, uv 0.11.11 and native tools.
 # The administrator configures daemon access and /builds sharing for ocr-docker.
 # No DinD or privileged mode is enabled by this YAML.
