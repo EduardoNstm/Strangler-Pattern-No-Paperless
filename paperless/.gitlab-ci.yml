@@ -2,16 +2,22 @@ stages:
   - validate
   - test
 
-# Linux runners must be provisioned externally with Bash, Git, GNU timeout,
-# Python 3.14.8, uv 0.11.11 and Paperless native libraries (including libmagic).
-# ocr-docker additionally requires an authorized Docker daemon, Compose >=2.24
-# and Buildx. No DinD, privileged mode or socket mount is enabled here.
+default:
+  image:
+    name: "$OCR_CI_JOB_IMAGE"
+    entrypoint: [""]
+
+# Docker executor: set OCR_CI_JOB_IMAGE to the published OCR CI toolchain image.
+# It provides Bash, Git, timeout, Python 3.14.8, uv 0.11.11 and native tools.
+# The administrator configures daemon access and /builds sharing for ocr-docker.
+# No DinD or privileged mode is enabled by this YAML.
 # Required variables: OCR_CI_REPOSITORY_URL (HTTPS .git without credentials),
 # OCR_CI_REVISION (full commit SHA). Authorize the Paperless CI_JOB_TOKEN in
 # the private OCR project's allowlist externally. No fallback branch is used.
 
 variables:
   GIT_DEPTH: "1"
+  GIT_CLONE_PATH: "$CI_BUILDS_DIR/$CI_CONCURRENT_ID/$CI_PROJECT_PATH"
   OCR_E2E_TIMEOUT_SECONDS: "360"
 
 .ocr-job:

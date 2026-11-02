@@ -415,6 +415,16 @@ class CIExecutionTests(unittest.TestCase):
 
 
 class PipelineTests(unittest.TestCase):
+    def test_docker_executor_has_explicit_image_and_isolated_checkout(self):
+        import yaml
+
+        pipeline = yaml.safe_load((ROOT / ".gitlab-ci.yml").read_text(encoding="utf-8"))
+        self.assertEqual(pipeline["default"]["image"], {
+            "name": "$OCR_CI_JOB_IMAGE", "entrypoint": [""]})
+        self.assertEqual(pipeline["variables"]["GIT_CLONE_PATH"],
+                         "$CI_BUILDS_DIR/$CI_CONCURRENT_ID/$CI_PROJECT_PATH")
+        self.assertNotIn("OCR_CI_JOB_IMAGE", pipeline["variables"])
+
     def test_pipeline_structure_and_artifact_allowlist(self):
         import yaml
 
