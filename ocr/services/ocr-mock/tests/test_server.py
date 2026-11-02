@@ -1,245 +1,89 @@
+"""Simulated engine/readiness/logging failures, independent of installed OCR tools."""
+
 from __future__ import annotations
 
-import http.client
-import hashlib
 import json
-import struct
+import hashlib
+import os
 import subprocess
+import sys
+import tempfile
 import threading
 import time
 import unittest
-import uuid
-import zlib
-from unittest.mock import Mock
-from unittest.mock import patch
-from http.server import ThreadingHTTPServer
 from pathlib import Path
-import sys
+from unittest.mock import Mock, patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import server  # noqa: E402
-
-
-def png_rgba(largura: int, altura: int) -> bytes:
-    """PNG branco com canal alfa, que é o que sai de um print de tela."""
-    linhas = b"".join(b"\x00" + b"\xff\xff\xff\xff" * largura for _ in range(altura))
-    cabecalho = struct.pack(">IIBBBBB", largura, altura, 8, 6, 0, 0, 0)
-
-    def bloco(tipo: bytes, dados: bytes) -> bytes:
-        return (
-            struct.pack(">I", len(dados))
-            + tipo
-            + dados
-            + struct.pack(">I", zlib.crc32(tipo + dados))
-        )
-
-    return (
-        b"\x89PNG\r\n\x1a\n"
-        + bloco(b"IHDR", cabecalho)
-        + bloco(b"IDAT", zlib.compress(linhas))
-        + bloco(b"IEND", b"")
-    )
+from http_support import OCRHTTPTestCase
+from http_support import server
 
 
-class OCRMockContractTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        cls.engine_patch = patch.object(server.engine, "ENGINE", "mock")
-        cls.engine_patch.start()
-        cls.old_token = server.TOKEN
-        server.TOKEN = "test-only-token"
-        cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.OCRMockHandler)
-        cls.thread = threading.Thread(target=cls.httpd.serve_forever, daemon=True)
-        cls.thread.start()
-        cls.host, cls.port = cls.httpd.server_address
-
-    @classmethod
-    def tearDownClass(cls) -> None:
-        cls.httpd.shutdown()
-        cls.httpd.server_close()
-        cls.thread.join(timeout=2)
-        server.TOKEN = cls.old_token
-        cls.engine_patch.stop()
-
-    def setUp(self) -> None:
-        server.engine._READINESS_CACHE.clear()
-        server.engine._versao_identificada.cache_clear()
-        with server.LOCK:
-            server.JOBS.clear()
-            server.IDEMPOTENCY.clear()
-
-    def request(self, method: str, path: str, **kwargs: object):
-        connection = http.client.HTTPConnection(self.host, self.port, timeout=2)
-        connection.request(method, path, **kwargs)
-        response = connection.getresponse()
-        body = response.read()
-        headers = response.headers
-        connection.close()
-        return response.status, headers, body
-
-    def multipart(
-        self,
-        payload: bytes,
-        options: dict[str, object],
-        mime: str = "application/pdf",
-    ) -> tuple[str, bytes]:
-        boundary = f"test-{uuid.uuid4()}"
-        body = (
-            f"--{boundary}\r\nContent-Disposition: form-data; name=\"document\"; filename=\"sample.pdf\"\r\n"
-            f"Content-Type: {mime}\r\n\r\n"
-        ).encode() + payload + (
-            f"\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"options\"\r\n"
-            "Content-Type: application/json\r\n\r\n"
-        ).encode() + json.dumps(options).encode() + f"\r\n--{boundary}--\r\n".encode()
-        return f"multipart/form-data; boundary={boundary}", body
-
-    def options(self, *, produce_archive: bool = True) -> dict[str, object]:
-        return {
-            "contract_version": "1",
-            "mime_type": "application/pdf",
-            "filename": "sample.pdf",
-            "produce_archive": produce_archive,
-            "ocr_mode": "AUTO",
-            "language": "eng",
-            "correlation_id": "corr-1",
-            "task_id": "task-1",
-        }
-
-    def post_job(
-        self,
-        *,
-        key: str = "idem-1",
-        payload: bytes = server.PDF_ARTIFACT,
-        mode: str = "AUTO",
-        mime: str = "application/pdf",
-        produce_archive: bool = True,
-    ):
-        options = self.options(produce_archive=produce_archive)
-        options["ocr_mode"] = mode
-        options["mime_type"] = mime
-        content_type, body = self.multipart(payload, options, mime)
-        return self.request(
-            "POST",
-            "/v1/ocr-jobs",
-            body=body,
-            headers={
-                "Authorization": "Bearer test-only-token",
-                "Content-Type": content_type,
-                "Content-Length": str(len(body)),
-                "Idempotency-Key": key,
-                "X-Correlation-ID": "corr-1",
-            },
-        )
-
-    def test_health_and_openapi_contract_are_available(self) -> None:
-        status, _, body = self.request("GET", "/health")
-        self.assertEqual(status, 200)
-        self.assertEqual(json.loads(body), {
-            "status": "ok", "ready": True, "engine": "ocr-mock",
-            "engine_version": "1.0", "contract_version": "1",
-        })
-        status, _, body = self.request("GET", "/openapi.json")
-        self.assertEqual(status, 200)
-        spec = json.loads(body)
-        self.assertEqual(spec["openapi"], "3.1.0")
-        self.assertIn("/v1/ocr-jobs", spec["paths"])
-        self.assertIn("/v1/ocr-jobs/{operation_id}/artifacts/{id}", spec["paths"])
-        health = spec["paths"]["/health"]["get"]
-        self.assertEqual(health["security"], [])
-        self.assertIn("503", health["responses"])
-        schema = health["responses"]["200"]["content"]["application/json"]["schema"]
-        payload = json.loads(self.request("GET", "/health")[2])
-        self.assertEqual(set(payload), set(schema["required"]))
-        self.assertEqual(schema["properties"]["ready"], {"type": "boolean", "const": True})
-        self.assertEqual(schema["properties"]["contract_version"], {"type": "string", "const": "1"})
-        schemas = spec["components"]["schemas"]
-        self.assertEqual(schemas["OcrResult"]["properties"]["page_count"]["minimum"], 1)
-        self.assertEqual(schemas["OcrResult"]["properties"]["error"]["$ref"], "#/components/schemas/JobError")
-        self.assertIn("LANGUAGE_UNAVAILABLE", schemas["Error"]["properties"]["code"]["enum"])
-        self.assertEqual(set(schemas["JobError"]["required"]), {"code", "message", "retryable", "request_id", "correlation_id"})
-
-    def esperar_terminal(self, operation_id: str, limite: float = 60.0) -> dict:
-        """Consulta ate o job sair de running, como manda o contrato assincrono."""
-        fim = time.monotonic() + limite
-        while time.monotonic() < fim:
-            status, _, body = self.request(
-                "GET",
-                f"/v1/ocr-jobs/{operation_id}",
-                headers={"Authorization": f"Bearer {server.TOKEN}"},
-            )
-            self.assertEqual(status, 200)
-            resultado = json.loads(body)
-            if resultado["status"] not in {"accepted", "queued", "running"}:
-                return resultado
-            time.sleep(0.1)
-        self.fail(f"job {operation_id} nao atingiu estado terminal em {limite}s")
-
-    def test_success_returns_job_and_valid_pdf_artifact(self) -> None:
-        status, _, body = self.post_job()
-        self.assertEqual(status, 202)
-        accepted = json.loads(body)
-        self.assertEqual(accepted["contract_version"], "1")
-        self.assertIn("expires_at", accepted)
-        operation_id = accepted["operation_id"]
-
-        result = self.esperar_terminal(operation_id)
-        self.assertEqual(result["status"], "completed")
-        self.assertEqual(result["page_count"], 1)
-        artifact = result["artifacts"][0]
-        self.assertIn("expires_at", artifact)
-        status, headers, payload = self.request(
-            "GET",
-            f"/v1/ocr-jobs/{operation_id}/artifacts/{artifact['id']}",
-            headers={"Authorization": "Bearer test-only-token"},
-        )
-        self.assertEqual(status, 200)
-        self.assertEqual(headers.get("Content-Type"), "application/pdf")
-        self.assertEqual(headers.get("Digest"), f"sha-256={artifact['sha256']}")
-        self.assertTrue(payload.startswith(b"%PDF-"))
-        self.assertIn(b"%%EOF", payload[-32:])
-        self.assertEqual(len(payload), artifact["size_bytes"])
-        self.assertEqual(hashlib.sha256(payload).hexdigest(), artifact["sha256"])
-
-    def test_no_archive_keeps_processing_information_but_does_not_retain_pdf(self):
-        status, _, body = self.post_job(produce_archive=False)
-        self.assertEqual(status, 202)
-        operation_id = json.loads(body)["operation_id"]
-        result = self.esperar_terminal(operation_id)
-        self.assertEqual(result["text"], "OCR mock result")
-        self.assertEqual(result["page_count"], 1)
-        self.assertEqual(result["artifacts"], [])
-        self.assertNotIn("pdf", server.JOBS[operation_id])
-        status, _, _ = self.request("GET", f"/v1/ocr-jobs/{operation_id}/artifacts/archive-pdf", headers={"Authorization": "Bearer test-only-token"})
-        self.assertEqual(status, 404)
+class OCRServerUnitTests(OCRHTTPTestCase):
+    def setUp(self):
+        super().setUp()
+        self.enterContext(patch.object(server.engine, "ENGINE", "mock"))
 
     def test_unknown_page_count_is_omitted(self):
-        with patch.object(server.engine, "processar", return_value=server.engine.EngineResult("text", server.PDF_ARTIFACT, None)):
+        with patch.object(
+            server.engine,
+            "processar",
+            return_value=server.engine.EngineResult("text", server.PDF_ARTIFACT, None),
+        ):
             _, _, body = self.post_job()
             result = self.esperar_terminal(json.loads(body)["operation_id"])
         self.assertEqual(result["status"], "completed")
         self.assertNotIn("page_count", result)
 
     def test_job_failures_use_the_http_error_mapping_and_remain_terminal(self):
-        cases = (("input_invalid", "INPUT_INVALID", False), ("language_unavailable", "LANGUAGE_UNAVAILABLE", False), ("engine_unavailable", "ENGINE_UNAVAILABLE", True), ("deadline_exceeded", "DEADLINE_EXCEEDED", True), ("engine_failed", "INTERNAL", True))
+        cases = (
+            ("input_invalid", "INPUT_INVALID", False),
+            ("language_unavailable", "LANGUAGE_UNAVAILABLE", False),
+            ("engine_unavailable", "ENGINE_UNAVAILABLE", True),
+            ("deadline_exceeded", "DEADLINE_EXCEEDED", True),
+            ("engine_failed", "INTERNAL", True),
+        )
         for reason, code, retryable in cases:
-            with self.subTest(reason=reason), patch.object(server.engine, "processar", side_effect=server.engine.EngineError(reason)) as process:
-                _, _, body = self.post_job(key=reason)
+            with (
+                self.subTest(reason=reason),
+                patch.object(
+                    server.engine,
+                    "processar",
+                    side_effect=server.engine.EngineError(reason),
+                ) as process,
+            ):
+                status, _, body = self.post_job(key=reason)
+                self.assertEqual(status, 202)
                 accepted = json.loads(body)
                 result = self.esperar_terminal(accepted["operation_id"])
                 self.assertEqual(result["status"], "failed")
                 self.assertEqual(result["error_code"], reason)
                 error = result["error"]
-                self.assertEqual(error, server._error_payload(reason, accepted["request_id"], "corr-1"))
+                self.assertEqual(
+                    error,
+                    server._error_payload(reason, accepted["request_id"], "corr-1"),
+                )
                 self.assertEqual(error["code"], code)
                 self.assertIs(error["retryable"], retryable)
-                self.assertEqual(set(error), {"code", "message", "retryable", "request_id", "correlation_id"})
+                self.assertEqual(
+                    set(error),
+                    {"code", "message", "retryable", "request_id", "correlation_id"},
+                )
                 self.post_job(key=reason)
-                self.assertEqual(self.esperar_terminal(accepted["operation_id"]), result)
+                self.assertEqual(
+                    self.esperar_terminal(accepted["operation_id"]), result
+                )
                 process.assert_called_once()
                 self.assertNotIn("pdf", server.JOBS[accepted["operation_id"]])
 
     def test_unexpected_exception_is_sanitized_in_job_result(self):
-        with patch.object(server.engine, "processar", side_effect=RuntimeError("SECRET /tmp/private-document stderr")), self.assertLogs(server.logger, level="ERROR") as logs:
+        with (
+            patch.object(
+                server.engine,
+                "processar",
+                side_effect=RuntimeError("SECRET /tmp/private-document stderr"),
+            ),
+            self.assertLogs(server.logger, level="ERROR") as logs,
+        ):
             _, _, body = self.post_job()
             result = self.esperar_terminal(json.loads(body)["operation_id"])
         self.assertEqual(result["error"]["code"], "INTERNAL")
@@ -247,62 +91,6 @@ class OCRMockContractTests(unittest.TestCase):
         self.assertNotIn("/tmp/", json.dumps(result))
         self.assertNotIn("SECRET", "".join(logs.output))
         self.assertNotIn("/tmp/", "".join(logs.output))
-
-    def test_unauthorized_requests_are_rejected(self) -> None:
-        content_type, body = self.multipart(b"doc", self.options())
-        status, _, _ = self.request(
-            "POST",
-            "/v1/ocr-jobs",
-            body=body,
-            headers={"Content-Type": content_type, "Content-Length": str(len(body))},
-        )
-        self.assertEqual(status, 401)
-
-    def test_unsupported_mode_is_a_contract_error(self) -> None:
-        status, _, body = self.post_job(mode="FORCE")
-        self.assertEqual(status, 400)
-        erro = json.loads(body)
-        self.assertEqual(erro["code"], "INVALID_OPTIONS")
-        self.assertIs(erro["retryable"], False)
-        self.assertTrue(erro["request_id"])
-        self.assertNotIn("FORCE", erro["message"])
-        self.assertEqual(erro["error"], "unsupported_mode")
-
-    def test_idempotency_replays_same_operation_and_rejects_changed_payload(self) -> None:
-        first = json.loads(self.post_job()[2])["operation_id"]
-        second_status, _, second_body = self.post_job()
-        self.assertEqual(second_status, 202)
-        self.assertEqual(json.loads(second_body)["operation_id"], first)
-        conflict_status, _, conflict_body = self.post_job(payload=b"different")
-        self.assertEqual(conflict_status, 409)
-        self.assertEqual(json.loads(conflict_body)["code"], "IDEMPOTENCY_CONFLICT")
-
-    def test_engine_declared_matches_the_configured_one(self) -> None:
-        import engine
-
-        status, _, body = self.post_job()
-        self.assertEqual(status, 202)
-        operation_id = json.loads(body)["operation_id"]
-        resultado = self.esperar_terminal(operation_id)
-        self.assertEqual(resultado["status"], "completed")
-        self.assertEqual(resultado["engine"], engine.nome_do_motor())
-        if engine.ENGINE == "mock":
-            self.assertEqual(resultado["text"], "OCR mock result")
-
-    def test_png_with_alpha_channel_is_accepted(self) -> None:
-        status, _, body = self.post_job(
-            payload=png_rgba(240, 80),
-            mime="image/png",
-            key="idem-alfa",
-        )
-        self.assertEqual(status, 202)
-        resultado = self.esperar_terminal(json.loads(body)["operation_id"])
-        self.assertEqual(resultado["status"], "completed", resultado.get("error_code"))
-
-    def test_unsupported_mime_uses_415_from_the_contract(self) -> None:
-        status, _, body = self.post_job(mime="image/tiff")
-        self.assertEqual(status, 415)
-        self.assertEqual(json.loads(body)["code"], "UNSUPPORTED_MEDIA")
 
     @staticmethod
     def probe(command, **kwargs):
@@ -562,6 +350,13 @@ class OCRMockContractTests(unittest.TestCase):
     def test_processing_duration_is_independent_of_http_duration(self):
         entered = threading.Event()
         release = threading.Event()
+        posted = threading.Event()
+        original_log = server._log_event
+
+        def log(event, **fields):
+            original_log(event, **fields)
+            if event == "http_access" and fields.get("status") == 202:
+                posted.set()
 
         def process(*args):
             entered.set()
@@ -571,11 +366,15 @@ class OCRMockContractTests(unittest.TestCase):
         with (
             self.assertLogs(server.logger, level="INFO") as logs,
             patch.object(server.engine, "processar", side_effect=process),
+            patch.object(server, "_log_event", side_effect=log),
+            patch.object(server, "time", wraps=server.time) as clock,
         ):
+            clock.monotonic.return_value = 100.0
             try:
                 accepted = json.loads(self.post_job()[2])
                 self.assertTrue(entered.wait(2))
-                time.sleep(0.06)
+                self.assertTrue(posted.wait(2))
+                clock.monotonic.return_value = 100.06
             finally:
                 release.set()
             self.esperar_terminal(accepted["operation_id"])
@@ -828,6 +627,288 @@ class OCRMockContractTests(unittest.TestCase):
             status, _, body = self.request("GET", "/health")
         self.assertEqual(status, 503)
         self.assertEqual(json.loads(body)["error_code"], "engine_unavailable")
+
+
+class ServiceAuthenticationTests(OCRHTTPTestCase):
+    """A shared service credential protects every operation/artifact route."""
+
+    def setUp(self):
+        super().setUp()
+        self.enterContext(patch.object(server.engine, "ENGINE", "mock"))
+        self.good_token = "synthetic-valid-service-credential"
+        self.bad_token = "synthetic-invalid-service-credential"
+        self.document = b"synthetic-private-document-content"
+        self.filename = "synthetic-private-original-name.pdf"
+        self.enterContext(patch.object(server, "TOKEN", self.good_token))
+        # Deliberately distinct from the uploaded document, so auth errors and
+        # logs cannot be confused with the authorized OCR output.
+        self.pdf = server.PDF_ARTIFACT + b"\n% authentication-test-artifact\n"
+        self.process = self.enterContext(
+            patch.object(
+                server.engine,
+                "processar",
+                return_value=server.engine.EngineResult(
+                    "service OCR result", self.pdf, 1
+                ),
+            )
+        )
+        self.logs = self.enterContext(self.assertLogs(server.logger, level="INFO"))
+
+    def tearDown(self):
+        super().tearDown()
+        # Include terminal worker events emitted after the last HTTP response.
+        self.assert_private_data_absent((None, {}, b""))
+
+    def credentials(self):
+        # Labels alone appear in subtest diagnostics, never header values.
+        return (
+            ("missing", {}),
+            ("incorrect", {"Authorization": f"Bearer {self.bad_token}"}),
+            ("non_ascii", {"Authorization": f"Bearer {self.bad_token}\u00e9"}),
+            ("bare", {"Authorization": self.good_token}),
+            ("scheme", {"Authorization": f"Basic {self.good_token}"}),
+            ("empty", {"Authorization": "Bearer"}),
+            ("extra", {"Authorization": f"Bearer {self.good_token} extra"}),
+            ("valid", {"Authorization": f"Bearer {self.good_token}"}),
+        )
+
+    def assert_private_data_absent(self, response):
+        captured = (
+            str(response[1])
+            + response[2].decode("utf-8", errors="replace")
+            + "\n".join(self.logs.output)
+        ).casefold()
+        markers = (
+            self.good_token,
+            self.bad_token,
+            "Authorization",
+            self.document.decode(),
+            "multipart",
+            "Content-Disposition",
+            self.filename,
+        )
+        # assertNotIn would print both the marker and the captured secret on failure.
+        self.assertFalse(
+            any(marker.casefold() in captured for marker in markers),
+            "Private request data appeared in a response or log",
+        )
+
+    def submit(self, headers, key):
+        options = self.options()
+        options["filename"] = self.filename
+        content_type, body = self.multipart(self.document, options)
+        body = body.replace(b"sample.pdf", self.filename.encode())
+        return self.request(
+            "POST",
+            "/v1/ocr-jobs",
+            body=body,
+            headers={
+                **headers,
+                "Content-Type": content_type,
+                "Content-Length": str(len(body)),
+                "Idempotency-Key": key,
+                "X-Correlation-ID": options["correlation_id"],
+            },
+        )
+
+    def assert_unauthorized(self, response):
+        self.assert_private_data_absent(response)
+        status, headers, body = response
+        self.assertEqual(status, 401)
+        self.assertEqual(headers.get_content_type(), "application/json")
+        error = json.loads(body)
+        self.assertEqual(
+            set(error),
+            {"code", "message", "retryable", "request_id", "correlation_id", "error"},
+        )
+        # Match the public contract independently of the implementation catalog.
+        self.assertEqual(error["code"], "UNAUTHORIZED")
+        self.assertEqual(error["error"], "unauthorized")
+        self.assertIs(error["retryable"], False)
+        self.assertTrue(bool(error["request_id"]))
+        self.assertTrue(bool(error["message"]))
+
+    def create_operation(self):
+        response = self.submit(
+            {"Authorization": f"Bearer {self.good_token}"}, "created"
+        )
+        self.assertEqual(response[0], 202)
+        self.assert_private_data_absent(response)
+        accepted = json.loads(response[2])
+        result = self.esperar_terminal(accepted["operation_id"])
+        self.assertEqual(result["operation_id"], accepted["operation_id"])
+        self.assertEqual(result["status"], "completed")
+        return accepted, result
+
+    def test_post_authentication_rejects_without_any_processing_side_effects(self):
+        for label, headers in self.credentials():
+            with self.subTest(credentials=label):
+                with server.LOCK:
+                    jobs_before = dict(server.JOBS)
+                    keys_before = dict(server.IDEMPOTENCY)
+                response = self.submit(headers, f"post-{label}")
+                self.assert_private_data_absent(response)
+                if label != "valid":
+                    self.assert_unauthorized(response)
+                    with server.LOCK:
+                        self.assertTrue(
+                            server.JOBS == jobs_before, "Rejected POST changed jobs"
+                        )
+                        self.assertTrue(
+                            server.IDEMPOTENCY == keys_before,
+                            "Rejected POST changed idempotency",
+                        )
+                    self.assertEqual(self.process.call_count, 0)
+                    self.assertEqual(len(self.workers), 0)
+                else:
+                    self.assertEqual(response[0], 202)
+                    accepted = json.loads(response[2])
+                    result = self.esperar_terminal(accepted["operation_id"])
+                    self.assertEqual(result["operation_id"], accepted["operation_id"])
+                    self.assertTrue(
+                        result["text"] == "service OCR result", "Unexpected OCR output"
+                    )
+                    self.assertEqual(self.process.call_count, 1)
+                    with server.LOCK:
+                        self.assertEqual(set(server.JOBS), {accepted["operation_id"]})
+                        self.assertEqual(
+                            server.IDEMPOTENCY[f"post-{label}"][1],
+                            accepted["operation_id"],
+                        )
+                    self.assert_private_data_absent(response)
+
+    def test_known_operation_id_still_requires_service_authentication(self):
+        accepted, result = self.create_operation()
+        for label, headers in self.credentials():
+            with self.subTest(credentials=label):
+                response = self.request(
+                    "GET", f"/v1/ocr-jobs/{accepted['operation_id']}", headers=headers
+                )
+                self.assert_private_data_absent(response)
+                if label == "valid":
+                    self.assertEqual(response[0], 200)
+                    self.assertEqual(json.loads(response[2]), result)
+                    self.assertEqual(
+                        json.loads(response[2])["operation_id"],
+                        accepted["operation_id"],
+                    )
+                    self.assert_private_data_absent(response)
+                else:
+                    self.assert_unauthorized(response)
+        self.assertEqual(self.process.call_count, 1)
+
+    def test_known_artifact_still_requires_service_authentication(self):
+        accepted, result = self.create_operation()
+        artifact = result["artifacts"][0]
+        for label, headers in self.credentials():
+            with self.subTest(credentials=label):
+                response = self.request(
+                    "GET",
+                    f"/v1/ocr-jobs/{accepted['operation_id']}/artifacts/{artifact['id']}",
+                    headers=headers,
+                )
+                self.assert_private_data_absent(response)
+                if label == "valid":
+                    self.assertEqual(response[0], 200)
+                    self.assertEqual(response[1].get_content_type(), "application/pdf")
+                    self.assertTrue(
+                        response[2] == self.pdf, "Artifact belongs to another operation"
+                    )
+                    self.assertEqual(
+                        hashlib.sha256(response[2]).hexdigest(), artifact["sha256"]
+                    )
+                    self.assertEqual(len(response[2]), artifact["size_bytes"])
+                    self.assertEqual(
+                        response[1]["Digest"], f"sha-256={artifact['sha256']}"
+                    )
+                    self.assert_private_data_absent(response)
+                else:
+                    self.assert_unauthorized(response)
+        self.assertEqual(self.process.call_count, 1)
+
+    def test_health_and_openapi_remain_public(self):
+        for path in ("/health", "/openapi.json"):
+            for label, headers in self.credentials():
+                with self.subTest(path=path, credentials=label):
+                    self.assertEqual(self.request("GET", path, headers=headers)[0], 200)
+        self.assertEqual(self.process.call_count, 0)
+        self.assertEqual(server.JOBS, {})
+        self.assertEqual(server.IDEMPOTENCY, {})
+
+
+class RejectedUploadDrainTests(unittest.TestCase):
+    def handler(self, length):
+        handler = server.OCRMockHandler.__new__(server.OCRMockHandler)
+        handler.headers = {"Content-Length": length}
+        handler.connection = Mock()
+        handler.connection.gettimeout.return_value = 7.0
+        handler.rfile = Mock()
+        handler.rfile.read1.side_effect = lambda limit: b"x" * limit
+        return handler
+
+    def test_drain_has_a_byte_limit_and_restores_socket_timeout(self):
+        handler = self.handler(str(10**9))
+        with (
+            patch.object(server, "MAX_DOCUMENT_BYTES", 32),
+            patch.object(server.time, "monotonic", return_value=0.0),
+        ):
+            handler._discard_rejected_upload()
+        self.assertEqual(
+            [call.args[0] for call in handler.rfile.read1.call_args_list], [65536, 32]
+        )
+        self.assertEqual(handler.connection.settimeout.call_args.args, (7.0,))
+
+    def test_drain_uses_a_total_deadline(self):
+        handler = self.handler(str(10**9))
+        with patch.object(server.time, "monotonic", side_effect=[0.0, 0.25, 1.0]):
+            handler._discard_rejected_upload()
+        self.assertEqual(handler.rfile.read1.call_count, 1)
+        self.assertEqual(
+            [call.args[0] for call in handler.connection.settimeout.call_args_list],
+            [0.75, 7.0],
+        )
+
+    def test_drain_tolerates_disconnects_and_invalid_lengths(self):
+        handler = self.handler("100")
+        handler.rfile.read1.side_effect = OSError("disconnected")
+        handler._discard_rejected_upload()
+        self.assertEqual(handler.connection.settimeout.call_args.args, (7.0,))
+        for length in ("invalid", "-1", "0"):
+            with self.subTest(length=length):
+                handler = self.handler(length)
+                handler._discard_rejected_upload()
+                self.assertEqual(handler.rfile.read1.call_count, 0)
+
+
+class ServiceStartupAuthenticationTests(unittest.TestCase):
+    def test_normal_startup_rejects_missing_or_empty_token_in_isolated_process(self):
+        # Allow only OS necessities: no inherited service, cloud or Paperless secrets.
+        environment = {
+            key: os.environ[key]
+            for key in ("SystemRoot", "WINDIR", "TEMP", "TMP")
+            if key in os.environ
+        }
+        environment.update(OCR_ENGINE="mock", OCR_MOCK_PORT="0")
+        python = sys._base_executable if os.name == "nt" else sys.executable
+        with tempfile.TemporaryDirectory(prefix="test-ocr-no-token-") as directory:
+            for label in ("missing", "empty"):
+                with self.subTest(configuration=label):
+                    child_env = dict(environment)
+                    if label == "empty":
+                        child_env["OCR_MOCK_DEV_TOKEN"] = ""
+                    result = subprocess.run(
+                        [python, "-E", "-s", str(Path(server.__file__).resolve())],
+                        cwd=directory,
+                        env=child_env,
+                        capture_output=True,
+                        timeout=5,
+                    )
+                    self.assertEqual(result.returncode, 1)
+                    self.assertTrue(result.stdout == b"", "Unexpected startup output")
+                    self.assertTrue(
+                        result.stderr.strip() == b"OCR_MOCK_DEV_TOKEN must be set",
+                        "Startup did not reject missing service credentials safely",
+                    )
 
 
 if __name__ == "__main__":

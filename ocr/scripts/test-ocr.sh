@@ -18,7 +18,7 @@ contract: Docker + Python >= 3.11; sem Paperless, banco, broker ou segredos.
           Tesseract inclui test_engine_real.py e a prova OCR_PROVA existente;
           reconhecimento real não pode resultar em skip.
 acl:      PAPERLESS_REPO + uv + dependências nativas do Paperless, Linux/macOS/WSL2.
-          uv --frozen; servidor controlado sempre mock; sem Docker/Compose.
+          uv --frozen; sem Docker/Compose. Tesseract seleciona também test_acl_real.py.
 integration: Compose do PAPERLESS_REPO e credenciais descartáveis:
           PAPERLESS_OCR_POC_DB_PASSWORD, PAPERLESS_OCR_POC_SECRET_KEY, OCR_MOCK_DEV_TOKEN.
           Porta loopback dinâmica por padrão (PAPERLESS_OCR_POC_HOST_PORT=0).
@@ -167,11 +167,16 @@ run_contract() {
 run_acl() {
   paperless_environment
   pytest_environment
+  local tests=("$OCR_REPO/packages/paperless-ocr-acl/tests/test_acl_parser.py"
+               "$OCR_REPO/packages/paperless-ocr-acl/tests/test_acl_validation.py")
+  if [[ "$ENGINE" == tesseract ]]; then
+    tests+=("$OCR_REPO/packages/paperless-ocr-acl/tests/test_acl_real.py")
+  fi
   # O motor da imagem integrada não vaza para o servidor controlado dos testes.
   OCR_ENGINE=mock uv run --frozen --project "$PAPERLESS_REPO" --group testing \
     python -m pytest -c "$OCR_REPO/scripts/ocr-pytest.ini" -p ocr_test_support \
     --ocr-junit "$RUN_DIR/acl/junit.xml" --color=no --tb=short -v \
-    "$OCR_REPO/packages/paperless-ocr-acl/tests/test_acl_parser.py"
+    "${tests[@]}"
 }
 
 run_integration() {

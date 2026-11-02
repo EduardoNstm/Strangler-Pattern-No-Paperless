@@ -17,6 +17,9 @@ import engine
 
 class EngineTests(unittest.TestCase):
     def setUp(self) -> None:
+        self.scratch = tempfile.TemporaryDirectory(prefix="test-engine-")
+        self.addCleanup(self.scratch.cleanup)
+        self.base = Path(self.scratch.name)
         self.commands = []
         self.directories = []
         self.final_text = "Digital page\fScanned page"
@@ -24,6 +27,7 @@ class EngineTests(unittest.TestCase):
         self.pages = b"Pages:          2\n"
         self.input_bytes = None
         self.addCleanup(patch.stopall)
+        patch.object(engine.tempfile, "tempdir", str(self.base)).start()
         patch.object(engine, "ENGINE", "tesseract").start()
         patch.object(engine.shutil, "which", side_effect=lambda name: name).start()
         self.run = patch.object(
@@ -41,6 +45,8 @@ class EngineTests(unittest.TestCase):
             )
         elif command[0] == "ocrmypdf":
             source, output = map(Path, command[-2:])
+            self.assertTrue(source.is_relative_to(self.base))
+            self.assertTrue(output.is_relative_to(self.base))
             self.directories.append(source.parent)
             self.input_bytes = source.read_bytes()
             output.write_bytes(engine.PDF_MOCK)

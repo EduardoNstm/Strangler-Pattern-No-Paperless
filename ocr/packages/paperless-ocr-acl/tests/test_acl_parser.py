@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import importlib.util
+import io
 import json
 import logging
 import os
@@ -79,13 +80,36 @@ def local_ocr_config(mocker):
 
 
 @pytest.fixture()
-def live_mock_server(monkeypatch):
+def security_logs(mocker):
+    # pytest's automatic failure report prints caplog/stderr in full. Keep
+    # synthetic secrets in a private buffer, including when an assertion fails.
+    captured = io.StringIO()
+    handler = logging.StreamHandler(captured)
+    for name in ("paperless.parsing.ocr_acl", "ocr_mock", "httpx", "httpcore"):
+        target = logging.getLogger(name)
+        mocker.patch.object(target, "handlers", [handler])
+        mocker.patch.object(target, "propagate", False)
+        mocker.patch.object(target, "level", logging.DEBUG)
+    yield captured
+    handler.close()
+
+
+@pytest.fixture()
+def live_mock_server(monkeypatch, tmp_path):
     monkeypatch.setattr(mock_server.engine, "ENGINE", "mock")
-    old_token = mock_server.TOKEN
-    mock_server.TOKEN = "test-acl-token"
-    with mock_server.LOCK:
-        mock_server.JOBS.clear()
-        mock_server.IDEMPOTENCY.clear()
+    monkeypatch.setattr(mock_server.engine.tempfile, "tempdir", str(tmp_path))
+    workers = []
+
+    def worker_thread(*args, **kwargs):
+        worker = threading.Thread(*args, **kwargs)
+        workers.append(worker)
+        return worker
+
+    monkeypatch.setattr(mock_server, "threading", SimpleNamespace(Thread=worker_thread))
+    # Dedicated stores and scoped token patches preserve any other test server.
+    monkeypatch.setattr(mock_server, "TOKEN", "test-acl-token")
+    monkeypatch.setattr(mock_server, "JOBS", {})
+    monkeypatch.setattr(mock_server, "IDEMPOTENCY", {})
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), mock_server.OCRMockHandler)
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
@@ -95,7 +119,11 @@ def live_mock_server(monkeypatch):
         httpd.shutdown()
         httpd.server_close()
         thread.join(timeout=2)
-        mock_server.TOKEN = old_token
+        assert not thread.is_alive(), "ACL HTTP server leaked"
+        for worker in workers:
+            worker.join(timeout=30)
+            assert not worker.is_alive(), "ACL OCR worker leaked"
+        assert not list(tmp_path.glob("ocr-engine-*")), "Engine scratch leaked"
 
 
 @pytest.fixture()
@@ -282,9 +310,26 @@ def test_acl_submission_error_omits_unavailable_metadata_and_sanitizes_log_code(
     assert "PRIVATE_" not in json.dumps(event)
 
 
+@pytest.fixture()
+def no_acl_execution_or_http(mocker):
+    """DEV-01 routing filters must never reach parsing or the HTTP transport."""
+    constructor = mocker.patch.object(ACLDocumentParser, "__init__")
+    parse = mocker.patch.object(ACLDocumentParser, "parse")
+    transport = mocker.patch.object(
+        httpx.AsyncHTTPTransport,
+        "handle_async_request",
+        side_effect=AssertionError("Blocked ACL routing reached HTTP transport"),
+    )
+    yield
+    assert constructor.call_count == 0
+    assert parse.call_count == 0
+    assert transport.call_count == 0
+
+
 def test_routing_is_opt_in_scoped_and_preserves_azure(
     monkeypatch,
     local_ocr_config,
+    no_acl_execution_or_http,
 ) -> None:
     monkeypatch.delenv("PAPERLESS_OCR_ACL_ENABLED", raising=False)
     assert acl_feature_enabled() is False
@@ -385,7 +430,11 @@ def test_routing_accepts_effective_auto_pdf_and_tesseract_subclasses(mime_type, 
         ("output_type", None),
     ],
 )
-def test_routing_rejects_unsupported_or_invalid_choices(field, value):
+def test_routing_rejects_unsupported_or_invalid_choices(
+    field,
+    value,
+    no_acl_execution_or_http,
+):
     assert (
         route_to_acl_if_eligible(
             RasterisedDocumentParser,
@@ -423,7 +472,11 @@ UNSUPPORTED_OPTIONS = [
 
 
 @pytest.mark.parametrize("field,value", UNSUPPORTED_OPTIONS)
-def test_routing_keeps_unsupported_processing_options_in_legacy(field, value):
+def test_routing_keeps_unsupported_processing_options_in_legacy(
+    field,
+    value,
+    no_acl_execution_or_http,
+):
     config = effective_config(**{field: value})
     assert (
         _ocr_compatibility_error(config, "image/png")
@@ -483,7 +536,11 @@ def test_cheap_filters_never_resolve_config_or_use_http(
     enabled,
     allow_remote,
     mocker,
+    monkeypatch,
+    no_acl_execution_or_http,
 ):
+    monkeypatch.setenv("PAPERLESS_OCR_ACL_ENABLED", "true")
+    assert acl_feature_enabled() is True
     resolver = mocker.patch(
         "paperless_ocr_acl.parser.OcrConfig",
         side_effect=AssertionError,
@@ -497,7 +554,11 @@ def test_cheap_filters_never_resolve_config_or_use_http(
         def __getattribute__(self, name):
             raise AssertionError("Cheap filters must not inspect OCR configuration")
 
-    for options in ({}, {"ocr_config": UnreadableConfig()}):
+    for options in (
+        {},
+        {"ocr_config": UnreadableConfig()},
+        {"ocr_config": effective_config()},
+    ):
         assert (
             route_to_acl_if_eligible(
                 parser_class,
@@ -932,40 +993,155 @@ def test_acl_retries_transient_failure_without_creating_a_second_job(
 
 
 @pytest.mark.parametrize("status_code", [401, 403])
+@pytest.mark.parametrize("stage", ["POST", "poll", "artifact"])
 def test_acl_error_is_classified_and_never_falls_back(
-    local_ocr_config,
+    result_transport,
+    operation_clock,
     tmp_path: Path,
     mocker,
+    security_logs,
     status_code,
+    stage,
 ):
-    source = tmp_path / "input.pdf"
-    source.write_bytes(b"sample bytes")
-    mocker.patch(
-        "paperless_ocr_acl.parser.OCRACLConfig",
-        return_value=Mock(
-            endpoint="http://ocr.test",
-            api_token="wrong-token",
-            timeout_seconds=2.0,
-            request_timeout_seconds=2.0,
-            max_retries=2,
-            max_document_bytes=10 * 1024 * 1024,
-        ),
-    )
+    correct_token = "synthetic-correct-acl-service-token"
+    incorrect_token = "synthetic-incorrect-acl-service-token"
+    document = b"synthetic-private-acl-document-content"
+    source = tmp_path / "synthetic-private-acl-original-filename.pdf"
+    source.write_bytes(document)
+    result_transport.config.api_token = incorrect_token
 
     def unauthorized(request):
-        assert request.headers["Authorization"] == "Bearer wrong-token"
-        return httpx.Response(status_code)
+        # Boolean assertions keep header values out of pytest's diagnostics.
+        credential_matches = (
+            request.headers.get("Authorization") == f"Bearer {incorrect_token}"
+        )
+        assert credential_matches, (
+            "Unexpected service credential at the transport boundary"
+        )
+        matches = (
+            request.method == "POST"
+            if stage == "POST"
+            else "/artifacts/" in request.url.path
+            if stage == "artifact"
+            else request.method == "GET"
+        )
+        if matches:
+            # Deliberately untrusted remote details must not reach ACL diagnostics.
+            return httpx.Response(
+                status_code,
+                json={
+                    "code": "UNAUTHORIZED",
+                    "message": " ".join(
+                        (
+                            correct_token,
+                            incorrect_token,
+                            "Authorization",
+                            document.decode(),
+                            "multipart",
+                            source.name,
+                        )
+                    ),
+                },
+            )
+        return None
 
-    client = httpx.AsyncClient(transport=httpx.MockTransport(unauthorized))
-    mocker.patch("paperless_ocr_acl.parser.httpx.AsyncClient", return_value=client)
+    result_transport.handler = unauthorized
     legacy_parse = mocker.patch.object(RasterisedDocumentParser, "parse")
-    with override_settings(SCRATCH_DIR=tmp_path):
-        with ACLDocumentParser() as parser, pytest.raises(ParseError) as error:
-            parser.configure(ParserContext())
+    remote_parse = mocker.patch.object(RemoteDocumentParser, "parse")
+    from paperless_ocr_acl import parser as acl_module
+
+    new_identity = mocker.spy(acl_module.uuid, "uuid4")
+    with ACLDocumentParser() as parser:
+        scratch = parser.tempdir
+        with pytest.raises(OCRACLParseError) as error:
+            parser.configure(
+                SimpleNamespace(task_id="auth-job", correlation_id="auth-corr")
+            )
             parser.parse(source, "application/pdf")
-    assert isinstance(error.value, OCRACLParseError)
+        assert_no_result(parser)
+        assert list(scratch.iterdir()) == []
+    assert not scratch.exists()
+    assert source.is_file()
+    assert isinstance(error.value, ParseError)
     assert error.value.code == "unauthorized"
-    legacy_parse.assert_not_called()
+    assert legacy_parse.call_count == 0
+    assert remote_parse.call_count == 0
+    assert new_identity.call_count == 0
+    expected_methods = {
+        "POST": ["POST"],
+        "poll": ["POST", "GET"],
+        "artifact": ["POST", "GET", "GET"],
+    }
+    assert [r.method for r in result_transport.requests] == expected_methods[stage]
+    assert {r.headers["Idempotency-Key"] for r in result_transport.requests} == {
+        "auth-job"
+    }
+    assert operation_clock.sleeps == []
+    assert result_transport.client.is_closed
+    assert all(response.is_closed for response in result_transport.responses)
+    # Only sanitized ACL errors/logs are public; the injected server response is
+    # intentionally hostile and must never be copied into that surface.
+    captured = security_logs.getvalue() + str(error.value)
+    parse_event_present = "ocr_acl_parse" in security_logs.getvalue()
+    assert parse_event_present, "ACL parse event was not captured"
+    private = (
+        correct_token,
+        incorrect_token,
+        "Authorization",
+        document.decode(),
+        "multipart",
+        source.name,
+    )
+    contains_private_data = any(
+        marker.casefold() in captured.casefold() for marker in private
+    )
+    assert not contains_private_data, "Private request data appeared in ACL diagnostics"
+
+
+def test_invalid_acl_token_is_rejected_by_live_service_without_side_effects(
+    acl_settings,
+    tmp_path,
+    mocker,
+    security_logs,
+):
+    from paperless_ocr_acl import parser as acl_module
+
+    config = acl_module.OCRACLConfig()
+    config.api_token = "synthetic-invalid-live-acl-token"
+    source = tmp_path / "synthetic-private-live-acl-filename.pdf"
+    source.write_bytes(b"synthetic-private-live-acl-content")
+    process = mocker.patch.object(mock_server.engine, "processar")
+    local_parse = mocker.patch.object(RasterisedDocumentParser, "parse")
+    transport = mocker.spy(httpx.AsyncHTTPTransport, "handle_async_request")
+    with ACLDocumentParser() as parser:
+        scratch = parser.tempdir
+        with pytest.raises(OCRACLParseError) as error:
+            parser.parse(source, "application/pdf")
+        assert_no_result(parser)
+    assert error.value.code == "unauthorized"
+    assert transport.call_count == 1
+    assert process.call_count == 0
+    assert local_parse.call_count == 0
+    assert mock_server.JOBS == {}
+    assert mock_server.IDEMPOTENCY == {}
+    assert not scratch.exists()
+    captured = security_logs.getvalue() + str(error.value)
+    parse_event_present = "ocr_acl_parse" in security_logs.getvalue()
+    assert parse_event_present, "ACL parse event was not captured"
+    markers = (
+        config.api_token,
+        mock_server.TOKEN,
+        "Authorization",
+        source.name,
+        source.read_text(),
+        "multipart",
+    )
+    contains_private_data = any(
+        marker.casefold() in captured.casefold() for marker in markers
+    )
+    assert not contains_private_data, (
+        "Private request data appeared in service/ACL diagnostics"
+    )
 
 
 def test_acl_rejects_oversize_before_network(acl_settings, tmp_path: Path, mocker):
@@ -1050,6 +1226,7 @@ def result_transport(tmp_path, mocker, local_ocr_config):
         state.responses.append(response)
         return response
 
+    state.default_response = default_response
     client = httpx.AsyncClient(transport=httpx.MockTransport(respond))
     state.client = client
 

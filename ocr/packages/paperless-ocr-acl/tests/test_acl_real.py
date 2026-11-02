@@ -6,80 +6,89 @@ The fast contract and getter regressions live in test_acl_parser.py.
 
 from __future__ import annotations
 
-import io
+import hashlib
+import json
 import shutil
+import unicodedata
 
 import pikepdf
 import pytest
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image
 from test_acl_parser import acl_settings as acl_settings
 from test_acl_parser import live_mock_server as live_mock_server
 from test_acl_parser import local_ocr_config as local_ocr_config
 from test_acl_parser import mock_server
+from test_acl_parser import MOCK_SERVER_PATH
 
 from paperless_ocr_acl import parser as acl_parser
 from paperless_ocr_acl.parser import ACLDocumentParser
 
 MISSING_TOOLS = [
     name
-    for name in ("ocrmypdf", "tesseract", "pdftotext", "pdfinfo", "convert")
+    for name in (*mock_server.engine.REQUIRED_TOOLS, "convert")
     if shutil.which(name) is None
 ]
-pytestmark = pytest.mark.skipif(
-    bool(MISSING_TOOLS),
-    reason="Real OCR/thumbnail tools unavailable: " + ", ".join(MISSING_TOOLS),
-)
+
+
+@pytest.fixture(autouse=True)
+def real_prerequisites():
+    if MISSING_TOOLS:
+        pytest.fail(
+            "Real OCR/thumbnail prerequisites missing: " + ", ".join(MISSING_TOOLS)
+        )
+    languages = mock_server.engine._executar(["tesseract", "--list-langs"])
+    if languages.returncode or not {
+        "eng",
+        "por",
+    } <= mock_server.engine._idiomas_disponiveis(languages.stdout):
+        pytest.fail("Real ACL OCR requires eng and por language data")
 
 
 @pytest.mark.parametrize("produce_archive", [True, False])
-@pytest.mark.parametrize("mime", ["application/pdf", "image/png", "image/jpeg"])
+@pytest.mark.parametrize("fixture_id", ["mixed", "alpha", "jpeg", "portuguese"])
 def test_real_ocr_http_acl_and_thumbnails(
-    acl_settings, tmp_path, monkeypatch, mime, produce_archive
+    acl_settings, tmp_path, monkeypatch, fixture_id, produce_archive, local_ocr_config
 ):
     monkeypatch.setattr(mock_server.engine, "ENGINE", "tesseract")
     # Only the test fixture's deadline changes; production timeout policy is unchanged.
     acl_parser.OCRACLConfig().timeout_seconds = 30.0
-    try:
-        font = ImageFont.truetype("DejaVuSans.ttf", 72)
-    except OSError:
-        font = ImageFont.truetype(
-            "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf", 72
-        )
-    transparent = mime == "image/png"
-    image = Image.new(
-        "RGBA" if transparent else "RGB",
-        (1800, 600),
-        (255, 255, 255, 0) if transparent else "white",
-    )
-    ImageDraw.Draw(image).text(
-        (100, 220), "SCANNED ORANGE DOCUMENT", font=font, fill="black"
-    )
-    source = tmp_path / ("source" + mock_server.engine.EXTENSOES[mime])
+    corpus = MOCK_SERVER_PATH.parent / "tests" / "fixtures"
+    entries = json.loads((corpus / "manifest.json").read_text(encoding="utf-8"))[
+        "fixtures"
+    ]
+    entry = next(item for item in entries if item["id"] == fixture_id)
+    payload = (corpus / entry["file"]).read_bytes()
+    assert hashlib.sha256(payload).hexdigest() == entry["input_sha256"]
+    mime = entry["mime"]
+    local_ocr_config.return_value.language = entry["language"]
+    source = tmp_path / entry["file"]
+    source.write_bytes(payload)
     if mime == "application/pdf":
-        scanned_bytes = io.BytesIO()
-        image.save(scanned_bytes, "PDF", resolution=300)
-        scanned_bytes.seek(0)
-        with (
-            pikepdf.Pdf.open(io.BytesIO(mock_server.PDF_ARTIFACT)) as digital,
-            pikepdf.Pdf.open(scanned_bytes) as scanned,
-        ):
-            digital.pages.extend(scanned.pages)
+        with pikepdf.Pdf.open(source, allow_overwriting_input=True) as digital:
             with digital.open_metadata() as metadata:
                 metadata["dc:title"] = "Original local metadata"
             digital.save(source)
-    else:
-        image.save(source, dpi=(300, 300))
     original = source.read_bytes()
     with ACLDocumentParser() as parser:
         directory = parser.tempdir
         parser.parse(source, mime, produce_archive=produce_archive)
-        assert "SCANNED" in parser.get_text().upper()
-        assert "ORANGE" in parser.get_text().upper()
-        assert parser.get_page_count(source, mime) == (
-            2 if mime == "application/pdf" else 1
+        normalized = " ".join(
+            "".join(
+                char
+                for char in unicodedata.normalize("NFD", parser.get_text().casefold())
+                if not unicodedata.combining(char)
+            ).split()
         )
+        for word in entry["expected_words"]:
+            plain_word = "".join(
+                char
+                for char in unicodedata.normalize("NFD", word.casefold())
+                if not unicodedata.combining(char)
+            )
+            assert plain_word in normalized
+        assert parser.get_page_count(source, mime) == entry["pages"]
         if mime == "application/pdf":
-            assert "OCR mock artifact" in parser.get_text()
+            assert "digital blue document" in normalized
             assert any(
                 entry["key"] == "title" and entry["value"] == "Original local metadata"
                 for entry in parser.extract_metadata(source, mime)
@@ -93,6 +102,9 @@ def test_real_ocr_http_acl_and_thumbnails(
             assert rendered.format == "WEBP"
             assert rendered.width > 0 and rendered.height > 0
         job = next(iter(mock_server.JOBS.values()))
+        # ACL Unicode preservation is independent of the recognizer's accuracy.
+        # The service's pinned real-engine suite checks the expected accents.
+        assert parser.get_text() == job["result"]["text"]
         assert ("pdf" in job) == produce_archive
         assert bool(job["result"]["artifacts"]) == produce_archive
     assert not directory.exists()
