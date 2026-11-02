@@ -12,12 +12,12 @@
 A partir do checkout `ocr`, informe o caminho absoluto para Paperless:
 
 ```bash
-PAPERLESS_REPO=/caminho/absoluto/para/paperless ./scripts/test-ocr-acl.sh
+PAPERLESS_REPO=/caminho/absoluto/para/paperless bash scripts/testar-ocr.sh --suite integration --engine mock --env-file /caminho/para/arquivo-descartavel.env
 ```
 
-O script define `OCR_REPO` a partir do próprio local, constrói e sobe exclusivamente `paperless-ocr-poc-integration` com o Compose localizado no checkout Paperless e então chama pytest para os três grupos. Não executa `down`, não remove volumes e não usa containers do Paperless original. Se uma execução falhar, o projeto isolado permanece disponível para inspeção.
+O runner define `OCR_REPO` a partir do próprio local e usa o Compose do checkout Paperless. Por padrão cria projeto, namespace, imagens e diretório de execução exclusivos; publica uma porta loopback livre. Não executa `down` sem `--cleanup` e não remove volumes. O alias `test-ocr-acl.sh` executa somente a ACL, sem Docker. Para gerar credenciais descartáveis automaticamente, prefira o wrapper Paperless descrito no [guia dos runners e CI](runners-ci.md).
 
-A saída esperada contém 13 casos pytest: sete de ACL, cinco de contrato do OCR Mock e um E2E. O E2E usa API HTTP real para upload e busca; acompanha a task Celery, valida log da ACL correlacionado, persistência, conteúdo e hash do PDF retornado pelo mock.
+`integration/mock` seleciona somente `test_ocr_acl_e2e.py`. `integration/tesseract` seleciona `test_ocr_acl_real_e2e.py` e `test_ocr_acl_permissions_e2e.py`, incluindo upload HTTP, Celery, ACL, OCR real, persistência, archive, busca e permissões. As contagens publicadas vêm do pytest executado; health e build não contam como testes aprovados.
 
 ## OCR Mock independente
 
@@ -34,7 +34,7 @@ docker compose -f docker/compose/docker-compose.mock.yml up -d --build
 O serviço tem dois motores atrás da mesma interface, escolhidos pelo build arg `OCR_ENGINE`. Para construir as duas imagens, rodar a suíte do contrato em cada uma e provar que o motor real lê o documento, basta um comando, sem Paperless e sem `.env`:
 
 ```bash
-./scripts/testar-ocr.sh
+bash scripts/testar-ocr.sh --suite contract --engine tesseract
 ```
 
 A última etapa é a prova de leitura, feita por [`scripts/ocr-arquivo.py`](../../scripts/ocr-arquivo.py) em modo `OCR_PROVA=1`: ele monta um PDF com uma frase conhecida, rasteriza com o Ghostscript e manda a imagem pelo contrato. A imagem não tem camada de texto, então o texto que voltar só pode ter saído do OCR, e a etapa só passa com 100% das palavras recuperadas. No motor `mock` a prova falha de propósito, porque o mock não lê o documento.

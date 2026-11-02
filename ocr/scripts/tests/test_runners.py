@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -21,6 +22,12 @@ if os.name == "nt":
         Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "Git/bin/bash.exe"
     )
 
+
+def native_path(path):
+    if os.name == 'nt' and re.match(r'/[a-zA-Z]/', path):
+        path = path[1] + ':' + path[2:]
+    return Path(path)
+
 FAKE_TOOL = r"""#!/usr/bin/env python
 import json, os, re, sys
 from pathlib import Path
@@ -33,11 +40,25 @@ kind = os.environ["FAKE_KIND"]
 with open(os.environ["FAKE_LOG"], "a", encoding="utf-8") as stream:
     stream.write(json.dumps(dict(tool=kind, args=args, engine=os.getenv("OCR_ENGINE"),
                                 pathconv=os.getenv("FAKE_PARENT_PATHCONV") or None,
-                                pythonpath=os.getenv("PYTHONPATH"))) + "\n")
+                                pythonpath=os.getenv("PYTHONPATH"),
+                                autoload=os.getenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD"),
+                                django=os.getenv("DJANGO_SETTINGS_MODULE"),
+                                override=os.getenv("OCR_E2E_COMPOSE_OVERRIDE"))) + "\n")
 if kind == "uv":
+    if "acl-prerequisites" in args:
+        sys.exit(int(os.getenv("FAKE_PREREQ_STATUS", "0")))
     target = args[args.index("--ocr-junit") + 1]
-    Path(native(target)).write_text('<testsuite tests="3" failures="0" errors="0" skipped="0"/>')
-    sys.exit(int(os.getenv("FAKE_TEST_STATUS", "0")))
+    status = int(os.getenv("FAKE_TEST_STATUS", "0"))
+    selected = [Path(name).name for name in args if name.endswith('.py') and '/' in name]
+    failed_target = os.getenv('FAKE_FAIL_TARGET')
+    if failed_target: status = int(failed_target in selected)
+    tests = int(os.getenv("FAKE_TEST_COUNT", str(len(selected))))
+    if not os.getenv("FAKE_NO_REPORT"):
+        cases = ''.join('<testcase name="%s.test_scenario">%s</testcase>' %
+                        (name, '<failure/>' if status and (not failed_target or name == failed_target) else '') for name in selected)
+        Path(native(target)).write_text('<testsuite tests="%d" collected="%d" failures="%d" errors="0" skipped="0">%s</testsuite>' %
+                                       (tests, tests, (1 if failed_target else len(selected)) if status else 0, cases if tests else ''))
+    sys.exit(status)
 if args[0] == "info":
     print("29.0.0")
     sys.exit(int(os.getenv("FAKE_DAEMON_STATUS", "0")))
@@ -56,18 +77,24 @@ if args[0] == "volume":
     if args[1] == "ls" and os.getenv("FAKE_FOREIGN_VOLUME"):
         print(os.environ["PAPERLESS_OCR_POC_VOLUME_NAMESPACE"] + "-db")
     elif args[1] == "inspect":
-        print("another-project")
+        print(os.getenv("FAKE_VOLUME_OWNER", "another-project"))
     sys.exit(int(os.getenv("FAKE_VOLUME_STATUS", "0")))
 if args[0] == "compose":
     if "config" in args:
         context = os.environ["FAKE_CONTEXT"]
         project = args[args.index("--project-name") + 1]
         namespace = os.environ["PAPERLESS_OCR_POC_VOLUME_NAMESPACE"]
+        files = [args[index + 1] for index, value in enumerate(args) if value == '-f']
+        override = json.loads(Path(native(files[-1])).read_text(encoding='utf-8')) if len(files) > 1 else {}
+        acl = override.get('services', {}).get('paperless', {}).get('build', {}).get('additional_contexts', {}).get('ocr_acl', context)
         print(json.dumps(dict(name=project, services={
             "ocr-mock": {"build": {"context": context, "args": {"OCR_ENGINE": os.getenv("OCR_ENGINE", "mock")}}},
-            "paperless": {"build": {"context": context, "additional_contexts": {"ocr_acl": context}},
+            "paperless": {"build": {"context": context, "additional_contexts": {"ocr_acl": acl}},
                           "ports": [{"host_ip": "127.0.0.1", "published": "0", "target": 8000}]},
             "db": {}, "broker": {}}, volumes={"db": {"name": namespace + "-db"}})))
+        sys.exit(0)
+    if "ps" in args:
+        if os.getenv('FAKE_EXISTING_PROJECT'): print('existing-container')
         sys.exit(0)
     if "up" in args:
         sys.exit(int(os.getenv("FAKE_UP_STATUS", "0")))
@@ -93,6 +120,7 @@ class RunnerTests(unittest.TestCase):
             path = self.bin / name
             wrapper = (
                 '#!/usr/bin/env bash\nexport FAKE_PARENT_PATHCONV="${MSYS_NO_PATHCONV-}"\n'
+                + 'if [[ "${FAKE_INTERRUPT:-}" == 1 && "$*" == *--ocr-junit* ]]; then kill -TERM "$PPID"; sleep 1; exit 143; fi\n'
                 + "FAKE_KIND="
                 + name
                 + " MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' "
@@ -113,14 +141,28 @@ class RunnerTests(unittest.TestCase):
             "docker/compose/docker-compose.ocr-poc-integration.yml",
             "tests/integration/test_ocr_acl_e2e.py",
             "tests/integration/support/ocr_e2e_worker.py",
+            "tests/integration/test_ocr_acl_real_e2e.py",
+            "tests/integration/test_ocr_acl_permissions_e2e.py",
+            "tests/integration/pytest.ini",
+            "tests/integration/conftest.py",
+            "tests/integration/support/ocr_e2e_harness.py",
+            "tests/integration/support/ocr_e2e_runtime.py",
+            "tests/integration/support/ocr_e2e_real_worker.py",
+            "tests/integration/support/ocr_e2e_permissions_worker.py",
+            "src/paperless_testing/permissions.py",
         ):
             path = self.paperless / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("", encoding="utf-8")
+        dockerfile = self.paperless / "poc/Dockerfile.paperless-ocr-poc"
+        dockerfile.parent.mkdir()
+        dockerfile.write_text(
+            'COPY --from=ocr_acl /pyproject.toml /tmp/acl/pyproject.toml\n'
+            'COPY --from=ocr_acl /src/paperless_ocr_acl/*.py /tmp/acl/src/paperless_ocr_acl/\n', encoding="utf-8")
         # Metadados sintéticos; não criar commits/checkouts para os testes.
         git = self.bin / "git"
         git.write_text(
-            "#!/usr/bin/env bash\nprintf '%s\\n' " + "a" * 40 + "\n",
+            '#!/usr/bin/env bash\nif [[ "$*" == *rev-parse* ]]; then printf "%s\\n" ' + "a" * 40 + '; elif [[ "${FAKE_DIRTY:-}" == 1 ]]; then printf " M local.py\\n"; fi\n',
             encoding="utf-8",
             newline="\n",
         )
@@ -207,13 +249,13 @@ class RunnerTests(unittest.TestCase):
         result, reports = self.run_script("--engine", "tesseract", script="test-ocr-acl.sh")
         self.assertEqual(result.returncode, 0, result.stderr)
         calls = self.calls()
-        self.assertEqual([call["tool"] for call in calls], ["uv"])
-        self.assertEqual(calls[0]["engine"], "mock")
-        self.assertIn("--frozen", calls[0]["args"])
-        self.assertIn("src", calls[0]["pythonpath"])
-        self.assertNotIn("test_ocr_acl_e2e.py", " ".join(calls[0]["args"]))
+        self.assertEqual([call["tool"] for call in calls], ["uv", "uv"])
+        self.assertEqual(calls[-1]["engine"], "mock")
+        self.assertIn("--frozen", calls[-1]["args"])
+        self.assertIn("src", calls[-1]["pythonpath"])
+        self.assertNotIn("test_ocr_acl_e2e.py", " ".join(calls[-1]["args"]))
         for filename in ("test_acl_parser.py", "test_acl_validation.py", "test_acl_real.py"):
-            self.assertIn(filename, " ".join(calls[0]["args"]))
+            self.assertIn(filename, " ".join(calls[-1]["args"]))
         summary = json.loads(next(reports.glob("*/acl/summary.json")).read_text(encoding="utf-8"))
         self.assertEqual(summary["controlled_server_engine"], "mock+tesseract")
 
@@ -233,12 +275,21 @@ class RunnerTests(unittest.TestCase):
 
     def test_tesseract_never_runs_mock_e2e(self):
         result, reports = self.run_script(
-            "--suite", "integration", "--engine", "tesseract"
+            "--suite", "integration", "--engine", "tesseract", env=self.integration_env()
         )
-        self.assertEqual(result.returncode, 2)
-        self.assertIn("TEST-01", result.stderr)
-        self.assertEqual(self.calls(), [])
-        self.assertTrue(list(reports.glob("*/integration/summary.json")))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        call = next(call for call in self.calls() if call['tool'] == 'uv')
+        targets = [arg for arg in call['args'] if arg.endswith('.py') and '/' in arg]
+        self.assertEqual([Path(arg).name for arg in targets], ['test_ocr_acl_real_e2e.py', 'test_ocr_acl_permissions_e2e.py'])
+        self.assertEqual(native_path(call['args'][call['args'].index('-c') + 1]), self.paperless / 'tests/integration/pytest.ini')
+        self.assertEqual(call['autoload'], '1')
+        self.assertIsNone(call['django'])
+        self.assertIn('--confcutdir', call['args'])
+        self.assertIn('--frozen', call['args'])
+        summary = json.loads(next(reports.glob('*/integration/summary.json')).read_text(encoding='utf-8'))
+        self.assertEqual(len(summary['selected_targets']), 2)
+        self.assertEqual(len(summary['target_results']), 2)
+        self.assertEqual(summary['collected'], 2)
 
     def test_missing_checkout_and_credentials_do_not_start_services(self):
         result, _ = self.run_script("--suite", "acl", env={"PAPERLESS_REPO": ""})
@@ -312,8 +363,154 @@ class RunnerTests(unittest.TestCase):
         self.assertTrue(any("up" in call["args"] for call in calls))
         self.assertFalse(any("down" in call["args"] for call in calls))
 
+    def test_mock_only_requires_and_selects_mock_files(self):
+        for filename in ('test_ocr_acl_real_e2e.py', 'test_ocr_acl_permissions_e2e.py',
+                         'support/ocr_e2e_real_worker.py', 'support/ocr_e2e_permissions_worker.py'):
+            (self.paperless / 'tests/integration' / filename).unlink()
+        result, _ = self.run_script('--suite', 'integration', env=self.integration_env())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        uv = next(call for call in self.calls() if call['tool'] == 'uv')
+        self.assertEqual([Path(arg).name for arg in uv['args'] if arg.endswith('.py') and '/' in arg], ['test_ocr_acl_e2e.py'])
+
+    def test_required_real_files_fail_before_any_docker_resource(self):
+        for filename in ('test_ocr_acl_real_e2e.py', 'test_ocr_acl_permissions_e2e.py', 'conftest.py', 'pytest.ini',
+                         'support/ocr_e2e_harness.py', 'support/ocr_e2e_runtime.py',
+                         'support/ocr_e2e_real_worker.py', 'support/ocr_e2e_permissions_worker.py'):
+            with self.subTest(filename=filename):
+                path = self.paperless / 'tests/integration' / filename
+                path.unlink()
+                result, reports = self.run_script('--suite', 'integration', '--engine', 'tesseract', env=self.integration_env())
+                path.touch()
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn(filename, result.stderr)
+                self.assertEqual(self.calls(), [])
+                summary = json.loads(next(reports.glob('*/integration/summary.json')).read_text(encoding='utf-8'))
+                self.assertEqual(summary['tests_executed'], 0)
+                self.assertIsNone(summary['counts'])
+                self.assertFalse(summary['pytest_invoked'])
+                self.assertEqual(len(summary['selected_targets']), 2)
+
+    def test_acl_context_and_override_match_checkout_and_lifecycle(self):
+        result, reports = self.run_script('--suite', 'integration', '--cleanup', env=self.integration_env())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        run = next(reports.glob('run-*'))
+        context = run / 'work/acl-build-context'
+        source = ROOT / 'packages/paperless-ocr-acl'
+        expected = {'pyproject.toml', *(path.relative_to(source).as_posix() for path in (source / 'src/paperless_ocr_acl').glob('*.py'))}
+        self.assertEqual({path.relative_to(context).as_posix() for path in context.rglob('*') if path.is_file()}, expected)
+        for name in expected:
+            self.assertEqual((context / name).read_bytes(), (source / name).read_bytes())
+        override = run / 'work/compose.runner.json'
+        data = json.loads(override.read_text(encoding='utf-8'))
+        self.assertEqual(Path(data['services']['paperless']['build']['additional_contexts']['ocr_acl']), context.resolve())
+        self.assertNotIn('context', data['services']['paperless']['build'])
+        self.assertNotIn('dockerfile', data['services']['paperless']['build'])
+        calls = [call for call in self.calls() if call['args'][0] == 'compose' and 'version' not in call['args']]
+        projects = {call['args'][call['args'].index('--project-name') + 1] for call in calls}
+        self.assertEqual(len(projects), 1)
+        for call in calls:
+            self.assertEqual(native_path(call['args'][call['args'].index('-f', call['args'].index('-f') + 1) + 1]), override)
+        uv = next(call for call in self.calls() if call['tool'] == 'uv')
+        self.assertEqual(native_path(uv['override']), override)
+
+    def test_each_real_scenario_failure_is_reported_and_fails(self):
+        for target in ('test_ocr_acl_real_e2e.py', 'test_ocr_acl_permissions_e2e.py'):
+            with self.subTest(target=target):
+                result, reports = self.run_script('--suite', 'integration', '--engine', 'tesseract',
+                                                  env=self.integration_env(FAKE_FAIL_TARGET=target))
+                self.assertEqual(result.returncode, 1, result.stderr)
+                summary = json.loads(next(reports.glob('*/integration/summary.json')).read_text(encoding='utf-8'))
+                self.assertEqual(summary['counts']['failures'], 1)
+                failed = [entry for entry in summary['target_results'] if entry['failures']]
+                self.assertEqual(len(failed), 1)
+                self.assertTrue(failed[0]['target'].endswith(target))
+
+    def test_term_records_interruption_and_only_cleans_selected_project(self):
+        result, reports = self.run_script('--suite', 'integration', '--project-name', 'interrupt-fixture', '--cleanup',
+                                          env=self.integration_env(FAKE_INTERRUPT='1'))
+        self.assertEqual(result.returncode, 143, result.stderr)
+        summary = json.loads(next(reports.glob('*/integration/summary.json')).read_text(encoding='utf-8'))
+        self.assertEqual(summary['stage'], 'interrupted')
+        self.assertEqual(summary['exit_code'], 143)
+        self.assertEqual(summary['tests_executed'], 0)
+        down = next(call for call in self.calls() if 'down' in call['args'])
+        self.assertIn('interrupt-fixture', down['args'])
+        self.assertNotIn('-v', down['args'])
+
+    def test_dirty_flags_and_build_failure_without_tests(self):
+        result, reports = self.run_script('--suite', 'integration', env=self.integration_env(FAKE_DIRTY='1'))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        summary = json.loads(next(reports.glob('*/integration/summary.json')).read_text(encoding='utf-8'))
+        self.assertTrue(summary['ocr_dirty'])
+        self.assertTrue(summary['paperless_dirty'])
+        self.log.unlink()
+        result, reports = self.run_script('--suite', 'contract', env={'FAKE_BUILD_STATUS': '29'})
+        self.assertEqual(result.returncode, 29, result.stderr)
+        self.assertFalse(any(call['args'][0] == 'run' for call in self.calls()))
+        summary = json.loads(next(reports.glob('*/contract/summary.json')).read_text(encoding='utf-8'))
+        self.assertEqual(summary['tests_executed'], 0)
+        self.assertEqual(summary['stage'], 'build')
+
+    def test_build_failure_and_empty_or_missing_reports_never_pass(self):
+        for extra, expected, stage in (({'FAKE_UP_STATUS': '19'}, 19, 'build-startup'),
+                                       ({'FAKE_TEST_COUNT': '0'}, 2, 'test-reports'),
+                                       ({'FAKE_NO_REPORT': '1'}, 2, 'test-reports')):
+            with self.subTest(extra=extra):
+                if self.log.exists(): self.log.unlink()
+                result, reports = self.run_script('--suite', 'integration', env=self.integration_env(**extra))
+                self.assertEqual(result.returncode, expected, result.stderr)
+                summary = json.loads(next(reports.glob('*/integration/summary.json')).read_text(encoding='utf-8'))
+                self.assertEqual(summary['exit_code'], expected)
+                self.assertEqual(summary['stage'], stage)
+                if 'FAKE_UP_STATUS' in extra:
+                    self.assertFalse(any(call['tool'] == 'uv' for call in self.calls()))
+                    self.assertEqual(summary['tests_executed'], 0)
+
+    def test_prerequisites_fail_before_acl_pytest(self):
+        result, _ = self.run_script('--engine', 'tesseract', script='test-ocr-acl.sh', env={'FAKE_PREREQ_STATUS': '17'})
+        self.assertEqual(result.returncode, 17, result.stderr)
+        self.assertEqual(len(self.calls()), 1)
+        self.assertNotIn('--ocr-junit', self.calls()[0]['args'])
+
+    def test_existing_project_and_owned_volumes_are_rejected(self):
+        for extra in ({'FAKE_EXISTING_PROJECT': '1'},
+                      {'FAKE_FOREIGN_VOLUME': '1', 'FAKE_VOLUME_OWNER': 'fixture'}):
+            with self.subTest(extra=extra):
+                if self.log.exists(): self.log.unlink()
+                result, _ = self.run_script('--suite', 'integration', '--project-name', 'fixture', '--cleanup', env=self.integration_env(**extra))
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertFalse(any('up' in call['args'] or 'down' in call['args'] for call in self.calls()))
+
+    def test_cleanup_failure_after_success_is_reported(self):
+        result, reports = self.run_script('--suite', 'integration', '--cleanup', env=self.integration_env(FAKE_DOWN_STATUS='42'))
+        self.assertEqual(result.returncode, 42, result.stderr)
+        summary = json.loads(next(reports.glob('*/integration/summary.json')).read_text(encoding='utf-8'))
+        self.assertEqual(summary['exit_code'], 42)
+        self.assertEqual(summary['stage'], 'cleanup')
+
+    def test_integration_defaults_isolate_projects_namespaces_and_images(self):
+        summaries = []
+        for _ in range(2):
+            result, reports = self.run_script('--suite', 'integration', env=self.integration_env())
+            self.assertEqual(result.returncode, 0, result.stderr)
+            summaries.append(json.loads(next(reports.glob('*/integration/summary.json')).read_text(encoding='utf-8')))
+        for key in ('project', 'namespace', 'images'):
+            self.assertNotEqual(summaries[0][key], summaries[1][key])
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows/Git Bash boundary')
+    def test_windows_contract_supported_but_full_integration_rejected(self):
+        result, _ = self.run_script('--suite', 'contract', linux=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for call in self.calls():
+            self.assertEqual(call['pathconv'], '1')
+        self.log.unlink()
+        result, _ = self.run_script('--suite', 'integration', linux=False, env=self.integration_env())
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn('WSL2', result.stderr)
+        self.assertEqual(self.calls(), [])
+
     def test_explicit_cleanup_cannot_mask_original_failure(self):
-        result, _ = self.run_script(
+        result, reports = self.run_script(
             "--suite",
             "integration",
             "--cleanup",
@@ -322,6 +519,10 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 23, result.stderr)
         down = next(call for call in self.calls() if "down" in call["args"])
         self.assertNotIn("-v", down["args"])
+        summary = json.loads(next(reports.glob('*/integration/summary.json')).read_text(encoding='utf-8'))
+        self.assertEqual(summary['stage'], 'tests')
+        self.assertEqual(summary['exit_code'], 23)
+        self.assertEqual(summary['cleanup_exit_code'], 42)
 
     def test_all_runs_three_suites_and_reports_each(self):
         result, reports = self.run_script(env=self.integration_env())
@@ -330,8 +531,8 @@ class RunnerTests(unittest.TestCase):
             {p.parent.name for p in reports.glob("*/*/summary.json")},
             {"contract", "acl", "integration"},
         )
-        self.assertEqual(sum(call["tool"] == "uv" for call in self.calls()), 2)
-        acl = next(call for call in self.calls() if call["tool"] == "uv")
+        self.assertEqual(sum(call["tool"] == "uv" for call in self.calls()), 3)
+        acl = next(call for call in self.calls() if call["tool"] == "uv" and '--ocr-junit' in call['args'])
         self.assertIn("test_acl_validation.py", " ".join(acl["args"]))
         self.assertNotIn("test_acl_real.py", " ".join(acl["args"]))
 
@@ -410,6 +611,121 @@ class RunnerTests(unittest.TestCase):
 
 
 class ReportTests(unittest.TestCase):
+    def support(self):
+        spec = importlib.util.spec_from_file_location('report_support', ROOT / 'scripts/ocr_test_support.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def test_both_junit_roots_have_observed_counts(self):
+        support = self.support()
+        suite = '<testsuite tests="2" failures="1" errors="0" skipped="0"/>'
+        expected = {'tests': 2, 'failures': 1, 'errors': 0, 'skipped': 0}
+        self.assertEqual(support.junit_counts(ET.fromstring(suite)), expected)
+        self.assertEqual(support.junit_counts(ET.fromstring('<testsuites tests="99">' + suite + '</testsuites>')), expected)
+
+    def test_context_allowlist_excludes_caches_and_secrets(self):
+        support = self.support()
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            package = base / 'ocr/packages/paperless-ocr-acl'
+            names = ('pyproject.toml', 'src/paperless_ocr_acl/__init__.py', 'src/paperless_ocr_acl/parser.py',
+                     '.pytest_cache/cache', 'src/paperless_ocr_acl/__pycache__/parser.pyc', '.git/config', '.env',
+                     'documents/private.pdf', 'reports/junit.xml', '.venv/secret')
+            for name in names:
+                path = package / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(name, encoding='utf-8')
+            dockerfile = base / 'paperless/poc/Dockerfile.paperless-ocr-poc'
+            dockerfile.parent.mkdir(parents=True)
+            dockerfile.write_text('COPY --from=ocr_acl /pyproject.toml /tmp/pyproject.toml\nCOPY --from=ocr_acl /src/paperless_ocr_acl/*.py /tmp/src/\n')
+            support.prepare_build(base / 'ocr', base / 'paperless', base / 'run á', 'fixture', 'unique')
+            context = base / 'run á/work/acl-build-context'
+            self.assertEqual({path.relative_to(context).as_posix() for path in context.rglob('*') if path.is_file()}, set(names[:3]))
+            for name in names[:3]:
+                self.assertEqual((context / name).read_bytes(), (package / name).read_bytes())
+            self.assertTrue((package / '.pytest_cache/cache').is_file())
+            dockerfile.write_text('COPY --from=ocr_acl / /tmp/\n')
+            with self.assertRaises(support.RunnerConfigError):
+                support.prepare_build(base / 'ocr', base / 'paperless', base / 'another', 'fixture', 'unique')
+
+    def test_pytest_plugin_reports_failures_collection_and_empty_selection(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            config = base / 'pytest.ini'
+            config.write_text('[pytest]\n')
+            cases = (
+                ('def test_ok():\n    assert True\n', 0, 1, 0, 0),
+                ('def test_failure():\n    assert False\n', 1, 1, 1, 0),
+                ('raise RuntimeError("SECRET-DOCUMENT")\n', 2, 0, 0, 1),
+                ('value = 1\n', 5, 0, 0, 0),
+            )
+            for source, status, collected, failures, errors in cases:
+                with self.subTest(status=status):
+                    target = base / 'test_case.py'
+                    target.write_text(source)
+                    report = base / 'junit.xml'
+                    env = {**os.environ, 'PYTHONPATH': str(ROOT / 'scripts'), 'PYTEST_DISABLE_PLUGIN_AUTOLOAD': '1',
+                           'PYTHONDONTWRITEBYTECODE': '1'}
+                    result = subprocess.run([sys.executable, '-m', 'pytest', '-c', str(config), '-p', 'ocr_test_support',
+                                             '--ocr-junit', str(report), str(target)], env=env, capture_output=True, check=False)
+                    self.assertEqual(result.returncode, status, result.stderr)
+                    root = ET.parse(report).getroot()
+                    self.assertEqual(int(root.get('collected')), collected)
+                    self.assertEqual(int(root.get('failures')), failures)
+                    self.assertEqual(int(root.get('errors')), errors)
+                    self.assertNotIn('SECRET-DOCUMENT', report.read_text())
+
+    def test_required_target_and_real_skips_fail_pytest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            (base / 'pytest.ini').write_text('[pytest]\n')
+            target = base / 'test_real.py'
+            env = {**os.environ, 'PYTHONPATH': str(ROOT / 'scripts'), 'PYTEST_DISABLE_PLUGIN_AUTOLOAD': '1'}
+            for source, options in (('def test_ok(): pass\n', ['--ocr-required-target', 'test_missing.py']),
+                                    ('import pytest\ndef test_real(): pytest.skip("unavailable")\n', ['--ocr-no-skips'])):
+                target.write_text(source)
+                result = subprocess.run([sys.executable, '-m', 'pytest', '-c', str(base / 'pytest.ini'), '-p', 'ocr_test_support',
+                                         '--ocr-junit', str(base / 'junit.xml'), *options, str(target)],
+                                        env=env, check=False, capture_output=True)
+                self.assertNotEqual(result.returncode, 0, result.stderr)
+
+    def test_ci_matrices_and_artifact_allowlist(self):
+        import yaml
+        pipeline = yaml.safe_load((ROOT / '.gitlab-ci.yml').read_text(encoding='utf-8'))
+        for name in ('ocr-contract', 'ocr-acl'):
+            self.assertEqual(pipeline[name]['parallel']['matrix'], [{'OCR_ENGINE': ['mock', 'tesseract']}])
+            self.assertNotIn('allow_failure', pipeline[name])
+        self.assertEqual(set(pipeline['.ocr-reports']['artifacts']['paths']), {
+            'reports/*/run-*/contract/summary.json', 'reports/*/run-*/contract/junit.xml',
+            'reports/*/run-*/acl/summary.json', 'reports/*/run-*/acl/junit.xml', 'reports/*/checkout/summary.json'})
+
+    def test_acl_native_tools_and_languages_are_preflight_failures(self):
+        from unittest import mock
+        support = self.support()
+        with mock.patch.dict(sys.modules, {'magic': None}):
+            with self.assertRaisesRegex(support.RunnerConfigError, 'libmagic'):
+                support.acl_prerequisites('mock')
+        with mock.patch.dict(sys.modules, {'magic': mock.Mock()}):
+            with mock.patch.object(support.shutil, 'which', return_value=None):
+                with self.assertRaisesRegex(support.RunnerConfigError, 'tesseract.*gs.*convert'):
+                    support.acl_prerequisites('tesseract')
+            with mock.patch.object(support.shutil, 'which', return_value='/tools/executable'), \
+                 mock.patch.object(support.subprocess, 'run', return_value=mock.Mock(returncode=0, stdout='eng\n')):
+                with self.assertRaisesRegex(support.RunnerConfigError, 'eng e por'):
+                    support.acl_prerequisites('tesseract')
+
+    def test_report_generation_failure_never_returns_success(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            (base / 'junit.xml').write_text('<testsuite tests="1" failures="0" errors="0" skipped="0"/>')
+            (base / 'summary.json').mkdir()
+            result = subprocess.run([sys.executable, str(ROOT / 'scripts/ocr_test_support.py'), 'summary',
+                                     '--directory', str(base), '--suite', 'contract', '--engine', 'mock', '--status', '0',
+                                     '--duration', '1', '--ocr-commit', 'a' * 40, '--paperless-commit', 'unavailable',
+                                     '--project', 'fixture', '--namespace', 'fixture-v2'], check=False, capture_output=True)
+            self.assertEqual(result.returncode, 2)
+
     def test_compose_json_uses_utf8_despite_native_windows_codepage(self):
         config = {
             "name": "fixture",

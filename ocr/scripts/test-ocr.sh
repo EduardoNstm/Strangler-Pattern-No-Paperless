@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+set +x
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/lib/ocr-common.sh"
 
 usage() {
@@ -8,7 +9,7 @@ Uso: bash scripts/testar-ocr.sh [opções]
   --suite contract|acl|integration|all  Padrão: all.
   --engine mock|tesseract              Padrão: OCR_ENGINE ou mock.
   --env-file ARQUIVO                  Dotenv opcional (padrão: OCR/.env).
-  --project-name NOME                 PAPERLESS_OCR_POC_PROJECT_NAME ou paperless-ocr-poc-integration.
+  --project-name NOME                 PAPERLESS_OCR_POC_PROJECT_NAME ou projeto exclusivo por execução.
   --volume-namespace NOME             PAPERLESS_OCR_POC_VOLUME_NAMESPACE ou PROJETO-v2.
   --reports-dir DIRETÓRIO             OCR_REPORTS_DIR ou OCR/reports; subpasta única por execução.
   --cleanup                          Encerra somente o Compose selecionado ao sair, sem apagar volumes.
@@ -23,7 +24,7 @@ integration: Compose do PAPERLESS_REPO e credenciais descartáveis:
           PAPERLESS_OCR_POC_DB_PASSWORD, PAPERLESS_OCR_POC_SECRET_KEY, OCR_MOCK_DEV_TOKEN.
           Porta loopback dinâmica por padrão (PAPERLESS_OCR_POC_HOST_PORT=0).
           Recursos preservados, inclusive após falha.
-          Tesseract exige cenário E2E real TEST-01, ainda ausente no checkout inspecionado.
+          mock: test_ocr_acl_e2e.py; tesseract: E2E real e E2E de permissões.
 all:      contract, acl, integration, em sequência; encerra na primeira falha.
 
 CLI > ambiente explícito > dotenv > defaults. Não há source/eval do dotenv.
@@ -61,33 +62,75 @@ ocr_python
 if [[ -f "$ENV_FILE" || "$EXPLICIT_ENV" == 1 ]]; then ocr_load_env "$ENV_FILE"; fi
 ENGINE="${ENGINE_ARG:-${OCR_ENGINE:-mock}}"
 ocr_engine "$ENGINE"
-PROJECT="${PROJECT_ARG:-${PAPERLESS_OCR_POC_PROJECT_NAME:-paperless-ocr-poc-integration}}"
-NAMESPACE="${NAMESPACE_ARG:-${PAPERLESS_OCR_POC_VOLUME_NAMESPACE:-$PROJECT-v2}}"
-ocr_name projeto "$PROJECT"
-ocr_name namespace "$NAMESPACE"
 REPORTS_BASE="${REPORTS_ARG:-${OCR_REPORTS_DIR:-$OCR_REPO/reports}}"
 mkdir -p -- "$REPORTS_BASE"
 REPORTS_BASE="$(cd -- "$REPORTS_BASE" && pwd)"
 RUN_DIR="$(mktemp -d "$REPORTS_BASE/run-XXXXXXXX")"
-RUN_ID="${RUN_DIR##*/}"
+RUN_ID="$(printf '%s' "${RUN_DIR##*/}" | tr '[:upper:]' '[:lower:]')"
+PROJECT="${PROJECT_ARG:-${PAPERLESS_OCR_POC_PROJECT_NAME:-ocr-$RUN_ID}}"
+NAMESPACE="${NAMESPACE_ARG:-${PAPERLESS_OCR_POC_VOLUME_NAMESPACE:-$PROJECT-v2}}"
+ocr_name projeto "$PROJECT"
+ocr_name namespace "$NAMESPACE"
 OCR_COMMIT=unknown
 PAPERLESS_COMMIT=unavailable
 ocr_require git
 OCR_COMMIT="$(git -C "$OCR_REPO" rev-parse HEAD)"
+OCR_DIRTY=false
+[[ -z "$(git -C "$OCR_REPO" status --porcelain --untracked-files=normal)" ]] || OCR_DIRTY=true
+PAPERLESS_DIRTY=unavailable
 ACTIVE_SUITE=
+STAGE=preflight
+TESTS_STARTED=false
+ACTIVE_PID=
+IMAGES=()
 STARTED_AT=$SECONDS
 COMPOSE_STARTED=0
+CLEANUP_STATUS=not-requested
 COMPOSE=()
+
+write_summary() {
+  "$PYTHON" "$OCR_SUPPORT" summary --directory "$RUN_DIR/$ACTIVE_SUITE" \
+    --suite "$ACTIVE_SUITE" --engine "$ENGINE" --status "$1" \
+    --duration "$((SECONDS - STARTED_AT))" --ocr-commit "$OCR_COMMIT" \
+    --paperless-commit "$PAPERLESS_COMMIT" --project "$PROJECT" --namespace "$NAMESPACE" \
+    --ocr-dirty "$OCR_DIRTY" --paperless-dirty "$PAPERLESS_DIRTY" \
+    --stage "$STAGE" --tests-started "$TESTS_STARTED" --cleanup-status "$CLEANUP_STATUS" \
+    ${IMAGES[@]+"${IMAGES[@]}"}
+}
+
+runner_command() {
+  local status=0
+  if [[ "$1" == ocr_docker ]]; then
+    shift
+    if ocr_windows_shell; then
+      set -- env MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' docker "$@"
+    else
+      set -- docker "$@"
+    fi
+  fi
+  "$@" &
+  ACTIVE_PID=$!
+  wait "$ACTIVE_PID" || status=$?
+  ACTIVE_PID=
+  return "$status"
+}
+
+interrupted() {
+  STAGE=interrupted
+  if [[ -n "$ACTIVE_PID" ]]; then
+    if ! kill -s "$1" "$ACTIVE_PID" 2>/dev/null; then
+      printf '[INFO] filho já encerrado durante a interrupção.\n' >&2
+    fi
+  fi
+  exit "$2"
+}
 
 finish() {
   local status=$? report_status cleanup_status=0
   trap - EXIT
   set +e
   if [[ -n "$ACTIVE_SUITE" ]]; then
-    "$PYTHON" "$OCR_SUPPORT" summary --directory "$RUN_DIR/$ACTIVE_SUITE" \
-      --suite "$ACTIVE_SUITE" --engine "$ENGINE" --status "$status" \
-      --duration "$((SECONDS - STARTED_AT))" --ocr-commit "$OCR_COMMIT" \
-      --paperless-commit "$PAPERLESS_COMMIT" --project "$PROJECT" --namespace "$NAMESPACE"
+    write_summary "$status"
     report_status=$?
     if (( report_status != 0 )); then
       printf '[FAIL] não foi possível concluir o relatório.\n' >&2
@@ -97,17 +140,23 @@ finish() {
   if (( CLEANUP && COMPOSE_STARTED )); then
     "${COMPOSE[@]}" down --remove-orphans
     cleanup_status=$?
+    CLEANUP_STATUS="$cleanup_status"
     if (( cleanup_status != 0 )); then
       printf '[FAIL] limpeza do projeto selecionado falhou (exit %s).\n' "$cleanup_status" >&2
-      if (( status == 0 )); then status=$cleanup_status; fi
+      if (( status == 0 )); then status=$cleanup_status; STAGE=cleanup; fi
+    fi
+    if [[ -n "$ACTIVE_SUITE" ]]; then
+      write_summary "$status"
+      report_status=$?
+      if (( status == 0 && report_status != 0 )); then status=$report_status; fi
     fi
   fi
   printf '[INFO] relatórios controlados: %s (exit %s)\n' "$RUN_DIR" "$status"
   exit "$status"
 }
 trap finish EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
+trap 'interrupted INT 130' INT
+trap 'interrupted TERM 143' TERM
 
 paperless_environment() {
   ocr_paperless_platform
@@ -119,6 +168,8 @@ paperless_environment() {
     [[ -f "$PAPERLESS_REPO/$file" ]] || ocr_fail "arquivo obrigatório ausente no Paperless: $file."
   done
   PAPERLESS_COMMIT="$(git -C "$PAPERLESS_REPO" rev-parse HEAD)"
+  PAPERLESS_DIRTY=false
+  [[ -z "$(git -C "$PAPERLESS_REPO" status --porcelain --untracked-files=normal)" ]] || PAPERLESS_DIRTY=true
   export PAPERLESS_REPO OCR_REPO
   # Cada execução possui venv própria; não sincroniza/modifica o venv do checkout.
   export UV_PROJECT_ENVIRONMENT="$RUN_DIR/work/venv"
@@ -149,15 +200,19 @@ pytest_environment() {
 run_contract() {
   ocr_daemon
   local image="ocr-runner-$PROJECT:$ENGINE-$RUN_ID"
+  IMAGES=(--image "contract=$image")
   local user_args=()
   if ! ocr_windows_shell; then
     ocr_require id
     # Bind mount gravável no Linux/macOS sem chmod global ou execução como root.
     user_args=(--user "$(id -u):$(id -g)")
   fi
-  ocr_docker build --target tests --build-arg "OCR_ENGINE=$ENGINE" -t "$image" \
+  STAGE=build
+  runner_command ocr_docker build --target tests --build-arg "OCR_ENGINE=$ENGINE" -t "$image" \
     "$(ocr_docker_path "$OCR_REPO/services/ocr-mock")"
-  ocr_docker run --rm --network none ${user_args[@]+"${user_args[@]}"} \
+  STAGE=tests
+  TESTS_STARTED=true
+  runner_command ocr_docker run --rm --network none ${user_args[@]+"${user_args[@]}"} \
     -v "$(ocr_docker_path "$OCR_REPO/services/ocr-mock/tests"):/tests:ro" \
     -v "$(ocr_docker_path "$OCR_REPO/scripts"):/tools:ro" \
     -v "$(ocr_docker_path "$RUN_DIR/contract"):/reports" \
@@ -167,23 +222,38 @@ run_contract() {
 run_acl() {
   paperless_environment
   pytest_environment
+  runner_command uv run --frozen --project "$PAPERLESS_REPO" --group testing \
+    python "$OCR_SUPPORT" acl-prerequisites "$ENGINE"
   local tests=("$OCR_REPO/packages/paperless-ocr-acl/tests/test_acl_parser.py"
                "$OCR_REPO/packages/paperless-ocr-acl/tests/test_acl_validation.py")
   if [[ "$ENGINE" == tesseract ]]; then
     tests+=("$OCR_REPO/packages/paperless-ocr-acl/tests/test_acl_real.py")
   fi
   # O motor da imagem integrada não vaza para o servidor controlado dos testes.
-  OCR_ENGINE=mock uv run --frozen --project "$PAPERLESS_REPO" --group testing \
+  STAGE=tests
+  TESTS_STARTED=true
+  OCR_ENGINE=mock runner_command uv run --frozen --project "$PAPERLESS_REPO" --group testing \
     python -m pytest -c "$OCR_REPO/scripts/ocr-pytest.ini" -p ocr_test_support \
     --ocr-junit "$RUN_DIR/acl/junit.xml" --color=no --tb=short -v \
     "${tests[@]}"
 }
 
 run_integration() {
-  # TEST-01 não existe neste checkout: test_ocr_acl_e2e.py compara texto/PDF fixos.
-  # Só adicionar uma seleção Tesseract após inspecionar o cenário real no Paperless.
-  [[ "$ENGINE" != tesseract ]] || ocr_fail 'integration/tesseract indisponível: cenário E2E real da TEST-01 não encontrado/confirmado; o E2E mock não será executado.'
   paperless_environment
+  local tests=() required_targets=() target
+  if [[ "$ENGINE" == mock ]]; then
+    tests=("$PAPERLESS_REPO/tests/integration/test_ocr_acl_e2e.py")
+  else
+    tests=("$PAPERLESS_REPO/tests/integration/test_ocr_acl_real_e2e.py"
+           "$PAPERLESS_REPO/tests/integration/test_ocr_acl_permissions_e2e.py")
+  fi
+  "$PYTHON" "$OCR_SUPPORT" integration-plan "$PAPERLESS_REPO" "$ENGINE" "$RUN_DIR/integration"
+  for target in "${tests[@]}"; do
+    printf '[INFO] alvo integrado: %s\n' "$target"
+    required_targets+=(--ocr-required-target "${target##*/}")
+  done
+  if [[ "$ENGINE" == tesseract ]]; then required_targets+=(--ocr-no-skips); fi
+  "$PYTHON" "$OCR_SUPPORT" prepare-build "$OCR_REPO" "$PAPERLESS_REPO" "$RUN_DIR" "$PROJECT" "$RUN_ID"
   ocr_compose_tools
   local variable file owner volumes volume existing_volumes
   for variable in PAPERLESS_OCR_POC_DB_PASSWORD PAPERLESS_OCR_POC_SECRET_KEY OCR_MOCK_DEV_TOKEN; do
@@ -192,8 +262,6 @@ run_integration() {
   done
   file="$PAPERLESS_REPO/docker/compose/docker-compose.ocr-poc-integration.yml"
   [[ -f "$file" ]] || ocr_fail 'Compose integrado ausente no Paperless.'
-  [[ -f "$PAPERLESS_REPO/tests/integration/test_ocr_acl_e2e.py" ]] || ocr_fail 'cenário E2E mock ausente no Paperless.'
-  [[ -f "$PAPERLESS_REPO/tests/integration/support/ocr_e2e_worker.py" ]] || ocr_fail 'helper E2E mock ausente no Paperless.'
   export OCR_ENGINE="$ENGINE"
   export PAPERLESS_OCR_POC_PROJECT_NAME="$PROJECT"
   export PAPERLESS_OCR_POC_VOLUME_NAMESPACE="$NAMESPACE"
@@ -204,11 +272,11 @@ run_integration() {
     (( 10#$PAPERLESS_OCR_POC_HOST_PORT <= 65535 )) || ocr_fail 'PAPERLESS_OCR_POC_HOST_PORT deve ser uma porta entre 0 e 65535.'
   export PAPERLESS_OCR_POC_URL="${PAPERLESS_OCR_POC_URL:-http://127.0.0.1:$PAPERLESS_OCR_POC_HOST_PORT}"
   local override="$RUN_DIR/work/compose.runner.json"
-  mkdir -p -- "$RUN_DIR/work"
-  printf '{"services":{"ocr-mock":{"image":"%s-ocr:%s"},"paperless":{"image":"%s-paperless:%s"}}}\n' \
-    "$PROJECT" "$RUN_ID" "$PROJECT" "$RUN_ID" >"$override"
+  export OCR_E2E_COMPOSE_OVERRIDE="$override"
   COMPOSE=(ocr_docker compose --project-name "$PROJECT" --env-file /dev/null -f "$file" -f "$override")
-  volumes="$(ocr_compose_check "$ENGINE" "$PROJECT" "$NAMESPACE")"
+  volumes="$(ocr_compose_check "$ENGINE" "$PROJECT" "$NAMESPACE" "$RUN_DIR/work/images.json")"
+  existing_volumes="$("${COMPOSE[@]}" ps -aq)"
+  [[ -z "$existing_volumes" ]] || ocr_fail 'projeto já possui containers; selecione projeto e namespace livres.'
   while IFS= read -r volume; do
     [[ -n "$volume" ]] || continue
     # Listagem é somente de nomes; inspect consulta exclusivamente o label público.
@@ -216,28 +284,36 @@ run_integration() {
     if [[ -n "$existing_volumes" ]]; then
       owner="$(ocr_docker volume inspect --format '{{index .Labels "com.docker.compose.project"}}' "$volume")"
       [[ "$owner" == "$PROJECT" ]] || ocr_fail 'namespace já contém volume de outro projeto; selecione um namespace livre.'
+      ocr_fail 'namespace já possui volumes; não reutilize credenciais novas com dados existentes.'
     fi
   done <<<"$volumes"
   COMPOSE_STARTED=1
-  "${COMPOSE[@]}" up -d --build --wait --wait-timeout "${OCR_COMPOSE_WAIT_SECONDS:-300}"
-  # pytest usa configuração Django isolada, sem substituir as credenciais Compose.
-  pytest_environment
-  uv run --frozen --project "$PAPERLESS_REPO" --group testing \
-    python -m pytest -c "$OCR_REPO/scripts/ocr-pytest.ini" -p ocr_test_support \
+  STAGE=build-startup
+  runner_command "${COMPOSE[@]}" up -d --build --wait --wait-timeout "${OCR_COMPOSE_WAIT_SECONDS:-300}"
+  # Harness de host: sem configuração Django, plugins automáticos ou conftest global.
+  export PYTHONPATH="$OCR_REPO/scripts:$PAPERLESS_REPO/tests/integration"
+  export PYTEST_DISABLE_PLUGIN_AUTOLOAD=1
+  unset DJANGO_SETTINGS_MODULE PYTEST_ADDOPTS PYTEST_PLUGINS
+  STAGE=tests
+  TESTS_STARTED=true
+  runner_command uv run --frozen --project "$PAPERLESS_REPO" --group testing \
+    python -m pytest -c "$PAPERLESS_REPO/tests/integration/pytest.ini" \
+    --confcutdir "$PAPERLESS_REPO/tests/integration" -p ocr_test_support \
     --ocr-junit "$RUN_DIR/integration/junit.xml" --color=no --tb=short -v \
-    "$PAPERLESS_REPO/tests/integration/test_ocr_acl_e2e.py"
+    "${required_targets[@]}" "${tests[@]}"
 }
 
 SUITES=("$SUITE")
 if [[ "$SUITE" == all ]]; then SUITES=(contract acl integration); fi
 for selected_suite in "${SUITES[@]}"; do
   ACTIVE_SUITE="$selected_suite"
+  STAGE=preflight
+  TESTS_STARTED=false
+  IMAGES=()
   STARTED_AT=$SECONDS
   mkdir -p -- "$RUN_DIR/$ACTIVE_SUITE"
   printf '[INFO] suíte=%s motor=%s projeto=%s namespace=%s\n' "$ACTIVE_SUITE" "$ENGINE" "$PROJECT" "$NAMESPACE"
   "run_$selected_suite"
-  "$PYTHON" "$OCR_SUPPORT" summary --directory "$RUN_DIR/$ACTIVE_SUITE" \
-    --suite "$ACTIVE_SUITE" --engine "$ENGINE" --status 0 --duration "$((SECONDS - STARTED_AT))" \
-    --ocr-commit "$OCR_COMMIT" --paperless-commit "$PAPERLESS_COMMIT" --project "$PROJECT" --namespace "$NAMESPACE"
-  ACTIVE_SUITE=
+  STAGE=completed
+  write_summary 0
 done

@@ -46,4 +46,4 @@ PAPERLESS_REPO=/caminho/absoluto/para/paperless ./scripts/test-ocr-acl.sh
 PAPERLESS_REPO=/caminho/absoluto/para/paperless ./scripts/test-ocr-acl.sh --engine tesseract
 ```
 
-`--engine tesseract` acrescenta os testes reais da ACL aos testes rápidos. O E2E Compose é uma suíte separada, selecionada por `scripts/testar-ocr.sh --suite integration`, e não foi executado na TEST-02. Consulte [validação do serviço e da ACL](docs/testing/TEST-02.md).
+`--engine tesseract` acrescenta os testes reais da ACL aos testes rápidos. O E2E Compose é uma suíte separada: `scripts/testar-ocr.sh --suite integration --engine mock|tesseract`. O motor real seleciona os alvos de reconhecimento e de permissões, sem executar o mock. Consulte [comandos, pré-requisitos, relatórios e CI](docs/testing/runners-ci.md).
