@@ -1,0 +1,3 @@
+[INFO] suíte=integration motor=tesseract projeto=paperless-ocr-test04-20261101-1383b4602a-runnercheck namespace=paperless-ocr-test04-20261101-1383b4602a-runnercheck-v2
+[INFO] relatórios controlados: /d/allis/Documents/Jala_Atividades/Semestre 6/Módulo 3/DS6/Códigos/Grupo/paperless/tmp/test04-20261101-1383b4602a/infra02-reports/run-vUuuY10g (exit 2)
+[FAIL] integration/tesseract indisponível: cenário E2E real da TEST-01 não encontrado/confirmado; o E2E mock não será executado.

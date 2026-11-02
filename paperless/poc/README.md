@@ -96,12 +96,81 @@ desempenho: o motor executa várias etapas e a ACL também envia, consulta e bai
 artefatos. O limite inicial de 10 MiB é o mesmo no serviço e na ACL. O OCR tem
 `/tmp` em tmpfs de 512 MiB, configurável, e não monta volumes do Paperless.
 
-Saúde e elegibilidade não comprovam processamento E2E. O runner em
-`tests/integration/test_ocr_acl_e2e.py` também aceita
-`PAPERLESS_OCR_POC_PROJECT_NAME` no ambiente da sessão e mantém seu default
-histórico. Ele não lê `.env`; exporte `OCR_REPO` e o nome do projeto para usá-lo.
-Suas asserções ainda esperam o mock até a TEST-01; não use esse teste para
-declarar aprovação do motor real.
+Saúde e elegibilidade não comprovam processamento E2E. A TEST-01 fornece dois
+alvos separados. Execute sobre um Compose de testes **já iniciado** com o motor
+correspondente; as fixtures nunca executam `up`, rebuild ou alteração de
+configuração persistida. Exporte os mesmos caminhos, projeto e namespace usados
+na inicialização (os testes não leem `.env`):
+
+```powershell
+$env:OCR_REPO = 'D:/caminho/para/ocr'
+$env:PAPERLESS_OCR_POC_PROJECT_NAME = 'paperless-ocr-test01'
+$env:PAPERLESS_OCR_POC_VOLUME_NAMESPACE = 'paperless-ocr-test01-v2'
+$env:OCR_E2E_TIMEOUT_SECONDS = '360'
+
+# Cenário mock: imagem de teste única, texto e hash determinísticos.
+$env:OCR_ENGINE = 'mock'
+python -m pytest -c tests/integration/pytest.ini tests/integration/test_ocr_acl_e2e.py -v
+
+# Cenário real: requer Compose previamente construído/iniciado com Tesseract.
+$env:OCR_ENGINE = 'tesseract'
+python -m pytest -c tests/integration/pytest.ini tests/integration/test_ocr_acl_real_e2e.py -v
+```
+
+Use projetos e namespaces distintos para manter ambos os motores disponíveis.
+O default histórico do projeto é `paperless-ocr-poc-integration`, com namespace
+`paperless-ocr-poc-integration-v2`. O harness verifica os containers selecionados,
+o Compose, os nomes dos volumes montados e seu proprietário antes de criar uma
+identidade temporária. Nunca aponte para um ambiente pessoal.
+
+O alvo real gera no Paperless uma imagem PNG RGB de 2400×1100 pixels a 300 DPI,
+com a frase `BIBLIOTECA DOCUMENTO CENTRAL` em fonte de 90 pixels incluída no
+Pillow. Não usa fontes do host, downloads ou camada de texto; uma pequena marca
+visual de 128 bits fora da frase evita deduplicação. O gerador é determinístico
+para uma semente, escolhida a cada execução. Exige Pillow com suporte a
+`ImageFont.load_default(size=...)` e `pdfinfo`, `pdftotext`, `pdftoppm` já
+disponíveis na imagem Paperless; a imagem OCR deve fornecer Tesseract e os
+idiomas efetivos. Ausência de ferramentas, Docker ou serviços causa falha,
+inclusive em execução explícita do alvo real; não há skip.
+
+Antes do POST HTTP, o teste verifica banco, broker, health ampliado, motor,
+idiomas, flag ACL e a configuração efetiva de `OcrConfig`/`RemoteOCRConfig`,
+incluindo a precedência de `ApplicationConfiguration` e elegibilidade da rota.
+Depois acompanha a task com relógio monotônico até sucesso, falha terminal ou
+deadline. Confere o vínculo task/documento, todas as palavras esperadas no
+conteúdo e no PDF pesquisável, uma página renderizável e busca HTTP pelo ID
+recém-criado. Exige evento ACL concluído e operação OCR correlacionada; consulta
+o resultado autenticado pela rede interna e compara tamanho/SHA-256 do archive
+persistido com o artifact daquela operação. Metadados DEV-04 insuficientes
+causam falha técnica, sem substituir a prova por health ou hash do mock.
+
+`OCR_E2E_TIMEOUT_SECONDS` limita o worker inteiro, incluindo polling. Há deadline
+e `timeout` dentro do container, com TERM e KILL limitado, sem threads de teste.
+`OCR_E2E_PROCESS_MARGIN_SECONDS` tem default 90 s e mínimo 30 s para permitir a
+finalização interna. Os clientes HTTP são fechados, a identidade descartável é
+invalidada/removida e uma recuperação independente tenta removê-la também após
+falhas. Tasks ainda pendentes desse upload são revogadas. Documentos sintéticos
+ficam no namespace de testes para inspeção. Falhas exibem etapa, IDs conhecidos
+e código seguro, sem tokens, multipart ou logs completos.
+
+Verificações locais do harness, sem declarar aprovação do percurso E2E:
+
+```powershell
+python -m unittest discover -s scripts/tests -p 'test_ocr*.py'
+```
+
+A [TEST-03](TEST-03.md) acrescenta o alvo
+`tests/integration/test_ocr_acl_permissions_e2e.py`, com usuários comuns,
+preservação de owner, arquivos protegidos, busca pelo corpo reconhecido e
+concessão/revogação de `view_document` no objeto. Usa a mesma infraestrutura
+isolada do alvo real e não concede staff ou superuser.
+
+O runner INFRA-02 inspecionado em `OCR_REPO/scripts/test-ocr.sh` ainda rejeita
+`integration/tesseract` incondicionalmente antes do pytest. Até ele selecionar
+este novo alvo, use o comando pytest direto acima sobre o Compose iniciado.
+Essa dependência permanece no repositório OCR; a TEST-01 altera apenas Paperless.
+O E2E valida o percurso HTTP/backend. A demonstração visual pela UI pertence à
+etapa de entrega.
 
 Para encerrar o projeto selecionado, preservando todos os volumes:
 

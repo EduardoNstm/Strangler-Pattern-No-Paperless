@@ -1,0 +1,2 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuite name="ui" tests="1" failures="0" errors="0" skipped="1" time="0"><testcase name="ui" classname="test04.dependency" time="0"><skipped message="Browser access host unavailable; native Edge get_window failed with 'Computer Use app approval timed out'. No UI login/upload/search was performed." /></testcase></testsuite>

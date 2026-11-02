@@ -1,0 +1,2 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuite name="infra02" tests="1" failures="0" errors="0" skipped="1" time="0.779"><testcase name="infra02" classname="test04.dependency" time="0.779"><skipped message="INFRA-02 rejects the real integration target before pytest; direct existing Paperless target was used as documented in poc/README.md" /></testcase></testsuite>

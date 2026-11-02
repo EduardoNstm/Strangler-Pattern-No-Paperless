@@ -1,0 +1,16 @@
+============================= test session starts =============================
+platform win32 -- Python 3.14.5, pytest-9.0.3, pluggy-1.6.0 -- C:\Python314\python.exe
+rootdir: D:\allis\Documents\Jala_Atividades\Semestre 6\M�dulo 3\DS6\C�digos\Grupo\paperless\tests\integration
+configfile: pytest.ini
+plugins: anyio-4.13.0
+collecting ... collected 1 item
+
+tests\integration\test_ocr_acl_e2e.py::test_upload_is_processed_by_acl_mock_and_searchable FAILED
+
+================================== FAILURES ===================================
+_____________ test_upload_is_processed_by_acl_mock_and_searchable _____________
+{"stage": "prerequisites_mock", "task_id": null, "document_id": null, "operation_id": null, "code": "AssertionError"}
+- generated xml file: D:\allis\Documents\Jala_Atividades\Semestre 6\M�dulo 3\DS6\C�digos\Grupo\paperless\test-results\ocr-integration\test04-20261101-1383b4602a\e2e-mock\junit.xml -
+=========================== short test summary info ===========================
+FAILED tests\integration\test_ocr_acl_e2e.py::test_upload_is_processed_by_acl_mock_and_searchable
+============================= 1 failed in 11.26s ==============================

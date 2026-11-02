@@ -1668,6 +1668,9 @@ class TestConsumerRemoteOCR(
 class TestConsumerACL(DirectoriesMixin, GetConsumerMixin, TestCase):
     def setUp(self) -> None:
         super().setUp()
+        self.owner = UserFactory()
+        self.assertFalse(self.owner.is_staff)
+        self.assertFalse(self.owner.is_superuser)
         self.acl_parser = type(
             "MockACLParser",
             (DummyParser,),
@@ -1699,6 +1702,10 @@ class TestConsumerACL(DirectoriesMixin, GetConsumerMixin, TestCase):
         )
 
     def _consume(self, *, task_id="task-id", mailrule_id=None, overrides=None) -> None:
+        overrides = overrides or DocumentMetadataOverrides()
+        # The API supplies owner_id before enqueueing. Both parser paths must
+        # persist that override; never repair ownership after ingestion.
+        overrides.owner_id = self.owner.pk
         src = (
             Path(__file__).parent
             / "samples"
@@ -1716,6 +1723,7 @@ class TestConsumerACL(DirectoriesMixin, GetConsumerMixin, TestCase):
             # Exercise the consumer's task identifier, independently of Celery.
             consumer.task_id = task_id
             consumer.run()
+        self.assertEqual(Document.objects.get().owner_id, self.owner.pk)
 
     def test_effective_settings_and_task_context(self) -> None:
         self._consume(task_id="ingestion-task-123", mailrule_id=42)
@@ -1835,6 +1843,15 @@ class TestConsumerACL(DirectoriesMixin, GetConsumerMixin, TestCase):
         self._consume(overrides=DocumentMetadataOverrides(remote_ocr=True))
         self.assertTrue(self.route.call_args.kwargs["allow_remote"])
         self.configure.assert_called_once()
+
+    def test_false_metadata_does_not_override_always_policy(self) -> None:
+        self._consume(overrides=DocumentMetadataOverrides(remote_ocr=False))
+        self.assertTrue(
+            self.registry.get_parser_for_file.call_args.kwargs["allow_remote"],
+        )
+        self.route.assert_called_once()
+        self.configure.assert_called_once()
+        self.legacy_configure.assert_not_called()
 
     def test_disabled_flag_needs_no_acl_package(self) -> None:
         real_import = builtins.__import__

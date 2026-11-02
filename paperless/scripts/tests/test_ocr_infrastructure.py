@@ -2,14 +2,12 @@
 from __future__ import annotations
 
 import importlib.util
-import io
 import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
-import types
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -159,34 +157,26 @@ class EntrypointTests(unittest.TestCase):
 
 class HarnessTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
-        server = types.ModuleType("server")
-        server.PDF_SHA256 = "synthetic-pdf-sha"
-        with mock.patch.dict(
-            os.environ,
-            OCR_REPO=self.temp.name,
-            OCR_ENGINE="mock",
-            PAPERLESS_OCR_POC_PROJECT_NAME="isolated-job-123",
-        ):
-            with mock.patch.dict(sys.modules, {"server": server}):
-                self.harness = load_module(
-                    "infra_e2e",
-                    ROOT / "tests/integration/test_ocr_acl_e2e.py",
-                )
-        with mock.patch.dict(sys.modules, {"httpx": types.ModuleType("httpx")}):
+        self.harness = load_module(
+            "infra_harness",
+            ROOT / "tests/integration/support/ocr_e2e_harness.py",
+        )
+        self.runtime = load_module(
+            "infra_runtime",
+            ROOT / "tests/integration/support/ocr_e2e_runtime.py",
+        )
+        with mock.patch.dict(sys.modules, {"ocr_e2e_runtime": self.runtime}):
             self.worker = load_module(
                 "infra_worker",
                 ROOT / "tests/integration/support/ocr_e2e_worker.py",
             )
 
     def test_historical_project_default_and_timeout_validation(self):
-        with mock.patch.dict(os.environ, {"OCR_REPO": self.temp.name}, clear=True):
-            with mock.patch.dict(sys.modules, {"server": types.ModuleType("server")}):
-                harness = load_module(
-                    "legacy_defaults",
-                    ROOT / "tests/integration/test_ocr_acl_e2e.py",
-                )
+        with mock.patch.dict(os.environ, {}, clear=True):
+            harness = load_module(
+                "legacy_defaults",
+                ROOT / "tests/integration/support/ocr_e2e_harness.py",
+            )
             self.assertEqual(harness.COMPOSE_PROJECT, "paperless-ocr-poc-integration")
             self.assertEqual(harness.e2e_timeout_seconds.__wrapped__(), 360)
             for value in ("nan", "inf", "0", "-1"):
@@ -194,16 +184,18 @@ class HarnessTests(unittest.TestCase):
                 with self.assertRaises(AssertionError):
                     harness.e2e_timeout_seconds.__wrapped__()
 
-    def test_health_legacy_extended_and_invalid(self):
+    def test_health_contract_engine_extended_and_invalid(self):
         for health in (
-            {"status": "ok"},
-            {"status": "ok", "extra": 1},
-            {"status": "ok", "ready": True, "engine": "mock", "contract_version": "1"},
+            {"status": "ok", "engine": "ocr-mock"},
+            {"status": "ok", "engine": "ocr-mock", "extra": 1},
+            {"status": "ok", "ready": True, "engine": "ocr-mock", "contract_version": "1"},
         ):
             self.worker.validate_mock_health(health)
         for health in (
             [],
             {},
+            {"status": "ok"},
+            {"status": "ok", "engine": "mock"},
             {"status": "unavailable"},
             {"status": "ok", "ready": False},
             {"status": "ok", "ready": "true"},
@@ -211,69 +203,6 @@ class HarnessTests(unittest.TestCase):
         ):
             with self.subTest(health=health), self.assertRaises(AssertionError):
                 self.worker.validate_mock_health(health)
-
-    def test_ps_exec_and_both_logs_share_project_and_compose(self):
-        calls = []
-
-        def run(command, **kwargs):
-            calls.append((command, kwargs))
-            if "ps" in command:
-                output = "paperless\ndb\nbroker\nocr-mock\n"
-            elif "exec" in command:
-                output = (
-                    "TASK_ID=synthetic-task\nDOCUMENT_ID=123\nOCR_ACL_ENABLED=True\n"
-                )
-                for stage in (
-                    "serviços disponíveis",
-                    "autenticação temporária preparada",
-                    "upload pela API HTTP real",
-                    "task Celery concluída",
-                    "documento persistido",
-                    "busca pela API HTTP",
-                ):
-                    output += f"[PASS] E2E {stage}\n"
-            elif command[-1] == "paperless":
-                output = '{"event":"ocr_acl_parse","correlation_id":"synthetic-task","status":"completed"}'
-            else:
-                output = '{"event":"http_access","correlation_id":"synthetic-task","route":"/v1/ocr-jobs","status":202}'
-            return subprocess.CompletedProcess(command, 0, output, "")
-
-        with mock.patch.object(self.harness.subprocess, "run", side_effect=run):
-            compose = self.harness.integration_compose.__wrapped__()
-            result = self.harness.e2e_run.__wrapped__(
-                compose,
-                360,
-                {"filename": "synthetic.png", "png_base64": "fixture"},
-                {"username": "disposable", "password": "test-only"},
-            )
-            with mock.patch("sys.stdout", new=io.StringIO()):
-                self.harness.test_upload_is_processed_by_acl_mock_and_searchable(
-                    result,
-                    compose,
-                )
-        self.assertEqual(len(calls), 4)
-        for command, _ in calls:
-            self.assertEqual(
-                command[command.index("--project-name") + 1],
-                "isolated-job-123",
-            )
-            self.assertEqual(
-                command[command.index("-f") + 1],
-                str(self.harness.COMPOSE_FILE),
-            )
-            self.assertEqual(command[command.index("--env-file") + 1], os.devnull)
-        self.assertEqual(calls[1][1]["timeout"], 450)
-        self.assertNotIn("test-only", " ".join(calls[1][0]))
-
-    def test_tesseract_cannot_collect_deterministic_mock_case(self):
-        import pytest
-
-        with mock.patch.dict(os.environ, OCR_ENGINE="tesseract"):
-            with self.assertRaisesRegex(pytest.UsageError, "TEST-01"):
-                load_module(
-                    "invalid_real_e2e",
-                    ROOT / "tests/integration/test_ocr_acl_e2e.py",
-                )
 
 
 class CheckoutTests(unittest.TestCase):

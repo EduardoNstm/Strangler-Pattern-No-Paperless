@@ -1,0 +1,989 @@
+{
+  "run_id": "test04-20261101-1383b4602a",
+  "started_at": "2026-11-01T15:00:41.033260+00:00",
+  "overall_status": "reprovado",
+  "stages": {
+    "build_current_candidate": {
+      "status": "aprovado",
+      "source": "current checkout incl. dirty files; exact repository Dockerfiles; staged ACL/OCR contexts",
+      "duration_seconds": 58.596
+    },
+    "focused": {
+      "status": "aprovado",
+      "exit_code": 0,
+      "wall_seconds": 29.632,
+      "tests": 123,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "duration_seconds": 29.633
+    },
+    "start_mock": {
+      "status": "aprovado",
+      "application_configuration_id": 1,
+      "persisted_overrides": {
+        "mode": null,
+        "language": null,
+        "output_type": null,
+        "remote_ocr_mode": null,
+        "archive_file_generation": null,
+        "unpaper_clean": null,
+        "deskew": null,
+        "rotate_pages": null,
+        "pages": null
+      },
+      "effective": {
+        "mode": "auto",
+        "language": "por+eng",
+        "output_type": "pdf",
+        "archive_file_generation": "auto",
+        "clean": "none",
+        "deskew": false,
+        "rotate": false,
+        "pages": null,
+        "user_args_present": false,
+        "remote_mode": "always",
+        "allow_remote_default": true,
+        "acl_flag": "true",
+        "acl_endpoint": "http://ocr-mock:8080"
+      },
+      "versions": {
+        "django": "5.2.17",
+        "celery": "5.6.3",
+        "httpx": "0.28.1",
+        "ocrmypdf": "17.12.1",
+        "Pillow": "12.3.0",
+        "paperless-ocr-acl": "0.1.0"
+      },
+      "ocr_health": {
+        "contract_version": "1",
+        "engine": "ocr-mock",
+        "engine_version": "1.0",
+        "ready": true,
+        "status": "ok"
+      },
+      "services": [
+        {
+          "service": "broker",
+          "image": "docker.io/valkey/valkey:9-alpine@sha256:48332870af354a799964c0012ae1194a0bf2bf894eb508f945810596dc2d8d11",
+          "image_id": "sha256:48332870af354a799964c0012ae1194a0bf2bf894eb508f945810596dc2d8d11",
+          "health": "healthy",
+          "state": "running",
+          "volumes": []
+        },
+        {
+          "service": "db",
+          "image": "docker.io/postgres:16-alpine@sha256:cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685",
+          "image_id": "sha256:cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685",
+          "health": "healthy",
+          "state": "running",
+          "volumes": [
+            "paperless-ocr-test04-20261101-1383b4602a-mock-v2-db"
+          ]
+        },
+        {
+          "service": "ocr-mock",
+          "image": "test04-20261101-1383b4602a-ocr:mock",
+          "image_id": "sha256:99e0d418da01a55263d834c1dca18cb5d8683711147bed31a9b768b58696471c",
+          "health": "healthy",
+          "state": "running",
+          "volumes": []
+        },
+        {
+          "service": "paperless",
+          "image": "test04-20261101-1383b4602a-paperless:current",
+          "image_id": "sha256:54464a032c4afddae2be3a26384800ebccb8344d37ab14336a9b4146f5a669db",
+          "health": "healthy",
+          "state": "running",
+          "volumes": [
+            "paperless-ocr-test04-20261101-1383b4602a-mock-v2-data",
+            "paperless-ocr-test04-20261101-1383b4602a-mock-v2-export",
+            "paperless-ocr-test04-20261101-1383b4602a-mock-v2-media",
+            "paperless-ocr-test04-20261101-1383b4602a-mock-v2-consume"
+          ]
+        }
+      ],
+      "duration_seconds": 106.82
+    },
+    "e2e_mock": {
+      "status": "aprovado",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "duration_seconds": 16.302
+    },
+    "start_tesseract": {
+      "status": "aprovado",
+      "application_configuration_id": 1,
+      "persisted_overrides": {
+        "mode": null,
+        "language": null,
+        "output_type": null,
+        "remote_ocr_mode": null,
+        "archive_file_generation": null,
+        "unpaper_clean": null,
+        "deskew": null,
+        "rotate_pages": null,
+        "pages": null
+      },
+      "effective": {
+        "mode": "auto",
+        "language": "por+eng",
+        "output_type": "pdf",
+        "archive_file_generation": "auto",
+        "clean": "none",
+        "deskew": false,
+        "rotate": false,
+        "pages": null,
+        "user_args_present": false,
+        "remote_mode": "always",
+        "allow_remote_default": true,
+        "acl_flag": "true",
+        "acl_endpoint": "http://ocr-mock:8080"
+      },
+      "versions": {
+        "django": "5.2.17",
+        "celery": "5.6.3",
+        "httpx": "0.28.1",
+        "ocrmypdf": "17.12.1",
+        "Pillow": "12.3.0",
+        "paperless-ocr-acl": "0.1.0"
+      },
+      "ocr_health": {
+        "contract_version": "1",
+        "engine": "ocrmypdf-tesseract",
+        "engine_version": "16.7.0",
+        "ready": true,
+        "status": "ok"
+      },
+      "services": [
+        {
+          "service": "broker",
+          "image": "docker.io/valkey/valkey:9-alpine@sha256:48332870af354a799964c0012ae1194a0bf2bf894eb508f945810596dc2d8d11",
+          "image_id": "sha256:48332870af354a799964c0012ae1194a0bf2bf894eb508f945810596dc2d8d11",
+          "health": "healthy",
+          "state": "running",
+          "volumes": []
+        },
+        {
+          "service": "db",
+          "image": "docker.io/postgres:16-alpine@sha256:cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685",
+          "image_id": "sha256:cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685",
+          "health": "healthy",
+          "state": "running",
+          "volumes": [
+            "paperless-ocr-test04-20261101-1383b4602a-tesseract-v2-db"
+          ]
+        },
+        {
+          "service": "ocr-mock",
+          "image": "test04-20261101-1383b4602a-ocr:tesseract",
+          "image_id": "sha256:45901a18391dd0ef6348d30e24acb2bd98a86e2c34eb1362438fc9248732f278",
+          "health": "healthy",
+          "state": "running",
+          "volumes": []
+        },
+        {
+          "service": "paperless",
+          "image": "test04-20261101-1383b4602a-paperless:current",
+          "image_id": "sha256:54464a032c4afddae2be3a26384800ebccb8344d37ab14336a9b4146f5a669db",
+          "health": "healthy",
+          "state": "running",
+          "volumes": [
+            "paperless-ocr-test04-20261101-1383b4602a-tesseract-v2-media",
+            "paperless-ocr-test04-20261101-1383b4602a-tesseract-v2-consume",
+            "paperless-ocr-test04-20261101-1383b4602a-tesseract-v2-data",
+            "paperless-ocr-test04-20261101-1383b4602a-tesseract-v2-export"
+          ]
+        }
+      ],
+      "duration_seconds": 105.546
+    },
+    "e2e_tesseract": {
+      "status": "aprovado",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "duration_seconds": 21.082
+    },
+    "permissions": {
+      "status": "reprovado",
+      "error": "permissions failed; see permissions/console.log",
+      "duration_seconds": 36.392
+    },
+    "rollback": {
+      "status": "aprovado",
+      "stage": "search_http",
+      "task_id": "fe5d9586-cb98-4bed-b982-f6d271ceab6e",
+      "document_id": 7,
+      "operation_id": null,
+      "archive_sha256": "2cbafd37cbd0d52416ca37c722d2f66715a054763e2b12fd239844ed6d3b6c32",
+      "filename": "ocr-acl-rollback-8c5a13f50eae4717bcc1e0116b03f448.png",
+      "owner_preserved": true,
+      "original_preserved": true,
+      "document_page_count": null,
+      "archive_page_count": 1,
+      "unique_task_log_prefix": "fe5d9586",
+      "recreated_container": true,
+      "worker_processes": {
+        "live_workers": [
+          {
+            "pid": "176",
+            "command": "[celeryd: celery@712212b42ae0:MainProcess] -active- (--app paperless worker --loglevel INFO --without-mingle --without-gossip) ",
+            "proc_acl_flags": []
+          }
+        ],
+        "recreated_container_exec_flag": "false",
+        "proc_environment_exposes_flag": false
+      },
+      "correlated_acl_events": [],
+      "correlated_remote_events": [],
+      "local_task_log": [
+        "paperless-1  | [2026-11-01 12:24:36,171] [INFO] [celery.worker.strategy] Task documents.tasks.consume_file[fe5d9586-cb98-4bed-b982-f6d271ceab6e] received",
+        "paperless-1  | [2026-11-01 12:24:36,222] [INFO] [paperless.tasks] [fe5d9586] ConsumerPreflightPlugin completed with no message",
+        "paperless-1  | [2026-11-01 12:24:36,223] [INFO] [paperless.tasks] [fe5d9586] AsnCheckPlugin completed with no message",
+        "paperless-1  | [2026-11-01 12:24:36,228] [INFO] [paperless.tasks] [fe5d9586] AsnCheckPlugin completed with no message",
+        "paperless-1  | [2026-11-01 12:24:36,237] [INFO] [paperless.tasks] [fe5d9586] WorkflowTriggerPlugin completed with: ",
+        "paperless-1  | [2026-11-01 12:24:36,237] [INFO] [paperless.consumer] [fe5d9586] Consuming ocr-acl-rollback-8c5a13f50eae4717bcc1e0116b03f448.png",
+        "paperless-1  | [2026-11-01 12:24:36,403] [INFO] [ocrmypdf._pipeline] [fe5d9586] Input file is not a PDF, checking if it is an image...",
+        "paperless-1  | [2026-11-01 12:24:36,415] [INFO] [ocrmypdf._pipeline] [fe5d9586] Input file is an image",
+        "paperless-1  | [2026-11-01 12:24:36,415] [INFO] [ocrmypdf._pipeline] [fe5d9586] Input image has no ICC profile, assuming sRGB",
+        "paperless-1  | [2026-11-01 12:24:36,416] [INFO] [ocrmypdf._pipeline] [fe5d9586] Image seems valid. Try converting to PDF...",
+        "paperless-1  | [2026-11-01 12:24:36,435] [INFO] [ocrmypdf._pipeline] [fe5d9586] Successfully converted to PDF, processing...",
+        "paperless-1  | [2026-11-01 12:24:36,749] [INFO] [ocrmypdf._graft] [fe5d9586] Parsing 1 pages with HocrParser",
+        "paperless-1  | [2026-11-01 12:24:37,696] [INFO] [fontTools.subset] [fe5d9586] maxp pruned",
+        "paperless-1  | [2026-11-01 12:24:37,696] [INFO] [fontTools.subset] [fe5d9586] cmap pruned",
+        "paperless-1  | [2026-11-01 12:24:37,697] [INFO] [fontTools.subset] [fe5d9586] post pruned",
+        "paperless-1  | [2026-11-01 12:24:37,698] [INFO] [fontTools.subset] [fe5d9586] GDEF dropped",
+        "paperless-1  | [2026-11-01 12:24:37,698] [INFO] [fontTools.subset] [fe5d9586] GPOS dropped",
+        "paperless-1  | [2026-11-01 12:24:37,698] [INFO] [fontTools.subset] [fe5d9586] GSUB dropped",
+        "paperless-1  | [2026-11-01 12:24:37,698] [INFO] [fontTools.subset] [fe5d9586] glyf pruned",
+        "paperless-1  | [2026-11-01 12:24:37,698] [INFO] [fontTools.subset] [fe5d9586] Added gid0 to subset",
+        "paperless-1  | [2026-11-01 12:24:37,698] [INFO] [fontTools.subset] [fe5d9586] Added first four glyphs to subset",
+        "paperless-1  | [2026-11-01 12:24:37,698] [INFO] [fontTools.subset] [fe5d9586] Closing glyph list over 'glyf': 17 glyphs before",
+        "paperless-1  | [2026-11-01 12:24:37,698] [INFO] [fontTools.subset] [fe5d9586] Glyph names: ['.notdef', 'A', 'B', 'C', 'CR', 'D', 'E', 'I', 'L', 'M', 'N', 'NULL', 'O', 'R', 'T', 'U', 'space']",
+        "paperless-1  | [2026-11-01 12:24:37,699] [INFO] [fontTools.subset] [fe5d9586] Glyph IDs:   [0, 1, 2, 3, 36, 37, 38, 39, 40, 44, 47, 48, 49, 50, 53, 55, 56]",
+        "paperless-1  | [2026-11-01 12:24:37,699] [INFO] [fontTools.subset] [fe5d9586] Closed glyph list over 'glyf': 17 glyphs after",
+        "paperless-1  | [2026-11-01 12:24:37,699] [INFO] [fontTools.subset] [fe5d9586] Glyph names: ['.notdef', 'A', 'B', 'C', 'CR', 'D', 'E', 'I', 'L', 'M', 'N', 'NULL', 'O', 'R', 'T', 'U', 'space']",
+        "paperless-1  | [2026-11-01 12:24:37,699] [INFO] [fontTools.subset] [fe5d9586] Glyph IDs:   [0, 1, 2, 3, 36, 37, 38, 39, 40, 44, 47, 48, 49, 50, 53, 55, 56]",
+        "paperless-1  | [2026-11-01 12:24:37,699] [INFO] [fontTools.subset] [fe5d9586] Retaining 17 glyphs",
+        "paperless-1  | [2026-11-01 12:24:37,699] [INFO] [fontTools.subset] [fe5d9586] head subsetting not needed",
+        "paperless-1  | [2026-11-01 12:24:37,699] [INFO] [fontTools.subset] [fe5d9586] hhea subsetting not needed",
+        "paperless-1  | [2026-11-01 12:24:37,699] [INFO] [fontTools.subset] [fe5d9586] maxp subsetting not needed",
+        "paperless-1  | [2026-11-01 12:24:37,699] [INFO] [fontTools.subset] [fe5d9586] OS/2 subsetting not needed",
+        "paperless-1  | [2026-11-01 12:24:37,700] [INFO] [fontTools.subset] [fe5d9586] hmtx subsetted",
+        "paperless-1  | [2026-11-01 12:24:37,700] [INFO] [fontTools.subset] [fe5d9586] cmap subsetted",
+        "paperless-1  | [2026-11-01 12:24:37,700] [INFO] [fontTools.subset] [fe5d9586] prep subsetting not needed",
+        "paperless-1  | [2026-11-01 12:24:37,700] [INFO] [fontTools.subset] [fe5d9586] loca subsetting not needed",
+        "paperless-1  | [2026-11-01 12:24:37,700] [INFO] [fontTools.subset] [fe5d9586] post subsetted",
+        "paperless-1  | [2026-11-01 12:24:37,700] [INFO] [fontTools.subset] [fe5d9586] gasp subsetting not needed",
+        "paperless-1  | [2026-11-01 12:24:37,700] [INFO] [fontTools.subset] [fe5d9586] name subsetting not needed",
+        "paperless-1  | [2026-11-01 12:24:37,701] [INFO] [fontTools.subset] [fe5d9586] glyf subsetted",
+        "paperless-1  | [2026-11-01 12:24:37,701] [INFO] [fontTools.subset] [fe5d9586] head pruned",
+        "paperless-1  | [2026-11-01 12:24:37,701] [INFO] [fontTools.subset] [fe5d9586] OS/2 Unicode ranges pruned: [0]",
+        "paperless-1  | [2026-11-01 12:24:37,701] [INFO] [fontTools.subset] [fe5d9586] OS/2 CodePage ranges pruned: [0]",
+        "paperless-1  | [2026-11-01 12:24:37,701] [INFO] [fontTools.subset] [fe5d9586] glyf pruned",
+        "paperless-1  | [2026-11-01 12:24:37,702] [INFO] [fontTools.subset] [fe5d9586] name pruned",
+        "paperless-1  | [2026-11-01 12:24:37,708] [INFO] [ocrmypdf._pipelines.ocr] [fe5d9586] Postprocessing...",
+        "paperless-1  | [2026-11-01 12:24:37,735] [INFO] [ocrmypdf._pipeline] [fe5d9586] Image optimization ratio: 1.00 savings: 0.0%",
+        "paperless-1  | [2026-11-01 12:24:37,735] [INFO] [ocrmypdf._pipeline] [fe5d9586] Total file size ratio: 0.89 savings: -12.1%",
+        "paperless-1  | [2026-11-01 12:24:37,991] [INFO] [paperless.parsing] [fe5d9586] convert exited 0",
+        "paperless-1  | [2026-11-01 12:24:38,153] [INFO] [paperless.consumer] [fe5d9586] Document 2026-11-01 ocr-acl-rollback-8c5a13f50eae4717bcc1e0116b03f448 consumption finished",
+        "paperless-1  | [2026-11-01 12:24:38,157] [INFO] [paperless.tasks] [fe5d9586] ConsumeTaskPlugin completed with: {'document_id': 7}",
+        "paperless-1  | [2026-11-01 12:24:38,158] [INFO] [celery.app.trace] Task documents.tasks.consume_file[fe5d9586-cb98-4bed-b982-f6d271ceab6e] succeeded in 1.985309869000048s: {'document_id': 7}",
+        "[2026-11-01 12:24:36,237] [INFO] [paperless.consumer] [fe5d9586] Consuming ocr-acl-rollback-8c5a13f50eae4717bcc1e0116b03f448.png",
+        "[2026-11-01 12:24:36,239] [DEBUG] [paperless.consumer] [fe5d9586] Detected mime type: image/png",
+        "[2026-11-01 12:24:36,247] [DEBUG] [paperless.consumer] [fe5d9586] Parser: Paperless-ngx Tesseract OCR Parser v3.3.0",
+        "[2026-11-01 12:24:36,251] [DEBUG] [paperless.consumer] [fe5d9586] Parsing ocr-acl-rollback-8c5a13f50eae4717bcc1e0116b03f448.png...",
+        "[2026-11-01 12:24:36,254] [DEBUG] [paperless.consumer] [fe5d9586] Archive: yes - image document, ARCHIVE_FILE_GENERATION=auto",
+        "[2026-11-01 12:24:36,255] [DEBUG] [paperless.parsing.tesseract] [fe5d9586] Text detection: original_has_text=False (text_length=0, mode=auto, produce_archive=True)",
+        "[2026-11-01 12:24:36,255] [DEBUG] [paperless.parsing.tesseract] [fe5d9586] OCR strategy: full OCR — OCR_MODE=auto",
+        "[2026-11-01 12:24:36,267] [DEBUG] [paperless.parsing.tesseract] [fe5d9586] Estimated DPI 290 based on image width 2400",
+        "[2026-11-01 12:24:36,268] [DEBUG] [paperless.parsing.tesseract] [fe5d9586] Detected DPI for image /tmp/paperless/paperless-ngxxqap1kxz/ocr-acl-rollback-8c5a13f50eae4717bcc1e0116b03f448.png: 300",
+        "[2026-11-01 12:24:36,268] [DEBUG] [paperless.parsing.tesseract] [fe5d9586] Calling OCRmyPDF with args: {'input_file_or_options': PosixPath('/tmp/paperless/paperless-ngxxqap1kxz/ocr-acl-rollback-8c5a13f50eae4717bcc1e0116b03f448.png'), 'output_file': PosixPath('/tmp/paperless/paperless-hxsnlgsp/archive.pdf'), 'use_threads': True, 'jobs': 12, 'language': 'por+eng', 'output_type': OutputTypeChoices.PDF, 'progress_bar': False, 'sidecar': PosixPath('/tmp/paperless/paperless-hxsnlgsp/sidecar.txt'), 'image_dpi': 300}",
+        "[2026-11-01 12:24:37,752] [DEBUG] [paperless.parsing.tesseract] [fe5d9586] Using text from sidecar file",
+        "[2026-11-01 12:24:37,752] [DEBUG] [paperless.consumer] [fe5d9586] Generating thumbnail for ocr-acl-rollback-8c5a13f50eae4717bcc1e0116b03f448.png...",
+        "[2026-11-01 12:24:38,014] [DEBUG] [paperless.consumer] [fe5d9586] Saving record to database",
+        "[2026-11-01 12:24:38,014] [DEBUG] [paperless.consumer] [fe5d9586] Creation date from st_mtime: 2026-11-01 12:24:36-03:00",
+        "[2026-11-01 12:24:38,150] [DEBUG] [paperless.consumer] [fe5d9586] Deleting original file /tmp/paperless/tmpnhj4dzhd/ocr-acl-rollback-8c5a13f50eae4717bcc1e0116b03f448.png",
+        "[2026-11-01 12:24:38,150] [DEBUG] [paperless.consumer] [fe5d9586] Deleting working copy /tmp/paperless/paperless-ngxxqap1kxz/ocr-acl-rollback-8c5a13f50eae4717bcc1e0116b03f448.png",
+        "[2026-11-01 12:24:38,152] [DEBUG] [paperless.parsing.tesseract] [fe5d9586] Cleaning up temporary directory /tmp/paperless/paperless-hxsnlgsp",
+        "[2026-11-01 12:24:38,153] [INFO] [paperless.consumer] [fe5d9586] Document 2026-11-01 ocr-acl-rollback-8c5a13f50eae4717bcc1e0116b03f448 consumption finished"
+      ],
+      "duration_seconds": 58.48
+    },
+    "restore_remote": {
+      "status": "aprovado",
+      "application_configuration_id": 1,
+      "persisted_overrides": {
+        "mode": null,
+        "language": null,
+        "output_type": null,
+        "remote_ocr_mode": null,
+        "archive_file_generation": null,
+        "unpaper_clean": null,
+        "deskew": null,
+        "rotate_pages": null,
+        "pages": null
+      },
+      "effective": {
+        "mode": "auto",
+        "language": "por+eng",
+        "output_type": "pdf",
+        "archive_file_generation": "auto",
+        "clean": "none",
+        "deskew": false,
+        "rotate": false,
+        "pages": null,
+        "user_args_present": false,
+        "remote_mode": "always",
+        "allow_remote_default": true,
+        "acl_flag": "true",
+        "acl_endpoint": "http://ocr-mock:8080"
+      },
+      "versions": {
+        "django": "5.2.17",
+        "celery": "5.6.3",
+        "httpx": "0.28.1",
+        "ocrmypdf": "17.12.1",
+        "Pillow": "12.3.0",
+        "paperless-ocr-acl": "0.1.0"
+      },
+      "ocr_health": {
+        "contract_version": "1",
+        "engine": "ocrmypdf-tesseract",
+        "engine_version": "16.7.0",
+        "ready": true,
+        "status": "ok"
+      },
+      "services": [
+        {
+          "service": "broker",
+          "image": "docker.io/valkey/valkey:9-alpine@sha256:48332870af354a799964c0012ae1194a0bf2bf894eb508f945810596dc2d8d11",
+          "image_id": "sha256:48332870af354a799964c0012ae1194a0bf2bf894eb508f945810596dc2d8d11",
+          "health": "healthy",
+          "state": "running",
+          "volumes": []
+        },
+        {
+          "service": "db",
+          "image": "docker.io/postgres:16-alpine@sha256:cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685",
+          "image_id": "sha256:cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685",
+          "health": "healthy",
+          "state": "running",
+          "volumes": [
+            "paperless-ocr-test04-20261101-1383b4602a-tesseract-v2-db"
+          ]
+        },
+        {
+          "service": "ocr-mock",
+          "image": "test04-20261101-1383b4602a-ocr:tesseract",
+          "image_id": "sha256:45901a18391dd0ef6348d30e24acb2bd98a86e2c34eb1362438fc9248732f278",
+          "health": "healthy",
+          "state": "running",
+          "volumes": []
+        },
+        {
+          "service": "paperless",
+          "image": "test04-20261101-1383b4602a-paperless:current",
+          "image_id": "sha256:54464a032c4afddae2be3a26384800ebccb8344d37ab14336a9b4146f5a669db",
+          "health": "healthy",
+          "state": "running",
+          "volumes": [
+            "paperless-ocr-test04-20261101-1383b4602a-tesseract-v2-data",
+            "paperless-ocr-test04-20261101-1383b4602a-tesseract-v2-export",
+            "paperless-ocr-test04-20261101-1383b4602a-tesseract-v2-media",
+            "paperless-ocr-test04-20261101-1383b4602a-tesseract-v2-consume"
+          ]
+        }
+      ],
+      "duration_seconds": 37.225
+    },
+    "e2e_remote_after_restore": {
+      "status": "aprovado",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "duration_seconds": 20.264
+    },
+    "ui_prepare": {
+      "status": "pendente",
+      "url": "http://127.0.0.1:32773",
+      "synthetic_fixture": "tmp\\test04-20261101-1383b4602a\\test04-ui.png",
+      "duration_seconds": 4.962
+    },
+    "integrity_audit": {
+      "status": "aprovado",
+      "documents_checked": 5,
+      "evidence": "integrity-audit.json",
+      "duration_seconds": 6.564
+    },
+    "infra02_runner": {
+      "status": "não executado por dependência",
+      "exit_code": 2,
+      "duration_seconds": 0.779,
+      "rejection_observed": true,
+      "runner": "../ocr/scripts/test-ocr.sh --suite integration --engine tesseract --env-file <empty disposable file>",
+      "runner_sha256": "b99c7abaa00b678533abd0ab51105b853b61b662660c62b962d71dd1adfc2d16",
+      "reason": "INFRA-02 rejects the real integration target before pytest; direct existing Paperless target was used as documented in poc/README.md"
+    },
+    "ui_smoke": {
+      "status": "não executado por dependência",
+      "reason": "Browser access host unavailable; native Edge get_window failed with 'Computer Use app approval timed out'. No UI login/upload/search was performed.",
+      "ui_validated": false,
+      "observed_tool_error": "Computer Use app approval timed out"
+    },
+    "integrated_failure_scenarios": {
+      "status": "não executado por dependência",
+      "reason": "No integrated fault-injection scenario exists in tests/integration. Existing focused test_remote_failure_does_not_fall_back_to_local ran; no missing test task was implemented.",
+      "required_if_present": true,
+      "existing_integrated_targets": 0
+    }
+  },
+  "identification": {
+    "paperless_commit": "cb021c2fecd5572346bbb17627b1362e456f16f9",
+    "ocr_commit": "87995a610d698af8cc2e1ca4e503cbb1ace112b2",
+    "paperless_local_changes": [
+      "M poc/README.md",
+      " M scripts/tests/test_ocr_infrastructure.py",
+      " M src/documents/tests/test_consumer.py",
+      " M tests/integration/support/ocr_e2e_worker.py",
+      " M tests/integration/test_ocr_acl_e2e.py",
+      "?? poc/TEST-03.md",
+      "?? scripts/tests/test_ocr_e2e.py",
+      "?? src/documents/tests/test_ocr_permissions.py",
+      "?? test-results/",
+      "?? tests/integration/conftest.py",
+      "?? tests/integration/pytest.ini",
+      "?? tests/integration/support/ocr_e2e_harness.py",
+      "?? tests/integration/support/ocr_e2e_permissions_worker.py",
+      "?? tests/integration/support/ocr_e2e_real_worker.py",
+      "?? tests/integration/support/ocr_e2e_runtime.py",
+      "?? tests/integration/test_ocr_acl_permissions_e2e.py",
+      "?? tests/integration/test_ocr_acl_real_e2e.py"
+    ],
+    "ocr_local_changes": [
+      "M .gitignore",
+      " M README.md",
+      " M docs/evidence/README.md",
+      " M docs/testing/reproduzir-poc.md",
+      " M packages/paperless-ocr-acl/tests/test_acl_parser.py",
+      " M packages/paperless-ocr-acl/tests/test_acl_real.py",
+      " M scripts/ocr_test_support.py",
+      " M scripts/test-ocr.sh",
+      " M scripts/tests/test_runners.py",
+      " M services/ocr-mock/server.py",
+      " M services/ocr-mock/tests/test_engine.py",
+      " M services/ocr-mock/tests/test_engine_real.py",
+      " M services/ocr-mock/tests/test_server.py",
+      "?? docs/evidence/test02-results.json",
+      "?? docs/testing/TEST-02.md",
+      "?? docs/testing/TEST-03.md",
+      "?? packages/paperless-ocr-acl/tests/test_acl_validation.py",
+      "?? services/ocr-mock/tests/fixtures/",
+      "?? services/ocr-mock/tests/http_support.py",
+      "?? services/ocr-mock/tests/ocr_corpus.py",
+      "?? services/ocr-mock/tests/test_corpus.py",
+      "?? services/ocr-mock/tests/test_http_contract.py",
+      "?? services/ocr-mock/tests/test_lifecycle.py",
+      "?? services/ocr-mock/tests/test_process.py"
+    ],
+    "docker_client": "29.4.3",
+    "docker_server": "29.4.3",
+    "compose": "5.1.3",
+    "projects": {
+      "mock": {
+        "PAPERLESS_OCR_POC_PROJECT_NAME": "paperless-ocr-test04-20261101-1383b4602a-mock",
+        "PAPERLESS_OCR_POC_VOLUME_NAMESPACE": "paperless-ocr-test04-20261101-1383b4602a-mock-v2",
+        "PAPERLESS_OCR_POC_HOST_PORT": "0",
+        "PAPERLESS_OCR_POC_URL": "http://127.0.0.1",
+        "url": "http://127.0.0.1:32772"
+      },
+      "tesseract": {
+        "PAPERLESS_OCR_POC_PROJECT_NAME": "paperless-ocr-test04-20261101-1383b4602a-tesseract",
+        "PAPERLESS_OCR_POC_VOLUME_NAMESPACE": "paperless-ocr-test04-20261101-1383b4602a-tesseract-v2",
+        "PAPERLESS_OCR_POC_HOST_PORT": "0",
+        "PAPERLESS_OCR_POC_URL": "http://127.0.0.1",
+        "url": "http://127.0.0.1:32773"
+      }
+    }
+  },
+  "dependencies": {
+    "DEV-01": "integrated Paperless/ACL; current source validated by focused suite and E2E",
+    "INFRA-01": "integration Compose present; new projects required",
+    "INFRA-02": "blocked: OCR scripts/test-ocr.sh rejects integration/tesseract unconditionally; existing pytest target used directly per poc/README.md",
+    "TEST-01": "real target and harness present as local uncommitted changes",
+    "TEST-03": "present as local changes; historical failure is not evidence for this run; rerun required"
+  },
+  "focused_results": {
+    "exit_code": 0,
+    "wall_seconds": 29.632,
+    "tests": 123,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "duration_seconds": 16.931
+  },
+  "stage_attempts": {
+    "build_current_candidate": [
+      {
+        "status": "reprovado",
+        "error": "[WinError 183] Não é possível criar um arquivo já existente: 'D:\\\\allis\\\\Documents\\\\Jala_Atividades\\\\Semestre 6\\\\Módulo 3\\\\DS6\\\\Códigos\\\\Grupo\\\\paperless\\\\tmp\\\\test04-20261101-1383b4602a\\\\acl-context\\\\src\\\\paperless_ocr_acl'",
+        "duration_seconds": 0.0
+      }
+    ],
+    "focused": [
+      {
+        "status": "reprovado",
+        "error": "Focused suite failed; see focused/console.log",
+        "duration_seconds": 29.964
+      },
+      {
+        "status": "reprovado",
+        "error": "Focused suite failed; see focused/console.log",
+        "duration_seconds": 33.744
+      },
+      {
+        "status": "reprovado",
+        "error": "Focused suite failed; see focused/console.log",
+        "duration_seconds": 32.505
+      }
+    ],
+    "e2e_mock": [
+      {
+        "status": "reprovado",
+        "error": "e2e-mock failed; see e2e-mock/console.log",
+        "duration_seconds": 12.034
+      }
+    ],
+    "rollback": [
+      {
+        "status": "reprovado",
+        "error": "Traceback (most recent call last):\n  File \"<stdin>\", line 11, in <module>\nAssertionError\n",
+        "duration_seconds": 33.754
+      },
+      {
+        "status": "reprovado",
+        "error": "Local parser event missing",
+        "duration_seconds": 55.257
+      }
+    ],
+    "restore_remote": [
+      {
+        "status": "aprovado",
+        "application_configuration_id": 1,
+        "persisted_overrides": {
+          "mode": null,
+          "language": null,
+          "output_type": null,
+          "remote_ocr_mode": null,
+          "archive_file_generation": null,
+          "unpaper_clean": null,
+          "deskew": null,
+          "rotate_pages": null,
+          "pages": null
+        },
+        "effective": {
+          "mode": "auto",
+          "language": "por+eng",
+          "output_type": "pdf",
+          "archive_file_generation": "auto",
+          "clean": "none",
+          "deskew": false,
+          "rotate": false,
+          "pages": null,
+          "user_args_present": false,
+          "remote_mode": "always",
+          "allow_remote_default": true,
+          "acl_flag": "true",
+          "acl_endpoint": "http://ocr-mock:8080"
+        },
+        "versions": {
+          "django": "5.2.17",
+          "celery": "5.6.3",
+          "httpx": "0.28.1",
+          "ocrmypdf": "17.12.1",
+          "Pillow": "12.3.0",
+          "paperless-ocr-acl": "0.1.0"
+        },
+        "ocr_health": {
+          "contract_version": "1",
+          "engine": "ocrmypdf-tesseract",
+          "engine_version": "16.7.0",
+          "ready": true,
+          "status": "ok"
+        },
+        "services": [
+          {
+            "service": "broker",
+            "image": "docker.io/valkey/valkey:9-alpine@sha256:48332870af354a799964c0012ae1194a0bf2bf894eb508f945810596dc2d8d11",
+            "image_id": "sha256:48332870af354a799964c0012ae1194a0bf2bf894eb508f945810596dc2d8d11",
+            "health": "healthy",
+            "state": "running",
+            "volumes": []
+          },
+          {
+            "service": "db",
+            "image": "docker.io/postgres:16-alpine@sha256:cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685",
+            "image_id": "sha256:cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685",
+            "health": "healthy",
+            "state": "running",
+            "volumes": [
+              "paperless-ocr-test04-20261101-1383b4602a-tesseract-v2-db"
+            ]
+          },
+          {
+            "service": "ocr-mock",
+            "image": "test04-20261101-1383b4602a-ocr:tesseract",
+            "image_id": "sha256:45901a18391dd0ef6348d30e24acb2bd98a86e2c34eb1362438fc9248732f278",
+            "health": "healthy",
+            "state": "running",
+            "volumes": []
+          },
+          {
+            "service": "paperless",
+            "image": "test04-20261101-1383b4602a-paperless:current",
+            "image_id": "sha256:54464a032c4afddae2be3a26384800ebccb8344d37ab14336a9b4146f5a669db",
+            "health": "healthy",
+            "state": "running",
+            "volumes": [
+              "paperless-ocr-test04-20261101-1383b4602a-tesseract-v2-media",
+              "paperless-ocr-test04-20261101-1383b4602a-tesseract-v2-consume",
+              "paperless-ocr-test04-20261101-1383b4602a-tesseract-v2-data",
+              "paperless-ocr-test04-20261101-1383b4602a-tesseract-v2-export"
+            ]
+          }
+        ],
+        "duration_seconds": 37.769
+      },
+      {
+        "status": "aprovado",
+        "application_configuration_id": 1,
+        "persisted_overrides": {
+          "mode": null,
+          "language": null,
+          "output_type": null,
+          "remote_ocr_mode": null,
+          "archive_file_generation": null,
+          "unpaper_clean": null,
+          "deskew": null,
+          "rotate_pages": null,
+          "pages": null
+        },
+        "effective": {
+          "mode": "auto",
+          "language": "por+eng",
+          "output_type": "pdf",
+          "archive_file_generation": "auto",
+          "clean": "none",
+          "deskew": false,
+          "rotate": false,
+          "pages": null,
+          "user_args_present": false,
+          "remote_mode": "always",
+          "allow_remote_default": true,
+          "acl_flag": "true",
+          "acl_endpoint": "http://ocr-mock:8080"
+        },
+        "versions": {
+          "django": "5.2.17",
+          "celery": "5.6.3",
+          "httpx": "0.28.1",
+          "ocrmypdf": "17.12.1",
+          "Pillow": "12.3.0",
+          "paperless-ocr-acl": "0.1.0"
+        },
+        "ocr_health": {
+          "contract_version": "1",
+          "engine": "ocrmypdf-tesseract",
+          "engine_version": "16.7.0",
+          "ready": true,
+          "status": "ok"
+        },
+        "services": [
+          {
+            "service": "broker",
+            "image": "docker.io/valkey/valkey:9-alpine@sha256:48332870af354a799964c0012ae1194a0bf2bf894eb508f945810596dc2d8d11",
+            "image_id": "sha256:48332870af354a799964c0012ae1194a0bf2bf894eb508f945810596dc2d8d11",
+            "health": "healthy",
+            "state": "running",
+            "volumes": []
+          },
+          {
+            "service": "db",
+            "image": "docker.io/postgres:16-alpine@sha256:cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685",
+            "image_id": "sha256:cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685",
+            "health": "healthy",
+            "state": "running",
+            "volumes": [
+              "paperless-ocr-test04-20261101-1383b4602a-tesseract-v2-db"
+            ]
+          },
+          {
+            "service": "ocr-mock",
+            "image": "test04-20261101-1383b4602a-ocr:tesseract",
+            "image_id": "sha256:45901a18391dd0ef6348d30e24acb2bd98a86e2c34eb1362438fc9248732f278",
+            "health": "healthy",
+            "state": "running",
+            "volumes": []
+          },
+          {
+            "service": "paperless",
+            "image": "test04-20261101-1383b4602a-paperless:current",
+            "image_id": "sha256:54464a032c4afddae2be3a26384800ebccb8344d37ab14336a9b4146f5a669db",
+            "health": "healthy",
+            "state": "running",
+            "volumes": [
+              "paperless-ocr-test04-20261101-1383b4602a-tesseract-v2-data",
+              "paperless-ocr-test04-20261101-1383b4602a-tesseract-v2-export",
+              "paperless-ocr-test04-20261101-1383b4602a-tesseract-v2-media",
+              "paperless-ocr-test04-20261101-1383b4602a-tesseract-v2-consume"
+            ]
+          }
+        ],
+        "duration_seconds": 40.035
+      }
+    ],
+    "e2e_remote_after_restore": [
+      {
+        "status": "aprovado",
+        "tests": 1,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "duration_seconds": 23.561
+      },
+      {
+        "status": "aprovado",
+        "tests": 1,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "duration_seconds": 22.621
+      }
+    ],
+    "integrity_audit": [
+      {
+        "status": "reprovado",
+        "error": "Traceback (most recent call last):\n  File \"<stdin>\", line 14, in <module>\nAssertionError\n",
+        "duration_seconds": 3.725
+      }
+    ]
+  },
+  "integration_results": {
+    "e2e-mock": {
+      "exit_code": 0,
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "duration_seconds": 15.172
+    },
+    "e2e-tesseract": {
+      "exit_code": 0,
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "duration_seconds": 19.839
+    },
+    "permissions": {
+      "exit_code": 1,
+      "tests": 1,
+      "failures": 1,
+      "errors": 0,
+      "skipped": 0,
+      "duration_seconds": 35.472
+    },
+    "e2e-remote-after-restore": {
+      "exit_code": 0,
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "duration_seconds": 19.233
+    }
+  },
+  "validation_finished_at": "2026-11-01T15:25:44.969784+00:00",
+  "secret_scan": {
+    "status": "aprovado",
+    "matching_files": [],
+    "scope": "generated DB password, Django key, OCR token and UI password; no values persisted"
+  },
+  "cleanup": {
+    "mock": {
+      "credentials_invalidated": true,
+      "containers_removed_volumes_retained": true
+    },
+    "tesseract": {
+      "credentials_invalidated": true,
+      "containers_removed_volumes_retained": true
+    }
+  },
+  "finished_at": "2026-11-01T15:28:51.406856+00:00",
+  "explicit_selection_skips": [],
+  "final_test_reports": [
+    {
+      "path": "focused/junit.xml",
+      "tests": 123,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "duration_seconds": 16.931
+    },
+    {
+      "path": "e2e-mock/junit.xml",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "duration_seconds": 15.172
+    },
+    {
+      "path": "e2e-tesseract/junit.xml",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "duration_seconds": 19.839
+    },
+    {
+      "path": "permissions/junit.xml",
+      "tests": 1,
+      "failures": 1,
+      "errors": 0,
+      "skipped": 0,
+      "duration_seconds": 35.472
+    },
+    {
+      "path": "e2e-remote-after-restore/junit.xml",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "duration_seconds": 19.233
+    },
+    {
+      "path": "rollback-junit.xml",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "duration_seconds": 58.48
+    }
+  ],
+  "final_test_totals": {
+    "tests": 128,
+    "failures": 1,
+    "errors": 0,
+    "skipped": 0,
+    "scope": "final attempts only; includes one manual rollback case; excludes dependency JUnit and historical/harness attempts"
+  },
+  "scenario_ids": [
+    {
+      "scenario": "mock",
+      "task_id": "7396b3ea-ab78-4c51-b161-725e3b1cc691",
+      "document_id": 1,
+      "operation_id": "0b721cae-95e0-4b2a-b647-c1d5aa792b78",
+      "engine": "ocr-mock",
+      "archive_sha256": null,
+      "validation_failures": []
+    },
+    {
+      "scenario": "tesseract",
+      "task_id": "88529a78-9e0d-44dd-86de-08f24030ebdc",
+      "document_id": 1,
+      "operation_id": "e860a6e0-e419-49ce-9597-0344a6265806",
+      "engine": "ocrmypdf-tesseract",
+      "archive_sha256": "592717a1934fb47df8af604850a9b8cf8fd6465873642349548875b5caf6da1b",
+      "validation_failures": []
+    },
+    {
+      "scenario": "permissions",
+      "task_id": "ceefaedb-91ab-409b-b05a-2835cfef07e5",
+      "document_id": 2,
+      "operation_id": "27fe9534-7f84-44fe-b314-b6728fbcdd71",
+      "engine": "ocrmypdf-tesseract",
+      "archive_sha256": "ae9feb42e6f361e564f4095268b6310fd3a30e5a1dac87c67fac773c4516cab1",
+      "validation_failures": [
+        "GRANTED_HTTP_BODY_SEARCH_MISSING"
+      ]
+    },
+    {
+      "scenario": "tesseract_after_restore",
+      "task_id": "8e605fd5-be4d-4866-9096-ab8129cf594f",
+      "document_id": 8,
+      "operation_id": "10e77101-a40d-43e6-a88c-569748b0c6d2",
+      "engine": "ocrmypdf-tesseract",
+      "archive_sha256": "f8d58b381bd87915d1e37bd21c81b08a9fc7b72306ad2dba92489deb38f4d7ec",
+      "validation_failures": []
+    },
+    {
+      "scenario": "rollback",
+      "task_id": "fe5d9586-cb98-4bed-b982-f6d271ceab6e",
+      "document_id": 7,
+      "operation_id": null,
+      "archive_sha256": "2cbafd37cbd0d52416ca37c722d2f66715a054763e2b12fd239844ed6d3b6c32"
+    }
+  ],
+  "conclusions": {
+    "real_paperless_acl_tesseract_persistence_search_passed": true,
+    "local_rollback_passed": true,
+    "ui_actually_validated": false,
+    "permissions_passed": false
+  },
+  "limitations": [
+    "TEST-03 object-view grant: updated local index contains document, HTTP content search remains empty after 10 seconds; defect not fixed.",
+    "INFRA-02 OCR runner still rejects Tesseract. HTTP integration used existing direct pytest targets; this does not approve the full CI runner.",
+    "UI not operated: browser host unavailable and native application access approval timed out.",
+    "Focused dependencies supplied by existing cached local test image, not a fresh uv --frozen install; exact image ID and package versions recorded.",
+    "Legacy raster parser persists document.page_count=null for PNG; generated PDF independently validated as exactly one renderable page.",
+    "No distributed rollback, cancellation/migration of already-started remote jobs, cross-store atomicity or workflow/signal deduplication claims.",
+    "Existing test helpers delete their synthetic identities after assertions; owner checks were observed before that cleanup.",
+    "No integrated fault-injection targets exist; only the existing focused failure checks were run."
+  ],
+  "test_dependency_image": {
+    "tag": "paperless-test03-tests:local",
+    "id": "sha256:cfbdbd0980d26d13b34f5601312dceadffea7ba1a323a24fb0887eeb26891d00",
+    "versions": {
+      "python": "3.14.8 (main, Oct  1 2026, 21:39:21) [GCC 14.2.0]",
+      "packages": {
+        "pytest": "9.1.1",
+        "pytest-django": "4.14.0",
+        "pytest-mock": "3.17.0",
+        "pytest-env": "1.8.4",
+        "Faker": "40.44.0",
+        "django": "5.2.17",
+        "celery": "5.6.3",
+        "httpx": "0.28.1",
+        "ocrmypdf": "17.12.1",
+        "Pillow": "12.3.0"
+      }
+    }
+  },
+  "source_changes_during_test04": {
+    "paperless": [
+      {
+        "path": "tests/integration/support/ocr_e2e_worker.py",
+        "before": "668e43bff6eec51b664167c4739712711d51f26d30598cc00efdf319e8e92e7e",
+        "after": "13d0db6647b4a225d10e7da60b3bbd242143965c25ddca2ec1323715070fa71c"
+      },
+      {
+        "path": "scripts/tests/test_ocr_e2e.py",
+        "before": "b10492daecdd9e10beb20d179ef77c28d6472eeb81a13bfcd0695ed9c604461c",
+        "after": "b3be10a03e2523552cf0ce800faa93387e71e619f585df5ce1385811aab40ecf"
+      },
+      {
+        "path": "scripts/tests/test_ocr_infrastructure.py",
+        "before": "82debbe69cd1388812f7d9e77e8cf973c7f39d9213c58f806a7dad53cb5fc48e",
+        "after": "51900f4a078f6905f80c6ea40edec99777e838c837310fc0d1187a76536519f5"
+      }
+    ],
+    "ocr": []
+  },
+  "consolidated_at": "2026-11-01T15:29:20.801566+00:00",
+  "elapsed_wall_seconds": 1690.374
+}
