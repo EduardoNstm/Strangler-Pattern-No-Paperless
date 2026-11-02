@@ -1,16 +1,21 @@
 stages:
   - test
 
-# Runners Linux provisionados externamente. Não inicia DinD nem monta docker.sock.
-# ocr-docker: Bash, Git, Python >= 3.11, Docker daemon/Buildx acessíveis ao usuário.
-# ocr-linux: Bash, Git, Python do lockfile, uv e dependências nativas Paperless
-# (incluindo libmagic). Tesseract requer ocrmypdf, tesseract (eng/por),
-# pdftotext, pdfinfo, gs e convert. O runner verifica antes do pytest, sem instalar.
+default:
+  image:
+    name: "$OCR_CI_JOB_IMAGE"
+    entrypoint: [""]
+
+# Docker executor: OCR_CI_JOB_IMAGE must reference the published CI image.
+# Build recipe and local runner configuration: docs/testing/ci-docker-executor.md.
+# ocr-docker additionally needs daemon access and shared /builds paths configured
+# by the administrator. No DinD or privileged mode is enabled by this YAML.
 # Configure PAPERLESS_CI_REPOSITORY_URL e PAPERLESS_CI_REVISION (SHA completo).
 # Para repositório privado, autorize CI_JOB_TOKEN no GitLab fora desta task.
 
 variables:
   GIT_DEPTH: "1"
+  GIT_CLONE_PATH: "$CI_BUILDS_DIR/$CI_CONCURRENT_ID/$CI_PROJECT_PATH"
 
 .ocr-reports:
   stage: test
