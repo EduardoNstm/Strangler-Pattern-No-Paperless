@@ -241,12 +241,26 @@ def compose_check(env):
     print("[PASS] Configuração Compose validada; valores omitidos.", flush=True)
 
 
-def focused(env):
-    version = checked(["uv", "--version"], env)
-    if not version.startswith("uv 0.11.11 "):
+def check_toolchain(env):
+    try:
+        version = checked(["uv", "--version"], env)
+    except (ConfigurationError, OSError, subprocess.TimeoutExpired):
+        raise ConfigurationError("Pré-requisito uv: requerido 0.11.11; observado indisponível.") from None
+    if not re.match(r"^uv 0\.11\.11(?:\s|$)", version):
         raise ConfigurationError(
-            "O runner deve fornecer uv 0.11.11 e Python 3.14.8, além das bibliotecas nativas do Paperless.",
+            f"Pré-requisito uv: requerido 0.11.11; observado {version[:100]}.",
         )
+    try:
+        interpreter = checked(["uv", "python", "find", "3.14.8"], env)
+        observed = checked([interpreter, "-c", "import platform; print(platform.python_version())"], env)
+    except (ConfigurationError, OSError):
+        raise ConfigurationError("Pré-requisito Python: requerido 3.14.8; observado indisponível (downloads desabilitados).") from None
+    if observed != "3.14.8":
+        raise ConfigurationError(f"Pré-requisito Python: requerido 3.14.8; observado {observed[:100]}.")
+
+
+def focused(env):
+    check_toolchain(env)
     ocr = Path(env["OCR_REPO"])
     env["PYTHONPATH"] = os.pathsep.join((str(ocr / "scripts"), str(ROOT / "src")))
     report = str(Path(env["OCR_REPORTS_DIR"]) / "focused/junit.xml")
@@ -271,6 +285,7 @@ def focused(env):
         "--color=no",
         "-v",
         str(ROOT / "src/documents/tests/test_consumer.py") + "::TestConsumerACL",
+        str(ROOT / "src/documents/tests/test_ocr_permissions.py"),
         str(ROOT / "src/paperless/tests/test_ocr_config.py"),
         str(ROOT / "src/paperless/tests/test_remote_ocr_config.py"),
         str(ROOT / "scripts/tests"),
@@ -279,35 +294,67 @@ def focused(env):
     return result.returncode
 
 
-def write_result(env, job, status, duration, commits):
+def junit_counts(root):
+    if root.tag == "testsuite":
+        return {name: int(root.get(name, "0")) for name in ("tests", "failures", "errors", "skipped")}
+    if root.tag != "testsuites":
+        raise ConfigurationError("Raiz de relatório JUnit inválida.")
+    counts = dict.fromkeys(("tests", "failures", "errors", "skipped"), 0)
+    for child in root:
+        for name, value in junit_counts(child).items():
+            counts[name] += value
+    return counts
+
+
+def write_result(env, job, status, duration, commits, stage="unknown"):
     reports = Path(env["OCR_REPORTS_DIR"])
     images = {"paperless_base": BASE_IMAGE, "broker": BROKER_IMAGE, "db": DB_IMAGE}
-    for path in reports.glob("run-*/work/compose.runner.json"):
-        override = json.loads(path.read_text(encoding="utf-8"))
-        for service, definition in override["services"].items():
-            images[service] = definition["image"]
+    runner_results = []
+    for path in reports.glob("run-*/integration/summary.json"):
+        result = json.loads(path.read_text(encoding="utf-8"))
+        images.update(result.get("images", {}))
+        runner_results.append({"path": path.relative_to(reports).as_posix(), **{
+            key: result.get(key) for key in ("stage", "exit_code", "selected_targets", "collected", "tests_executed", "target_results")
+        }})
+        if not status and result.get("exit_code"):
+            status = result["exit_code"]
     summary = {
         "job": job,
-        "exit_code": status,
+        "stage": stage,
         "duration_seconds": round(duration, 3),
         **commits,
         "engine": env["OCR_ENGINE"],
         "project": env["PAPERLESS_OCR_POC_PROJECT_NAME"],
         "namespace": env["PAPERLESS_OCR_POC_VOLUME_NAMESPACE"],
         "images": images,
+        "runner_results": runner_results,
     }
     summary["test_reports"] = []
-    for report in sorted(reports.glob("**/junit.xml")):
+    # The synthetic CI infrastructure case is deliberately excluded here.
+    for report in sorted([*reports.glob("focused/junit.xml"), *reports.glob("run-*/integration/junit.xml")]):
         suite = ET.parse(report).getroot()
+        observed = junit_counts(suite)
+        cases = list(suite.iter("testcase"))
+        executed = (sum(not case.get("name", "").endswith(".collection") for case in cases)
+                    if cases else int(suite.get("collected", str(observed["tests"]))))
         summary["test_reports"].append(
             {
                 "path": report.relative_to(reports).as_posix(),
-                **{
-                    name: int(suite.get(name, "0"))
-                    for name in ("tests", "failures", "errors", "skipped")
-                },
+                **observed,
+                "collected": int(suite.get("collected", str(observed["tests"]))),
+                "executed": executed,
             },
         )
+    counts = summary["test_reports"]
+    summary["tests_executed"] = sum(item["executed"] for item in counts)
+    if not status and job != "compose" and (
+        not counts or any(item["tests"] == 0 or item["failures"] or item["errors"] for item in counts)
+        or (env["OCR_ENGINE"] == "tesseract" and any(item["skipped"] for item in counts))
+    ):
+        status = 2
+        summary["stage"] = "test-reports"
+    summary["exit_code"] = status
+    summary["infrastructure_report"] = "ci-junit.xml"
     (reports / "ci-summary.json").write_text(
         json.dumps(summary, indent=2) + "\n",
         encoding="utf-8",
@@ -336,6 +383,7 @@ def write_result(env, job, status, duration, commits):
         encoding="utf-8",
         xml_declaration=True,
     )
+    return status
 
 
 def main():
@@ -345,9 +393,11 @@ def main():
     started = time.monotonic()
     env = None
     status = 2
+    stage = "environment"
     commits = {"paperless_commit": "unavailable", "ocr_commit": "unavailable"}
     try:
         env = environment()
+        stage = "checkout"
         commits["paperless_commit"] = checked(["git", "rev-parse", "HEAD"], env)
         if commits["paperless_commit"] != env.get("CI_COMMIT_SHA"):
             raise ConfigurationError(
@@ -361,21 +411,23 @@ def main():
                 )
         print(f"[INFO] Paperless SHA={commits['paperless_commit']}", flush=True)
         if args.job == "compose":
+            stage = "toolchain"
+            check_toolchain(env)
+            stage = "compose"
             compose_check(env)
             status = 0
         elif args.job == "focused":
+            stage = "focused"
             status = focused(env)
         else:
-            if not checked(["uv", "--version"], env).startswith("uv 0.11.11 "):
-                raise ConfigurationError(
-                    "O runner Docker deve fornecer uv 0.11.11 e Python 3.14.8.",
-                )
+            stage = "toolchain"
+            check_toolchain(env)
+            stage = "integration"
             result = subprocess.run(
                 ["bash", str(ROOT / "scripts/test-ocr-integration.sh")],
                 env=env,
                 cwd=ROOT,
                 check=False,
-                timeout=2500,
             )
             status = result.returncode
     except ConfigurationError as error:
@@ -388,8 +440,8 @@ def main():
     finally:
         if env is not None:
             try:
-                write_result(env, args.job, status, time.monotonic() - started, commits)
-            except (OSError, ValueError, KeyError, ET.ParseError):
+                status = write_result(env, args.job, status, time.monotonic() - started, commits, stage)
+            except (ConfigurationError, OSError, ValueError, KeyError, ET.ParseError):
                 print(
                     "[FAIL] Não foi possível concluir os artifacts controlados.",
                     file=sys.stderr,

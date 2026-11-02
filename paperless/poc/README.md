@@ -114,7 +114,7 @@ python -m pytest -c tests/integration/pytest.ini tests/integration/test_ocr_acl_
 
 # Cenário real: requer Compose previamente construído/iniciado com Tesseract.
 $env:OCR_ENGINE = 'tesseract'
-python -m pytest -c tests/integration/pytest.ini tests/integration/test_ocr_acl_real_e2e.py -v
+python -m pytest -c tests/integration/pytest.ini tests/integration/test_ocr_acl_real_e2e.py tests/integration/test_ocr_acl_permissions_e2e.py -v
 ```
 
 Use projetos e namespaces distintos para manter ambos os motores disponíveis.
@@ -165,12 +165,70 @@ preservação de owner, arquivos protegidos, busca pelo corpo reconhecido e
 concessão/revogação de `view_document` no objeto. Usa a mesma infraestrutura
 isolada do alvo real e não concede staff ou superuser.
 
-O runner INFRA-02 inspecionado em `OCR_REPO/scripts/test-ocr.sh` ainda rejeita
-`integration/tesseract` incondicionalmente antes do pytest. Até ele selecionar
-este novo alvo, use o comando pytest direto acima sobre o Compose iniciado.
-Essa dependência permanece no repositório OCR; a TEST-01 altera apenas Paperless.
+O runner `OCR_REPO/scripts/test-ocr.sh` seleciona o alvo mock para `mock` e os
+dois alvos real/permissões para `tesseract`. Usa a configuração pytest de
+integração, valida os helpers antes do startup e compartilha o override Compose
+entre build, execução e encerramento. O contexto de build da ACL contém somente
+o `pyproject.toml` e os módulos Python exigidos pelo Dockerfile, conferidos com o
+checkout, sem copiar caches ou credenciais.
 O E2E valida o percurso HTTP/backend. A demonstração visual pela UI pertence à
 etapa de entrega.
+
+## Runner mantido e CI
+
+O wrapper delega seleção, build e relatórios ao OCR. Em Linux/macOS/WSL2:
+
+```bash
+OCR_REPO=/work/ocr bash scripts/test-ocr-integration.sh --engine mock
+OCR_REPO=/work/ocr bash scripts/test-ocr-integration.sh --engine tesseract
+```
+
+Não lê `.env` pessoal: gera credenciais, arquivo dotenv vazio exclusivo, projeto,
+namespace e porta livre. Pode receber `--project-name`, `--volume-namespace`,
+`--reports-dir` e `--cleanup`; o namespace deve começar por `PROJETO-`. O runner
+rejeita recursos existentes para impedir senhas novas sobre volumes antigos.
+Recursos locais permanecem após falha por padrão. `--cleanup` e CI tentam encerrar
+somente esse projeto, preservando volumes. Nunca use o runner completo no Windows
+nativo; as regressões rápidas e o harness direto acima são operações distintas.
+
+Pré-requisitos do CI: Bash, Git, GNU timeout, Python **3.14.8**, uv **0.11.11** e
+bibliotecas nativas do Paperless. O CI verifica o interpretador efetivo e a versão
+do uv, sem downloads de Python. `ocr-docker` também exige daemon Docker autorizado,
+Buildx/BuildKit e Compose >= 2.24. Não é necessário instalar ou registrar agentes.
+
+Variáveis externas: `OCR_CI_REPOSITORY_URL` (HTTPS `.git` sem credenciais),
+`OCR_CI_REVISION` (SHA OCR completo compatível) e
+`OCR_CI_ENABLE_TESSERACT=true` para incluir o job real. O SHA obtido é validado;
+não há fallback de branch. Os jobs são `paperless-ocr-compose`,
+`paperless-ocr-focused`, `paperless-ocr-e2e-mock` e, com opt-in,
+`paperless-ocr-e2e-tesseract`. O focused inclui `TestConsumerACL`,
+`test_ocr_permissions.py`, configurações OCR/remotas e testes dos scripts.
+Sem o opt-in Tesseract, o pipeline não valida OCR real. Falhas obrigatórias não
+têm `allow_failure`.
+
+Artifacts permitidos em `tmp/test-results/CI_JOB_ID/`: `ci-summary.json`,
+`ci-junit.xml`, `focused/junit.xml` e
+`run-*/integration/{summary.json,junit.xml}`. O sumário referencia os JUnits
+funcionais, com contagens observadas de raízes `testsuite`/`testsuites`, alvos e
+etapa do runner. O JUnit sintético de infraestrutura é identificado separadamente
+e não soma testes funcionais. Build/health aprovados sem testes não aprovam o job.
+Não publique `work/`, `.env`, contexto ACL, documentos ou logs brutos.
+
+Falha de infraestrutura antes do pytest significa zero testes executados. Uma
+regressão funcional de permissões mantém o job reprovado: registre etapa,
+task/document/operation IDs e o código técnico do console, por exemplo
+`OBJECT_PERMISSION_HTTP_SEARCH_REGRESSION`; não substitua essa verificação por
+uma demonstração manual de busca.
+
+O timeout externo inclui startup e os dois cenários reais com margens de
+recuperação. GNU timeout envia TERM ao grupo; o runner registra interrupção e
+tenta a limpeza selecionada. KILL após 30s limita travamentos e pode impedir a
+finalização dos traps. Não há garantia de limpeza completa após timeout rígido.
+
+Após publicar as revisões pelo processo normal da equipe, valide os YAMLs no CI
+Lint de cada projeto, configure os SHAs cruzados e execute na branch contendo as
+alterações. As tags existentes `ocr-linux`/`ocr-docker` e a autenticação efêmera
+são preservadas. Validação local não substitui a execução dos pipelines.
 
 Para encerrar o projeto selecionado, preservando todos os volumes:
 

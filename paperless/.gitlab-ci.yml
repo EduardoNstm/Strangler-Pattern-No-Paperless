@@ -62,9 +62,9 @@ paperless-ocr-e2e-mock:
   script:
     - python3 scripts/ocr_integration_ci.py integration
 
-# Opt-in preparation only: the inspected OCR runner rejects integration with
-# Tesseract until TEST-01 exists and its real scenario is selected there.
-# This job must fail, rather than substitute the deterministic mock scenario.
+# Enable with OCR_CI_ENABLE_TESSERACT=true: runs both real recognition and
+# ordinary-user permissions through the pinned OCR runner. Both are required.
+# Without this opt-in, this pipeline does not validate real OCR end to end.
 paperless-ocr-e2e-tesseract:
   extends: .ocr-job
   stage: test

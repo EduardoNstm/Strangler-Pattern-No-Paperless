@@ -125,6 +125,10 @@ def integration_compose():
         ],
         env,
     )
+    override = env.get("OCR_E2E_COMPOSE_OVERRIDE")
+    if override:
+        require(Path(override).is_file(), "COMPOSE_OVERRIDE_MISSING")
+        compose[0].extend(["-f", override])
     state = compose_run(compose, ["ps", "--services", "--filter", "status=running"])
     require(
         {"paperless", "db", "broker", "ocr-mock"} <= set(state.stdout.splitlines()),
