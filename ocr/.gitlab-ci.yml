@@ -3,11 +3,12 @@ stages:
 
 default:
   image:
-    name: "$OCR_CI_JOB_IMAGE"
+    name: "registry.gitlab.com/jala-university1/cohort-3/pt.cssd-365.ga.t2.26.m2/sb/grupo2/paperless/ci-tools@sha256:fb82a877c4047d699be4fa8d46490f04f38093e5acda6e033b7c8e7da5efbd20"
     entrypoint: [""]
 
-# Docker executor: OCR_CI_JOB_IMAGE must reference the published CI image.
-# Build recipe and local runner configuration: docs/testing/ci-docker-executor.md.
+# Docker executor: pin the published ci-tools:20261102 image by digest.
+# Build recipe: docker/ci/Dockerfile; runner setup: scripts/configurar-runner-local.ps1.
+# The Paperless registry must allow this project's CI_JOB_TOKEN to pull the image.
 # ocr-docker additionally needs daemon access and shared /builds paths configured
 # by the administrator. No DinD or privileged mode is enabled by this YAML.
 # Configure PAPERLESS_CI_REPOSITORY_URL e PAPERLESS_CI_REVISION (SHA completo).
