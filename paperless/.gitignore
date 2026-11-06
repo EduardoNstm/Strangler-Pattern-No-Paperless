@@ -17,17 +17,17 @@ junit.xml
 
 # Local Python environments and package builds
 .venv/
-/venv/
-/env/
+venv/
+env/
 /build/
 /dist/
 *.egg-info/
 
 # Local credentials and environment overrides
-/.env
-/.env.*
-!/.env.example
-!/.env.*.example
+.env
+.env.*
+!.env.example
+!.env.*.example
 
 # Paperless local runtime data and temporary files
 /data/
