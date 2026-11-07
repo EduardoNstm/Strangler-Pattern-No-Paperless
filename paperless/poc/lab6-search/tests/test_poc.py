@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Suíte de testes automatizados para validação da PoC do Laboratório 6 (Tarefas 1 e 2)."""
+"""Suíte de testes automatizados para validação da PoC do Laboratório 6."""
 
 from __future__ import annotations
 
 import math
 import unittest
+from pathlib import Path
+
+import yaml
 
 from dataset.generate_dataset import EMBEDDING_DIM, embed_text, generate_documents
 from poc_elasticsearch import execute_elasticsearch_poc
@@ -12,6 +15,39 @@ from poc_pgvector import execute_pgvector_poc
 
 
 class TestLab6SearchPoC(unittest.TestCase):
+    def test_openapi_contract_defines_search_and_suggest(self) -> None:
+        contract_path = Path(__file__).parents[1] / "openapi.yaml"
+        with contract_path.open(encoding="utf-8") as contract_file:
+            contract = yaml.safe_load(contract_file)
+
+        self.assertEqual(contract["openapi"], "3.1.0")
+        self.assertEqual(set(contract["paths"]), {"/search", "/suggest"})
+
+        search = contract["paths"]["/search"]["get"]
+        search_parameters = {
+            parameter.get("name")
+            for parameter in search["parameters"]
+            if "name" in parameter
+        }
+        referenced_parameters = {
+            parameter["$ref"].rsplit("/", 1)[-1]
+            for parameter in search["parameters"]
+            if "$ref" in parameter
+        }
+        self.assertTrue({"Query", "SearchMode", "Page", "PageSize"} <= referenced_parameters)
+        self.assertEqual(search_parameters, set())
+        self.assertIn("200", search["responses"])
+        self.assertIn("SearchResponse", contract["components"]["schemas"])
+
+        suggest = contract["paths"]["/suggest"]["get"]
+        suggest_parameters = {
+            parameter.get("name")
+            for parameter in suggest["parameters"]
+            if "name" in parameter
+        }
+        self.assertTrue({"q", "field", "limit"} <= suggest_parameters)
+        self.assertIn("bearerAuth", contract["components"]["securitySchemes"])
+
     def test_dataset_has_75_documents_within_50_to_100_range(self) -> None:
         docs = generate_documents()
         self.assertEqual(len(docs), 75)

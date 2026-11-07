@@ -1,0 +1,428 @@
+openapi: 3.1.0
+info:
+  title: Paperless Search Service API
+  version: 0.1.0
+  description: |
+    Contrato API-first da PoC do serviço de busca do Paperless-ngx.
+    O serviço mantém seu próprio banco PostgreSQL + pgvector e pode apresentar
+    defasagem temporária em relação ao serviço de documentos (consistência eventual).
+  contact:
+    name: Grupo 2 — Jala University
+servers:
+  - url: http://localhost:8081/api/v1
+    description: PoC local
+tags:
+  - name: Search
+    description: Busca textual, semântica e híbrida em documentos autorizados.
+  - name: Suggestions
+    description: Autocompletar sobre metadados autorizados.
+security:
+  - bearerAuth: []
+paths:
+  /search:
+    get:
+      tags: [Search]
+      operationId: searchDocuments
+      summary: Pesquisa documentos
+      description: |
+        Combina texto completo e similaridade vetorial, com filtros estruturados.
+        A autorização é aplicada antes da paginação: somente documentos cujo
+        `owner_id` ou `viewer_ids` contenham o usuário autenticado podem ser retornados.
+        Em modo `hybrid`, os rankings lexical e semântico são combinados por RRF.
+      parameters:
+        - $ref: '#/components/parameters/Query'
+        - $ref: '#/components/parameters/SearchMode'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/DocumentType'
+        - $ref: '#/components/parameters/Correspondent'
+        - $ref: '#/components/parameters/Tags'
+        - $ref: '#/components/parameters/CreatedFrom'
+        - $ref: '#/components/parameters/CreatedTo'
+        - $ref: '#/components/parameters/Highlight'
+      responses:
+        '200':
+          description: Página de resultados ordenada por relevância.
+          headers:
+            X-Search-Index-Version:
+              $ref: '#/components/headers/IndexVersion'
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResponse'
+              examples:
+                hybridSearch:
+                  summary: Busca híbrida com realce
+                  value:
+                    query: banco de dados por serviço busca semântica
+                    mode: hybrid
+                    page: 1
+                    page_size: 20
+                    total: 2
+                    total_pages: 1
+                    took_ms: 1.44
+                    index_version: 'event-1842'
+                    indexed_at: '2026-11-06T19:26:59Z'
+                    results:
+                      - id: 51
+                        title: 'ADR-006: Padrão Database-per-Service'
+                        correspondent: Equipe de Arquitetura Capstone
+                        document_type: Relatório Técnico
+                        tags: [arquitetura, microsservicos, busca]
+                        created: '2026-06-07'
+                        score: 0.032787
+                        highlights:
+                          content:
+                            - '...<mark>banco de dados</mark> por serviço...'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/SearchUnavailable'
+  /suggest:
+    get:
+      tags: [Suggestions]
+      operationId: suggestSearchTerms
+      summary: Sugere termos e metadados para autocompletar
+      description: |
+        Retorna prefixos de títulos, correspondentes, tipos e tags. As sugestões
+        também respeitam as permissões do usuário autenticado para não revelar
+        metadados de documentos sem acesso.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: Prefixo digitado pelo usuário.
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 100
+          example: rece
+        - name: field
+          in: query
+          required: false
+          description: Campo em que procurar; `all` agrega todos os campos suportados.
+          schema:
+            type: string
+            enum: [all, title, correspondent, document_type, tag]
+            default: all
+        - name: limit
+          in: query
+          required: false
+          description: Quantidade máxima de sugestões.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 20
+            default: 10
+        - $ref: '#/components/parameters/DocumentType'
+      responses:
+        '200':
+          description: Sugestões ordenadas por relevância e frequência.
+          headers:
+            X-Search-Index-Version:
+              $ref: '#/components/headers/IndexVersion'
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuggestResponse'
+              example:
+                query: rece
+                took_ms: 0.31
+                suggestions:
+                  - text: Receita Federal do Brasil
+                    field: correspondent
+                    document_count: 5
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/SearchUnavailable'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Query:
+      name: q
+      in: query
+      required: true
+      description: Texto ou pergunta em linguagem natural.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 500
+      example: banco de dados por serviço busca semântica
+    SearchMode:
+      name: mode
+      in: query
+      required: false
+      description: Estratégia de ranking. `hybrid` usa RRF para combinar texto e vetor.
+      schema:
+        type: string
+        enum: [text, semantic, hybrid]
+        default: hybrid
+    Page:
+      name: page
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: page_size
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    DocumentType:
+      name: document_type
+      in: query
+      required: false
+      description: Tipo documental exato.
+      schema:
+        type: string
+        maxLength: 100
+      example: Relatório Técnico
+    Correspondent:
+      name: correspondent
+      in: query
+      required: false
+      description: Correspondente exato.
+      schema:
+        type: string
+        maxLength: 200
+      example: Equipe de Arquitetura Capstone
+    Tags:
+      name: tags
+      in: query
+      required: false
+      description: Uma ou mais tags; repita o parâmetro para enviar várias.
+      style: form
+      explode: true
+      schema:
+        type: array
+        maxItems: 20
+        items:
+          type: string
+          maxLength: 100
+      example: [arquitetura, busca]
+    CreatedFrom:
+      name: created_from
+      in: query
+      required: false
+      description: Data inicial inclusiva.
+      schema:
+        type: string
+        format: date
+    CreatedTo:
+      name: created_to
+      in: query
+      required: false
+      description: Data final inclusiva; deve ser igual ou posterior a `created_from`.
+      schema:
+        type: string
+        format: date
+    Highlight:
+      name: highlight
+      in: query
+      required: false
+      description: Inclui trechos realçados com `<mark>` e `</mark>`.
+      schema:
+        type: boolean
+        default: true
+  headers:
+    IndexVersion:
+      description: Identificador do último evento aplicado ao índice de busca.
+      schema:
+        type: string
+    RequestId:
+      description: Identificador para correlação e diagnóstico.
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    SearchResult:
+      type: object
+      additionalProperties: false
+      required: [id, title, correspondent, document_type, tags, created, score]
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        correspondent:
+          type: string
+        document_type:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        created:
+          type: string
+          format: date
+        score:
+          type: number
+          format: double
+        highlights:
+          type: object
+          description: Trechos já escapados; somente as tags `<mark>` são adicionadas pelo serviço.
+          additionalProperties:
+            type: array
+            items:
+              type: string
+    SearchResponse:
+      type: object
+      additionalProperties: false
+      required:
+        [query, mode, page, page_size, total, total_pages, took_ms, index_version, indexed_at, results]
+      properties:
+        query:
+          type: string
+        mode:
+          type: string
+          enum: [text, semantic, hybrid]
+        page:
+          type: integer
+          minimum: 1
+        page_size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          minimum: 0
+        total_pages:
+          type: integer
+          minimum: 0
+        took_ms:
+          type: number
+          minimum: 0
+        index_version:
+          type: string
+        indexed_at:
+          type: string
+          format: date-time
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/SearchResult'
+    Suggestion:
+      type: object
+      additionalProperties: false
+      required: [text, field, document_count]
+      properties:
+        text:
+          type: string
+        field:
+          type: string
+          enum: [title, correspondent, document_type, tag]
+        document_count:
+          type: integer
+          minimum: 1
+    SuggestResponse:
+      type: object
+      additionalProperties: false
+      required: [query, took_ms, suggestions]
+      properties:
+        query:
+          type: string
+        took_ms:
+          type: number
+          minimum: 0
+        suggestions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Suggestion'
+    Problem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, detail, request_id]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri-reference
+        request_id:
+          type: string
+          format: uuid
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+  responses:
+    BadRequest:
+      description: Parâmetros contraditórios ou consulta inválida.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unauthorized:
+      description: Token ausente, expirado ou inválido.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    ValidationError:
+      description: Um ou mais parâmetros não atendem ao contrato.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    TooManyRequests:
+      description: Limite de requisições excedido.
+      headers:
+        Retry-After:
+          description: Segundos até uma nova tentativa.
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    SearchUnavailable:
+      description: Índice temporariamente indisponível ou reconstruindo.
+      headers:
+        Retry-After:
+          description: Segundos sugeridos até nova tentativa.
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
