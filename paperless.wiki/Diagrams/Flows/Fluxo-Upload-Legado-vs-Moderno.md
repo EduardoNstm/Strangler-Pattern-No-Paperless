@@ -4,7 +4,9 @@
 
 Este documento compõe a **documentação arquitetural oficial** do projeto Capstone de modernização do **Paperless-ngx** (Grupo 2), detalhando visualmente e analiticamente como o fluxo de upload e ingestão de documentos opera em dois contextos:
 1. **Sistema Legado (`As-Is`):** Arquitetura monolítica fortemente acoplada, coordenada por orquestração linear em processo (`ConsumerPlugin`) e subprocessos locais nativos (`Tesseract` / `OCRmyPDF`), complementada por coreografia interna em memória (`Django Signals`).
-2. **Sistema Modernizado (`To-Be`):** Arquitetura distribuída orientada aos princípios do *Twelve-Factor App* e ao padrão *Strangler Fig*, combinando **Orquestração** (no controle transacional do `ConsumerPlugin` e na mediação síncrona/polling da `Anti-Corruption Layer - ACL`) com **Coreografia Orientada a Eventos** (no desacoplamento do upload via filas `default_tasks` / `ocr_jobs` e na indexação textual assíncrona via `search_index_events` consumida pelo Microsserviço de Busca).
+2. **Sistema Modernizado (`To-Be`):** Arquitetura distribuída orientada aos princípios do *Twelve-Factor App* e ao padrão *Strangler Fig*, combinando **Orquestração** (no controle transacional do `ConsumerPlugin` e na mediação síncrona/polling da `Anti-Corruption Layer - ACL`) com **Coreografia Orientada a Eventos** (no desacoplamento do upload via fila `default_tasks` e na indexação textual assíncrona via `search_index_events` consumida pelo Microsserviço de Busca).
+
+> **Estado de implementação.** A ACL e o microsserviço de OCR já existem em código e são exercitados por testes de contrato. O Microsserviço de Busca, a fila `search_index_events` e o armazenamento de objetos são destino arquitetural e ainda não foram implementados. O microsserviço de OCR **não** consome fila: ele é alcançado apenas pelo contrato HTTP da ACL e executa o reconhecimento em thread interna.
 
 ---
 
@@ -14,9 +16,9 @@ Este documento compõe a **documentação arquitetural oficial** do projeto Caps
 | :--- | :--- | :--- | :--- |
 | **Recepção de Upload (`PostDocumentView` / Consumidores de Pasta e E-mail)** | **Coreografia** | Mensageria assíncrona (`Valkey/Redis` — fila `default_tasks`) | Desacopla a borda HTTP do processamento pesado de imagem/CPU. O servidor web grava o arquivo em área temporária (`SCRATCH_DIR`), publica o evento da tarefa e responde imediatamente `200 OK` com o UUID da task. |
 | **Pipeline de Ingestão Documental (`ConsumerPlugin`)** | **Orquestração** | Coordenação sequencial in-process + Transação ACID (`transaction.atomic`) | A criação de um documento exige consistência atômica entre validação de duplicidade (MD5), execução do parser, gravação de metadados/IAM no PostgreSQL e persistência física no armazenamento. Caso ocorra falha, o orquestrador executa rollback completo e limpeza do sandbox. |
-| **Camada Anticorrupção (`paperless-ocr-acl` ↔ Serviço de OCR)** | **Orquestração** | HTTP REST v1 (`POST /v1/ocr-jobs`, Polling `GET` com backoff exponencial, `GET` artefato com validação SHA-256) | O worker de ingestão necessita do texto extraído e do PDF pesquisável antes de concluir a transação relacional do documento. A ACL orquestra o envio multipart com `Idempotency-Key`, gerencia retries em falhas transitórias (`502/503/504`) e aciona fallback controlado quando aplicável. |
+| **Camada Anticorrupção (`paperless-ocr-acl` ↔ Serviço de OCR)** | **Orquestração** | HTTP REST v1 (`POST /v1/ocr-jobs`, Polling `GET` com backoff exponencial, `GET` artefato com validação SHA-256) | O worker de ingestão necessita do texto extraído e do PDF pesquisável antes de concluir a transação relacional do documento. A ACL orquestra o envio multipart com `Idempotency-Key` e gerencia retries em falhas transitórias (`502/503/504`). A escolha entre rota remota e parser legado é anterior à ACL: quem decide é `route_to_acl_if_eligible`, que devolve uma classe de parser ou outra. Depois de selecionada, a ACL não cai para o Tesseract local. |
 | **Indexação de Busca Legada (`document_consumption_finished`)** | **Coreografia (In-Process)** | Eventos em memória (`Django Signals` — padrão *Observer*) | Permite que pós-processamentos (atualização do índice Tantivy local, regras de workflow e notificações) reajam ao término do consumo sem acoplar o código do indexador ao núcleo do `ConsumerPlugin`. |
-| **Indexação de Busca Modernizada (`search_index_events`)** | **Coreografia (Event-Driven)** | Mensageria assíncrona (`Valkey/Redis` — canal de eventos `search_index_events`) | Elimina a contenção de travas de arquivo (*file locks*) do Tantivy no monólito. O monólito apenas publica o evento de documento persistido, e o Microsserviço de Busca consome a fila autonomamente sob o padrão *Single-Writer*. |
+| **Indexação de Busca Modernizada (`search_index_events`)** | **Coreografia (Event-Driven)** | Mensageria assíncrona (`Valkey/Redis` — canal de eventos `search_index_events`) | Elimina a contenção de travas de arquivo (*file locks*) do Tantivy no monólito. O monólito apenas publica o evento de documento persistido, e o Microsserviço de Busca, sobre PostgreSQL 16 com pgvector, consome a fila autonomamente sob o padrão *Single-Writer*. |
 | **Consultas de Busca do Usuário (`SPA` → `Web/API` → `Search Service`)** | **Orquestração** | Chamada direta síncrona (`HTTP GET` na porta `8081`) | Consultas interativas de usuários exigem resposta imediata (*Multi-Reader*) combinada com validação de permissões de acesso em nível de objeto (`django-guardian` / IAM) no banco PostgreSQL. |
 
 ---
@@ -146,7 +148,7 @@ sequenceDiagram
 
 ### 4.1 Diagrama de Interação de Serviços (Inspirado no Padrão Saga) — Sistema Modernizado
 
-Na arquitetura modernizada, o fluxo combina **Orquestração** (no controle transacional do `ConsumerPlugin` e na comunicação da `ACL` com o Microsserviço de OCR) com **Coreografia Orientada a Eventos** (nas filas segregadas `default_tasks`, `ocr_jobs` e `search_index_events`):
+Na arquitetura modernizada, o fluxo combina **Orquestração** (no controle transacional do `ConsumerPlugin` e na comunicação da `ACL` com o Microsserviço de OCR) com **Coreografia Orientada a Eventos** (nas filas segregadas `default_tasks` e `search_index_events`):
 
 ```mermaid
 %%{init: {"flowchart": {"wrappingWidth": 250, "nodeSpacing": 40, "rankSpacing": 45}, "themeVariables": {"fontSize": "14px"}}}%%
@@ -164,14 +166,13 @@ flowchart TB
     subgraph BROKER_CHANNELS["<b>Canais de Eventos e Filas (Valkey / Redis)</b>"]
         direction LR
         ch_default[("<b>Canal: default_tasks</b><br/>Eventos de Ingestão")]
-        ch_ocr[("<b>Canal: ocr_jobs</b><br/>Fila Interna de Jobs OCR")]
         ch_search[("<b>Canal: search_index_events</b><br/>Eventos de Domínio p/ Indexação")]
     end
 
     subgraph MODERN_SERVICES["<b>Microsserviços Extraídos (12-Factor App)</b>"]
         direction TB
-        ocr_svc["<b>Microsserviço de OCR (Porta 8080)</b><br/>Container Isolado Read-Only<br/>Engine Pluggable: OCRmyPDF + Tesseract / Mock"]
-        search_svc["<b>Microsserviço de Busca (Porta 8081)</b><br/>Tantivy Dedicado<br/>Single-Writer (Eventos) / Multi-Reader (REST)"]
+        ocr_svc["<b>Microsserviço de OCR (Porta 8080)</b><br/>Container Isolado Read-Only<br/>Engine Pluggable: OCRmyPDF + Tesseract / Mock<br/>Job assíncrono em thread interna, sem broker"]
+        search_svc["<b>Microsserviço de Busca (Porta 8081)</b><br/>PostgreSQL 16 + pgvector<br/>Single-Writer (Eventos) / Multi-Reader (REST)"]
     end
 
     subgraph BACKING_MOD["<b>Backing Services Isolados</b>"]
@@ -183,16 +184,15 @@ flowchart TB
     actor -- "① POST /api/documents/post_document/" --> web
     web -- "② Publica evento de ingestão" --> ch_default
     ch_default -. "③ Despacha task para worker" .-> consumer
-    consumer -- "④ Delega parsing via ParserProtocol" --> acl
-    acl -. "④b Fallback se configurado/emergência" .-> fallback
-    acl == "⑤ Orquestra contrato REST OpenAPI 3.1<br/>POST /v1/ocr-jobs · GET status · GET artifact" ==> ocr_svc
-    ocr_svc -. "⑥ Processa job assíncrono em background" .- ch_ocr
-    consumer -- "⑦ Persiste metadados (transaction.atomic)" --> pg_mod
-    consumer -- "⑧ Armazena PDF validado por SHA-256" --> s3_mod
-    consumer -- "⑨ Publica evento DocumentIndexed/Updated" --> ch_search
-    ch_search -. "⑩ Coreografia: consome evento (Single-Writer)" .-> search_svc
-    actor -- "⑪ Pesquisa textual GET /api/documents/?query=..." --> web
-    web == "⑫ Orquestra consulta síncrona HTTP GET :8081" ==> search_svc
+    consumer -- "④ route_to_acl_if_eligible seleciona a ACL<br/>e delega parsing via ParserProtocol" --> acl
+    consumer -. "④b Rota legada quando a flag está OFF<br/>ou allow_remote=False" .-> fallback
+    acl == "⑤ Orquestra contrato REST OpenAPI 3.1<br/>POST /v1/ocr-jobs · GET /v1/ocr-jobs/{id}<br/>GET /v1/ocr-jobs/{id}/artifacts/{id}" ==> ocr_svc
+    consumer -- "⑥ Persiste metadados (transaction.atomic)" --> pg_mod
+    consumer -- "⑦ Armazena PDF validado por SHA-256" --> s3_mod
+    consumer -- "⑧ Publica evento DocumentIndexed/Updated" --> ch_search
+    ch_search -. "⑨ Coreografia: consome evento (Single-Writer)" .-> search_svc
+    actor -- "⑩ Pesquisa textual GET /api/documents/?query=..." --> web
+    web == "⑪ Orquestra consulta síncrona HTTP GET :8081" ==> search_svc
 
     classDef actorStyle fill:#08427b,stroke:#052e56,color:#fff
     classDef monoStyle fill:#1168bd,stroke:#0b4884,color:#fff
@@ -204,7 +204,7 @@ flowchart TB
     class actor actorStyle
     class web,consumer,fallback monoStyle
     class acl aclStyle
-    class ch_default,ch_ocr,ch_search channelStyle
+    class ch_default,ch_search channelStyle
     class ocr_svc,search_svc modernStyle
     class pg_mod,s3_mod backingStyle
 ```
@@ -232,7 +232,7 @@ sequenceDiagram
     User->>Web: POST /api/documents/post_document/ (Multipart PDF/PNG/JPG)
     activate Web
     Web->>Web: Autentica usuário (IAM Django) e gera task_id (UUID)
-    Web->>S3: Armazena arquivo bruto em staging temporário
+    Web->>Web: Grava o arquivo bruto no staging local (SCRATCH_DIR)
     Web->>QDef: Publica comando assíncrono consume_file(task_id, doc_ref)
     Web-->>User: 200 OK {"task_id": "<uuid>"}
     deactivate Web
@@ -279,7 +279,7 @@ sequenceDiagram
 
     QSearch--)Search: Consome evento assíncrono (Padrão Single-Writer, sem disputa de lock)
     activate Search
-    Search->>Search: Atualiza segmentos do índice invertido Tantivy dedicado
+    Search->>Search: Atualiza o índice textual e vetorial dedicado (PostgreSQL 16 + pgvector)
     deactivate Search
 
     Note over User,Search: 5. Orquestração Síncrona na Consulta do Usuário
@@ -311,5 +311,5 @@ Para responder ao requisito de reflexão arquitetural do **Laboratório 5** e do
 
 3. **Conclusão — O Padrão Híbrido é a Escolha Ideal para o Capstone:**
    - **Para o Microsserviço de OCR:** Combina **Coreografia na entrada** (upload do usuário vai para a fila Celery sem bloquear a UI) com **Orquestração REST Assíncrona na ACL** (`POST /v1/ocr-jobs` retornando `202 Accepted`, polling com backoff exponencial de `100ms` até `2s`, validação de integridade `SHA-256 Digest` e `Idempotency-Key`). Isso protege o monólito, isola os binários nativos em um contêiner dedicado e preserva a transação ACID do `ConsumerPlugin`.
-   - **Para o Microsserviço de Busca (Search):** Adota **Coreografia Orientada a Eventos na escrita** (o monólito publica eventos na fila `search_index_events` e o serviço de busca atualiza o índice Tantivy como *Single-Writer*, erradicando *file locks*) combinada com **Orquestração REST Síncrona na leitura** (`GET` na porta `8081` operando como *Multi-Reader*, enquanto o monólito aplica o filtro de permissões RBAC do usuário).
+   - **Para o Microsserviço de Busca (Search):** Adota **Coreografia Orientada a Eventos na escrita** (o monólito publica eventos na fila `search_index_events` e o serviço de busca, sobre PostgreSQL 16 com pgvector, atualiza o índice como *Single-Writer*, erradicando *file locks*) combinada com **Orquestração REST Síncrona na leitura** (`GET` na porta `8081` operando como *Multi-Reader*, enquanto o monólito aplica o filtro de permissões RBAC do usuário).
 
