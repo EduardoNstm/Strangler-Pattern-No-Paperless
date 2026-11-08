@@ -1,0 +1,85 @@
+{
+  "application_configuration_id": 1,
+  "persisted_overrides": {
+    "mode": null,
+    "language": null,
+    "output_type": null,
+    "remote_ocr_mode": null,
+    "archive_file_generation": null,
+    "unpaper_clean": null,
+    "deskew": null,
+    "rotate_pages": null,
+    "pages": null
+  },
+  "effective": {
+    "mode": "auto",
+    "language": "por+eng",
+    "output_type": "pdf",
+    "archive_file_generation": "auto",
+    "clean": "none",
+    "deskew": false,
+    "rotate": false,
+    "pages": null,
+    "user_args_present": false,
+    "remote_mode": "always",
+    "allow_remote_default": true,
+    "acl_flag": "true",
+    "acl_endpoint": "http://ocr-mock:8080"
+  },
+  "versions": {
+    "django": "5.2.17",
+    "celery": "5.6.3",
+    "httpx": "0.28.1",
+    "ocrmypdf": "17.12.1",
+    "Pillow": "12.3.0",
+    "paperless-ocr-acl": "0.1.0"
+  },
+  "ocr_health": {
+    "contract_version": "1",
+    "engine": "ocr-mock",
+    "engine_version": "1.0",
+    "ready": true,
+    "status": "ok"
+  },
+  "services": [
+    {
+      "service": "broker",
+      "image": "docker.io/valkey/valkey:9-alpine@sha256:48332870af354a799964c0012ae1194a0bf2bf894eb508f945810596dc2d8d11",
+      "image_id": "sha256:48332870af354a799964c0012ae1194a0bf2bf894eb508f945810596dc2d8d11",
+      "health": "healthy",
+      "state": "running",
+      "volumes": []
+    },
+    {
+      "service": "db",
+      "image": "docker.io/postgres:16-alpine@sha256:cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685",
+      "image_id": "sha256:cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685",
+      "health": "healthy",
+      "state": "running",
+      "volumes": [
+        "paperless-ocr-test04-20261101-1383b4602a-mock-v2-db"
+      ]
+    },
+    {
+      "service": "ocr-mock",
+      "image": "test04-20261101-1383b4602a-ocr:mock",
+      "image_id": "sha256:99e0d418da01a55263d834c1dca18cb5d8683711147bed31a9b768b58696471c",
+      "health": "healthy",
+      "state": "running",
+      "volumes": []
+    },
+    {
+      "service": "paperless",
+      "image": "test04-20261101-1383b4602a-paperless:current",
+      "image_id": "sha256:54464a032c4afddae2be3a26384800ebccb8344d37ab14336a9b4146f5a669db",
+      "health": "healthy",
+      "state": "running",
+      "volumes": [
+        "paperless-ocr-test04-20261101-1383b4602a-mock-v2-data",
+        "paperless-ocr-test04-20261101-1383b4602a-mock-v2-export",
+        "paperless-ocr-test04-20261101-1383b4602a-mock-v2-media",
+        "paperless-ocr-test04-20261101-1383b4602a-mock-v2-consume"
+      ]
+    }
+  ]
+}

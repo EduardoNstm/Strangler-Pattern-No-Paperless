@@ -1,0 +1,13 @@
+{
+  "name": "ticket-formatter",
+  "version": "1.0.0",
+  "description": "Format event names and dates as standardized tickets.",
+  "main": "src/ticket.js",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}

@@ -1,0 +1,1 @@
+scripts/test-ocr-integration.sh text eol=lf

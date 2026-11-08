@@ -1,0 +1,85 @@
+{
+  "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 0,
+    "analysis": {
+      "filter": {
+        "pt_stemmer": {
+          "type": "stemmer",
+          "language": "brazilian"
+        },
+        "pt_stop": {
+          "type": "stop",
+          "stopwords": "_brazilian_"
+        }
+      },
+      "analyzer": {
+        "paperless_pt_analyzer": {
+          "tokenizer": "standard",
+          "filter": [
+            "lowercase",
+            "asciifolding",
+            "pt_stop",
+            "pt_stemmer"
+          ]
+        }
+      }
+    }
+  },
+  "mappings": {
+    "dynamic": "strict",
+    "properties": {
+      "id": { "type": "integer" },
+      "title": {
+        "type": "text",
+        "analyzer": "paperless_pt_analyzer",
+        "fields": {
+          "keyword": { "type": "keyword" }
+        }
+      },
+      "content": {
+        "type": "text",
+        "analyzer": "paperless_pt_analyzer"
+      },
+      "correspondent": {
+        "type": "keyword",
+        "fields": {
+          "text": { "type": "text", "analyzer": "paperless_pt_analyzer" }
+        }
+      },
+      "document_type": {
+        "type": "keyword",
+        "fields": {
+          "text": { "type": "text", "analyzer": "paperless_pt_analyzer" }
+        }
+      },
+      "storage_path": { "type": "keyword" },
+      "original_filename": { "type": "keyword" },
+      "tags": { "type": "keyword" },
+      "checksum": { "type": "keyword" },
+      "asn": { "type": "integer" },
+      "page_count": { "type": "integer" },
+      "created": { "type": "date", "format": "yyyy-MM-dd" },
+      "modified": { "type": "date" },
+      "added": { "type": "date" },
+      "owner_id": { "type": "integer" },
+      "viewer_ids": { "type": "integer" },
+      "notes_text": {
+        "type": "text",
+        "analyzer": "paperless_pt_analyzer"
+      },
+      "semantic_category": { "type": "keyword" },
+      "embedding": {
+        "type": "dense_vector",
+        "dims": 64,
+        "index": true,
+        "similarity": "cosine",
+        "index_options": {
+          "type": "hnsw",
+          "m": 16,
+          "ef_construction": 100
+        }
+      }
+    }
+  }
+}

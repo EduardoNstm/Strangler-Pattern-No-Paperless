@@ -477,6 +477,38 @@ class ConsumerPlugin(
                     f"Unsupported mime type {mime_type}",
                 )
 
+            # Keep the legacy registry authoritative by default. The PoC ACL
+            # may replace only the local Tesseract winner when explicitly
+            # enabled and the ingestion policy permits remote processing.
+            parser_context = ParserContext(mailrule_id=self.input_doc.mailrule_id)
+            acl_enabled = (
+                os.getenv("PAPERLESS_OCR_ACL_ENABLED", "false").strip().lower()
+            )
+            if acl_enabled in {"1", "true", "yes", "on"} and allow_remote:
+                from paperless_ocr_acl.parser import route_to_acl_if_eligible
+
+                ocr_config = OcrConfig()
+                ocr_mode = str(ocr_config.mode)
+                output_type = str(ocr_config.output_type)
+                routed_parser_class = route_to_acl_if_eligible(
+                    parser_class,
+                    mime_type,
+                    allow_remote=allow_remote,
+                    ocr_mode=ocr_mode,
+                    output_type=output_type,
+                    ocr_config=ocr_config,
+                )
+                if routed_parser_class is not parser_class:
+                    parser_context = ParserContext(
+                        mailrule_id=self.input_doc.mailrule_id,
+                        ocr_mode=ocr_mode,
+                        ocr_language=ocr_config.language,
+                        output_type=output_type,
+                        task_id=self.task_id or None,
+                        correlation_id=self.task_id or None,
+                    )
+                parser_class = routed_parser_class
+
             if self.metadata.remote_ocr and not getattr(
                 parser_class,
                 "uses_remote_service",
@@ -499,9 +531,7 @@ class ConsumerPlugin(
 
             # This doesn't parse the document yet, but gives us a parser.
             with parser_class() as document_parser:
-                document_parser.configure(
-                    ParserContext(mailrule_id=self.input_doc.mailrule_id),
-                )
+                document_parser.configure(parser_context)
 
                 self.log.debug(
                     f"Parser: {document_parser.name} v{document_parser.version}",
