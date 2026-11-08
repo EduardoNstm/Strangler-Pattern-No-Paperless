@@ -11,3 +11,13 @@ build/
 .env
 .env.*
 !.env.example
+
+# Documentos jogados para testar o OCR, e o que o motor devolveu
+entrada/*
+!entrada/.gitkeep
+saida/
+
+# Relatórios controlados e ambientes temporários dos runners/CI
+reports/
+.ci/
+test-results/

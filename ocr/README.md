@@ -12,13 +12,38 @@ Repositório independente do serviço OCR, da Anti-Corruption Layer (ACL), dos c
 - [Microsserviço OCR Mock](services/ocr-mock/README.md)
 - [Pacote ACL](packages/paperless-ocr-acl/pyproject.toml)
 - [Evidências e limitações](docs/evidence/README.md)
+- [Template para serviço novo](services/_template/README.md)
+
+## Ambiente de desenvolvimento do mock
+
+Copie `.env.example` para `.env`, preencha `OCR_MOCK_DEV_TOKEN` e use:
+
+```bash
+./scripts/dev-up.sh     # sobe o mock e espera o healthcheck ficar verde
+./scripts/dev-down.sh   # derruba
+```
+
+A rede do Compose é interna: o mock não publica porta no host. Quem consome o serviço usa o nome dele na rede, `http://ocr-mock:8080`, como faz o Compose de integração.
+
+## OCR real
+
+O serviço tem dois motores atrás da mesma interface, escolhidos pelo build arg `OCR_ENGINE`: o `mock` determinístico, que é o padrão, e o `tesseract`, com OCRmyPDF e Tesseract de verdade, rodando local e sem serviço pago. Sem Paperless e sem `.env`:
+
+```bash
+./scripts/testar-ocr.sh --suite contract --engine mock
+./scripts/testar-ocr.sh --suite contract --engine tesseract
+./scripts/ocr-arquivo.sh    # passa pelo contrato o que estiver em entrada/
+```
+
+Os testes HTTP usam o motor selecionado; as simulações e as verificações de reconhecimento real ficam em módulos separados. O corpus inclui sete documentos sintéticos com manifesto e hashes de entrada. Comandos, resultados e limitações da TEST-02 estão em [validação do serviço e da ACL](docs/testing/TEST-02.md).
 
 ## Execução da suíte integrada
 
-A suíte preserva os 13 casos: 7 da ACL, 5 do OCR Mock e 1 E2E real. Requer checkouts independentes e caminho explícito do Paperless:
+A suíte da ACL reutiliza as interfaces do checkout Paperless e não inicia o Compose. Requer Linux/macOS/WSL2, `uv`, dependências nativas e caminho explícito do Paperless:
 
 ```bash
 PAPERLESS_REPO=/caminho/absoluto/para/paperless ./scripts/test-ocr-acl.sh
+PAPERLESS_REPO=/caminho/absoluto/para/paperless ./scripts/test-ocr-acl.sh --engine tesseract
 ```
 
-O script constrói e inicia somente o projeto Compose isolado `paperless-ocr-poc-integration`; não aponta para o Compose/volumes do Paperless de desenvolvimento. As variáveis de credencial descartável da PoC devem estar configuradas no ambiente, sem serem gravadas no repositório. Consulte [execução e testes](docs/testing/reproduzir-poc.md).
+`--engine tesseract` acrescenta os testes reais da ACL aos testes rápidos. O E2E Compose é uma suíte separada: `scripts/testar-ocr.sh --suite integration --engine mock|tesseract`. O motor real seleciona os alvos de reconhecimento e de permissões, sem executar o mock. Consulte [comandos, pré-requisitos, relatórios e CI](docs/testing/runners-ci.md).

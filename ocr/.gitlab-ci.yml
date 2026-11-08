@@ -1,0 +1,61 @@
+stages:
+  - test
+
+default:
+  image:
+    name: "registry.gitlab.com/jala-university1/cohort-3/pt.cssd-365.ga.t2.26.m2/sb/grupo2/paperless/ci-tools@sha256:fb82a877c4047d699be4fa8d46490f04f38093e5acda6e033b7c8e7da5efbd20"
+    entrypoint: [""]
+
+# Docker executor: pin the published ci-tools:20261102 image by digest.
+# Build recipe: docker/ci/Dockerfile; runner setup: scripts/configurar-runner-local.ps1.
+# The Paperless registry must allow this project's CI_JOB_TOKEN to pull the image.
+# ocr-docker additionally needs daemon access and shared /builds paths configured
+# by the administrator. No DinD or privileged mode is enabled by this YAML.
+# Configure PAPERLESS_CI_REPOSITORY_URL e PAPERLESS_CI_REVISION (SHA completo).
+# Para repositório privado, autorize CI_JOB_TOKEN no GitLab fora desta task.
+
+variables:
+  GIT_DEPTH: "1"
+  GIT_CLONE_PATH: "$CI_BUILDS_DIR/$CI_CONCURRENT_ID/$CI_PROJECT_PATH"
+
+.ocr-reports:
+  stage: test
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - reports/*/run-*/contract/summary.json
+      - reports/*/run-*/contract/junit.xml
+      - reports/*/run-*/acl/summary.json
+      - reports/*/run-*/acl/junit.xml
+      - reports/*/checkout/summary.json
+    reports:
+      junit:
+        - reports/*/run-*/contract/junit.xml
+        - reports/*/run-*/acl/junit.xml
+
+ocr-contract:
+  extends: .ocr-reports
+  tags:
+    - ocr-docker
+  parallel:
+    matrix:
+      - OCR_ENGINE: [mock, tesseract]
+  script:
+    # O ramo tesseract inclui as regressões reais e a prova rasterizada existente.
+    - bash scripts/testar-ocr.sh --suite contract --engine "$OCR_ENGINE" --reports-dir "$CI_PROJECT_DIR/reports/$CI_JOB_ID"
+
+ocr-acl:
+  extends: .ocr-reports
+  tags:
+    - ocr-linux
+  parallel:
+    matrix:
+      - OCR_ENGINE: [mock, tesseract]
+  variables:
+    PAPERLESS_REPO: "$CI_PROJECT_DIR/.ci/paperless-$CI_JOB_ID"
+    OCR_REPORTS_DIR: "$CI_PROJECT_DIR/reports/$CI_JOB_ID"
+  script:
+    - bash scripts/ci-checkout-paperless.sh
+    - bash scripts/test-ocr-acl.sh --engine "$OCR_ENGINE"
+

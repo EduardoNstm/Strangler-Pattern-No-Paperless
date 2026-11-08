@@ -1,0 +1,107 @@
+{
+  "task": "TEST-02",
+  "date_local": "2026-11-01",
+  "timezone": "America/Fortaleza",
+  "fixture_manifest": "services/ocr-mock/tests/fixtures/manifest.json",
+  "fixture_manifest_sha256": "31e0123d4b1052aa05f86addbe2da7a7be3154df3b34388b1a8f94e1de892561",
+  "fixture_count": 7,
+  "fixture_input_bytes_total": 169458,
+  "runs": [
+    {
+      "source_summary": "reports/test02/run-4NkkEGH0/contract/summary.json",
+      "source_junit": "reports/test02/run-4NkkEGH0/contract/junit.xml",
+      "junit_seconds": 1.618,
+      "suite": "contract",
+      "engine": "mock",
+      "controlled_server_engine": null,
+      "exit_code": 0,
+      "duration_seconds": 10,
+      "ocr_commit": "87995a610d698af8cc2e1ca4e503cbb1ace112b2",
+      "paperless_commit": "unavailable",
+      "project": "paperless-ocr-poc-integration",
+      "namespace": "paperless-ocr-poc-integration-v2",
+      "counts": {
+        "tests": 55,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "source_summary": "reports/test02/run-T0fru1ko/contract/summary.json",
+      "source_junit": "reports/test02/run-T0fru1ko/contract/junit.xml",
+      "junit_seconds": 32.753,
+      "suite": "contract",
+      "engine": "tesseract",
+      "controlled_server_engine": null,
+      "exit_code": 0,
+      "duration_seconds": 40,
+      "ocr_commit": "87995a610d698af8cc2e1ca4e503cbb1ace112b2",
+      "paperless_commit": "unavailable",
+      "project": "paperless-ocr-poc-integration",
+      "namespace": "paperless-ocr-poc-integration-v2",
+      "counts": {
+        "tests": 65,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "source_summary": "reports/test02/acl-linux/run-ilv5x5UB/acl/summary.json",
+      "source_junit": "reports/test02/acl-linux/run-ilv5x5UB/acl/junit.xml",
+      "junit_seconds": 58.717,
+      "suite": "acl",
+      "engine": "tesseract",
+      "controlled_server_engine": "mock+tesseract",
+      "exit_code": 0,
+      "duration_seconds": 145,
+      "ocr_commit": "87995a610d698af8cc2e1ca4e503cbb1ace112b2",
+      "paperless_commit": "cb021c2fecd5572346bbb17627b1362e456f16f9",
+      "project": "paperless-ocr-poc-integration",
+      "namespace": "paperless-ocr-poc-integration-v2",
+      "counts": {
+        "tests": 286,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    }
+  ],
+  "native_quick_terminal_result": {
+    "command": ".venv/Scripts/python.exe -m pytest services/ocr-mock/tests --ignore=services/ocr-mock/tests/test_engine_real.py scripts/tests/test_runners.py -q",
+    "passed": 76,
+    "failed": 0,
+    "seconds": 54.49,
+    "warnings": 1,
+    "real_ocr_excluded": true
+  },
+  "negative_prerequisite_terminal_result": {
+    "command": ".venv/Scripts/python.exe -m unittest discover -s services/ocr-mock/tests -p test_engine_real.py -v",
+    "platform": "Windows",
+    "tests_run": 0,
+    "setup_errors": 2,
+    "skipped": 0,
+    "exit_code": 1
+  },
+  "earlier_meaningful_attempts": [
+    {
+      "source_summary": "reports/test02/acl-linux/run-QD6lzhIc/acl/summary.json",
+      "passed": 284,
+      "failed": 2,
+      "finding": "Word assertion conflated accent accuracy. Paperless toolchain returned SAUDE; separate word/accent checks retained and limitation documented."
+    },
+    {
+      "source_summary": "reports/test02/run-0TtbhvKm/contract/summary.json",
+      "tests": 65,
+      "errors": 5,
+      "finding": "HTTP test client timeout of 2s was shorter than bounded readiness probes under load; harness now allows 10s."
+    }
+  ],
+  "limits": [
+    "Service image OCRmyPDF 16.7.0 passed the explicit Portuguese accents test.",
+    "Paperless test environment OCRmyPDF 17.12.1 dropped the acute accent in SAUDE; ACL preserves received Unicode exactly.",
+    "No production quality percentage inferred. No Compose E2E, Search or distributed persistence validated.",
+    "Repeated runner/pytest executions are not distinct tests and must not be added together."
+  ]
+}

@@ -1,0 +1,5 @@
+# Scripts de shell precisam de LF para o shebang funcionar.
+*.sh text eol=lf
+scripts/*.py text eol=lf
+scripts/*.ini text eol=lf
+.gitlab-ci.yml text eol=lf
