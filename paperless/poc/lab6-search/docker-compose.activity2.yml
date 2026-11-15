@@ -1,0 +1,20 @@
+services:
+  activity2-postgres:
+    image: pgvector/pgvector:pg16
+    container_name: paperless-search-activity2-db
+    environment:
+      POSTGRES_USER: ${PGVECTOR_USER:-search_svc}
+      POSTGRES_PASSWORD: ${PGVECTOR_PASSWORD:-search_secret_poc}
+      POSTGRES_DB: ${PGVECTOR_DB:-paperless_search_db}
+    ports:
+      - "${PGVECTOR_PORT:-55432}:5432"
+    volumes:
+      - activity2_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  activity2_pgdata:

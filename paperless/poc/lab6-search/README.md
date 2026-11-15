@@ -56,3 +56,52 @@ python3 -m venv .venv
 ```bash
 PYTHONPATH=. .venv/bin/python -m unittest discover -s tests -v
 ```
+
+---
+
+## Semana 7 — Atividade 2: backfill idempotente de demonstração
+
+`migrate_activity2.py` demonstra a fase **Migrate** do EMC com os 75 documentos
+de teste existentes. A origem JSON permanece intacta; o destino fica isolado no
+schema PostgreSQL `lab7_activity2`, sem recriar nem remover as tabelas da PoC.
+O script valida a origem, trabalha em lotes, grava checkpoints por lote, retoma
+após interrupção e usa `UPSERT` com proteção contra atualizações antigas.
+
+O ensaio inclui um dry-run, interrupção induzida e retomada, replay completo
+para conferir idempotência, conciliação por ID/checksum/metadados e troca da rota
+do laboratório entre a origem legada e o destino novo. Essa rota é apenas um
+harness local; não representa um roteador integrado ao Paperless nem uma
+migração de produção.
+
+O resultado medido está em `results/activity2_migration_evidence.json` e a
+documentação da atividade está em `paperless.wiki/Laboratories/Lab7/Lab7-Atv2.md`
+na raiz do workspace.
+
+### Executar a demonstração
+
+```bash
+cd poc/lab6-search
+docker compose -p ds6-lab7-activity2 -f docker-compose.activity2.yml up -d
+uv pip install --python ../../.venv/bin/python -r requirements.txt
+
+PGVECTOR_PORT=55432 ../../.venv/bin/python migrate_activity2.py migrate --dry-run
+PGVECTOR_PORT=55432 ../../.venv/bin/python migrate_activity2.py exercise
+PYTHONPATH=. ../../.venv/bin/python -m unittest tests/test_activity2_migration.py -v
+```
+
+Para conferir manualmente e alternar a rota do harness:
+
+```bash
+PGVECTOR_PORT=55432 ../../.venv/bin/python migrate_activity2.py verify
+PGVECTOR_PORT=55432 ../../.venv/bin/python migrate_activity2.py route --to activity2
+PGVECTOR_PORT=55432 ../../.venv/bin/python migrate_activity2.py search --query Enel
+PGVECTOR_PORT=55432 ../../.venv/bin/python migrate_activity2.py route --to legacy
+PGVECTOR_PORT=55432 ../../.venv/bin/python migrate_activity2.py search --query Enel
+```
+
+O banco da atividade usa um volume próprio. Para encerrar o serviço sem apagar
+o volume de evidências:
+
+```bash
+docker compose -p ds6-lab7-activity2 -f docker-compose.activity2.yml stop
+```
