@@ -144,8 +144,9 @@ class AuthorizationScope(ContractModel):
     allowed_document_ids: list[Identifier] = Field(
         description=(
             "Required allowlist. An empty list permits no documents. This field conveys no trust "
-            "by itself. Enforced before counting and pagination. Origin verification belongs "
-            "to SEARCH-07."
+            "by itself. Enforced before counting and pagination. Only an authenticated service "
+            "granted search:read may supply this scope. Paperless remains responsible for "
+            "computing the user's permitted document IDs; no administrative bypass is supported."
         )
     )
 

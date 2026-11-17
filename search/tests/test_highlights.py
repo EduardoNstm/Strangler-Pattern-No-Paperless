@@ -287,11 +287,13 @@ def test_highlighter_engine_failure_is_not_an_empty_success(opensearch_client: M
         convert_search_response(partial, Pagination())
 
 
-def test_http_unicode_highlights_serialize_and_match_openapi(opensearch_client: MagicMock) -> None:
+def test_http_unicode_highlights_serialize_and_match_openapi(
+    opensearch_client: MagicMock, auth_headers: dict[str, str]
+) -> None:
     raw = escape('😀 <script>alert("') + mark("AÇÃO") + escape('")</script> &lt;')
     opensearch_client.search.side_effect = None
     opensearch_client.search.return_value = engine_response({"content": [raw]})
-    with TestClient(create_app(Settings(environment="test"))) as client:
+    with TestClient(create_app(Settings(environment="test")), headers=auth_headers) as client:
         response = client.post("/internal/v1/search", json=request(query="acao").model_dump())
         assert response.status_code == 200
         spec = client.get("/internal/v1/openapi.json").json()

@@ -1,4 +1,6 @@
+import json
 import os
+import secrets
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -13,6 +15,26 @@ from search_service.application.documents import DeleteDocument, IndexDocument, 
 from search_service.config import Settings
 from search_service.contracts import IndexDocumentResponse, ResultPagination, SearchResponse
 from search_service.infrastructure.opensearch.schema import index_definition
+from search_service.security import ServiceCredential, ServicePermission
+
+
+@pytest.fixture(scope="session")
+def service_credentials() -> dict[str, ServiceCredential]:
+    return {
+        name: ServiceCredential(token=secrets.token_urlsafe(32), permissions=permissions)
+        for name, permissions in {
+            "paperless": frozenset(ServicePermission),
+            "reader": frozenset({ServicePermission.READ}),
+            "indexer": frozenset({ServicePermission.INDEX}),
+            "deleter": frozenset({ServicePermission.DELETE}),
+            "disabled": frozenset(),
+        }.items()
+    }
+
+
+@pytest.fixture
+def auth_headers(service_credentials: dict[str, ServiceCredential]) -> dict[str, str]:
+    return {"Authorization": f"Bearer {service_credentials['paperless'].token.get_secret_value()}"}
 
 
 @pytest.fixture(autouse=True)
@@ -41,11 +63,27 @@ def opensearch_client(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
 
 
 @pytest.fixture(autouse=True)
-def isolated_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def isolated_environment(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    service_credentials: dict[str, ServiceCredential],
+) -> None:
     for name in os.environ:
-        if name.upper().startswith("SEARCH_"):
+        if name.upper().startswith(("SEARCH_", "OTEL_")):
             monkeypatch.delenv(name)
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv(
+        "SEARCH_SERVICE_CREDENTIALS",
+        json.dumps(
+            {
+                name: {
+                    "token": entry.token.get_secret_value(),
+                    "permissions": list(entry.permissions),
+                }
+                for name, entry in service_credentials.items()
+            }
+        ),
+    )
 
 
 @pytest.fixture
@@ -54,8 +92,8 @@ def app() -> FastAPI:
 
 
 @pytest.fixture
-def client(app: FastAPI) -> Iterator[TestClient]:
-    with TestClient(app) as test_client:
+def client(app: FastAPI, auth_headers: dict[str, str]) -> Iterator[TestClient]:
+    with TestClient(app, headers=auth_headers) as test_client:
         yield test_client
 
 
@@ -113,6 +151,8 @@ def application_ports(app: FastAPI) -> dict[str, AsyncMock]:
 
 
 @pytest.fixture
-def contract_client(app: FastAPI, application_ports: dict[str, AsyncMock]) -> Iterator[TestClient]:
-    with TestClient(app) as test_client:
+def contract_client(
+    app: FastAPI, application_ports: dict[str, AsyncMock], auth_headers: dict[str, str]
+) -> Iterator[TestClient]:
+    with TestClient(app, headers=auth_headers) as test_client:
         yield test_client

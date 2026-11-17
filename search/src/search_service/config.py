@@ -1,10 +1,13 @@
 import ipaddress
+import json
 import re
 from pathlib import Path
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import AnyHttpUrl, Field, SecretStr, field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+from search_service.security import ServiceCredential, ServiceId
 
 
 class Settings(BaseSettings):
@@ -15,6 +18,7 @@ class Settings(BaseSettings):
         extra="ignore",
         frozen=True,
         hide_input_in_errors=True,
+        populate_by_name=True,
     )
 
     service_name: str = Field(
@@ -24,6 +28,54 @@ class Settings(BaseSettings):
     host: str = "127.0.0.1"
     port: int = Field(default=8000, ge=1, le=65535)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+    log_format: Literal["json", "text"] = "json"
+    metrics_enabled: bool = True
+    otel_sdk_disabled: bool = Field(default=False, validation_alias="OTEL_SDK_DISABLED")
+    otel_service_name: str | None = Field(
+        default=None, min_length=1, max_length=63, validation_alias="OTEL_SERVICE_NAME"
+    )
+    otel_traces_exporter: Literal["none", "otlp"] = Field(
+        default="none", validation_alias="OTEL_TRACES_EXPORTER"
+    )
+    otel_exporter_otlp_protocol: Literal["http/protobuf"] = Field(
+        default="http/protobuf", validation_alias="OTEL_EXPORTER_OTLP_PROTOCOL"
+    )
+    otel_exporter_otlp_traces_protocol: Literal["http/protobuf"] | None = Field(
+        default=None, validation_alias="OTEL_EXPORTER_OTLP_TRACES_PROTOCOL"
+    )
+    otel_exporter_otlp_endpoint: AnyHttpUrl = Field(
+        default=AnyHttpUrl("http://127.0.0.1:4318"), validation_alias="OTEL_EXPORTER_OTLP_ENDPOINT"
+    )
+    otel_exporter_otlp_traces_endpoint: AnyHttpUrl | None = Field(
+        default=None, validation_alias="OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"
+    )
+    otel_exporter_otlp_timeout: float = Field(
+        default=2, gt=0, le=30, allow_inf_nan=False, validation_alias="OTEL_EXPORTER_OTLP_TIMEOUT"
+    )
+    otel_exporter_otlp_traces_timeout: float | None = Field(
+        default=None,
+        gt=0,
+        le=30,
+        allow_inf_nan=False,
+        validation_alias="OTEL_EXPORTER_OTLP_TRACES_TIMEOUT",
+    )
+    otel_exporter_otlp_headers: SecretStr | None = Field(
+        default=None, repr=False, validation_alias="OTEL_EXPORTER_OTLP_HEADERS"
+    )
+    otel_exporter_otlp_traces_headers: SecretStr | None = Field(
+        default=None, repr=False, validation_alias="OTEL_EXPORTER_OTLP_TRACES_HEADERS"
+    )
+    otel_traces_sampler: Literal[
+        "always_on",
+        "always_off",
+        "traceidratio",
+        "parentbased_always_on",
+        "parentbased_always_off",
+        "parentbased_traceidratio",
+    ] = Field(default="parentbased_traceidratio", validation_alias="OTEL_TRACES_SAMPLER")
+    otel_traces_sampler_arg: float = Field(
+        default=1, ge=0, le=1, allow_inf_nan=False, validation_alias="OTEL_TRACES_SAMPLER_ARG"
+    )
     version: str = Field(
         default="0.1.0",
         max_length=64,
@@ -48,6 +100,39 @@ class Settings(BaseSettings):
     readiness_timeout_seconds: float = Field(default=2, gt=0, le=30, allow_inf_nan=False)
     snippet_fragment_size: int = Field(default=240, ge=32, le=1000)
     snippet_max_fragments: int = Field(default=3, ge=1, le=5)
+    service_credentials: Annotated[dict[ServiceId, ServiceCredential], NoDecode] = Field(
+        default_factory=dict, repr=False
+    )
+
+    @field_validator("otel_exporter_otlp_endpoint", "otel_exporter_otlp_traces_endpoint")
+    @classmethod
+    def validate_collector_url(cls, value: AnyHttpUrl | None) -> AnyHttpUrl | None:
+        if value is not None and (
+            value.username or value.password or value.query or value.fragment
+        ):
+            raise ValueError("Use a collector URL without credentials, query or fragment.")
+        return value
+
+    @field_validator("service_credentials", mode="before")
+    @classmethod
+    def parse_service_credentials(cls, value: object) -> object:
+        # Keep the registry atomic across settings sources. Automatic dict decoding would
+        # merge lower-priority identities/permissions into an explicit replacement.
+        if isinstance(value, str):
+            try:
+                return json.loads(value)
+            except json.JSONDecodeError:
+                raise ValueError("Service credentials must be a JSON object.") from None
+        return value
+
+    @model_validator(mode="after")
+    def validate_service_credentials(self) -> Self:
+        if self.environment in {"staging", "production"} and not self.service_credentials:
+            raise ValueError("Service credentials are required outside development and tests.")
+        tokens = [entry.token.get_secret_value() for entry in self.service_credentials.values()]
+        if len(tokens) != len(set(tokens)):
+            raise ValueError("Each service must have a distinct credential.")
+        return self
 
     @field_validator("opensearch_url")
     @classmethod

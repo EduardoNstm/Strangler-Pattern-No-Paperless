@@ -1,4 +1,5 @@
 import asyncio
+from inspect import unwrap
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
@@ -334,9 +335,13 @@ def test_empty_scope_denies_all_without_querying_engine() -> None:
     ],
 )
 def test_real_http_use_case_fails_closed_and_keeps_the_contract(
-    opensearch_client: MagicMock, changes: dict[str, Any], status: int, code: str | None
+    opensearch_client: MagicMock,
+    changes: dict[str, Any],
+    status: int,
+    code: str | None,
+    auth_headers: dict[str, str],
 ) -> None:
-    with TestClient(create_app(Settings(environment="test"))) as client:
+    with TestClient(create_app(Settings(environment="test")), headers=auth_headers) as client:
         response = client.post("/internal/v1/search", json=request_payload(**changes))
     assert response.status_code == status
     if code is None:
@@ -352,14 +357,16 @@ def test_real_http_use_case_fails_closed_and_keeps_the_contract(
     opensearch_client.search.assert_not_awaited()
 
 
-def test_shared_store_and_client_are_wired_for_search(opensearch_client: MagicMock) -> None:
+def test_shared_store_and_client_are_wired_for_search(
+    opensearch_client: MagicMock, auth_headers: dict[str, str]
+) -> None:
     writer, deleter = AsyncMock(), AsyncMock()
     app = create_app(Settings(), index_document=writer, delete_document=deleter)
-    searcher = app.state.search_documents
+    searcher = unwrap(app.state.search_documents)
     assert isinstance(searcher, DocumentSearcher)
     assert isinstance(searcher.backend, OpenSearchTextSearch)
     assert searcher.backend.store is app.state.document_store
     assert searcher.backend.store.client is opensearch_client
-    with TestClient(app):
+    with TestClient(app, headers=auth_headers):
         opensearch_client.close.assert_not_awaited()
     opensearch_client.close.assert_awaited_once()

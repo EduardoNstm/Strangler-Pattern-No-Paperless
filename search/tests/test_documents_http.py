@@ -382,12 +382,17 @@ def test_invalid_application_output_is_a_safe_contract_error(
     assert "private-value" not in response.text + caplog.text
 
 
-def test_ports_can_be_injected_per_application(search_payload: dict[str, Any]) -> None:
+def test_ports_can_be_injected_per_application(
+    search_payload: dict[str, Any], auth_headers: dict[str, str]
+) -> None:
     first_port = AsyncMock(side_effect=SearchUnavailable())
     second_port = AsyncMock(side_effect=OperationNotSupported("Custom use case unavailable."))
     first = create_app(Settings(environment="test"), search_documents=first_port)
     second = create_app(Settings(environment="test"), search_documents=second_port)
-    with TestClient(first) as first_client, TestClient(second) as second_client:
+    with (
+        TestClient(first, headers=auth_headers) as first_client,
+        TestClient(second, headers=auth_headers) as second_client,
+    ):
         assert first_client.post(SEARCH_PATH, json=search_payload).status_code == 503
         assert second_client.post(SEARCH_PATH, json=search_payload).status_code == 501
     first_port.assert_awaited_once()
@@ -395,10 +400,10 @@ def test_ports_can_be_injected_per_application(search_payload: dict[str, Any]) -
 
 
 def test_fastapi_dependency_overrides_can_replace_ports(
-    app: FastAPI, search_payload: dict[str, Any]
+    app: FastAPI, search_payload: dict[str, Any], auth_headers: dict[str, str]
 ) -> None:
     port = AsyncMock(side_effect=SearchUnavailable())
     app.dependency_overrides[get_search_documents] = lambda: port
-    with TestClient(app) as client:
+    with TestClient(app, headers=auth_headers) as client:
         assert_error(client.post(SEARCH_PATH, json=search_payload), 503, "SEARCH_UNAVAILABLE")
     port.assert_awaited_once()
