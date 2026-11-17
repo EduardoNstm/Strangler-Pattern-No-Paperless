@@ -9,7 +9,13 @@ from fastapi.testclient import TestClient
 from search_service.app import create_app
 from search_service.config import Settings
 from search_service.contracts import IndexDocumentRequest, SearchRequest
-from search_service.errors import OperationNotSupported, SearchUnavailable
+from search_service.errors import (
+    ApplicationError,
+    InvalidSearchQuery,
+    OperationNotSupported,
+    SearchExecutionFailed,
+    SearchUnavailable,
+)
 from search_service.http.documents import get_search_documents
 
 DOCUMENT_PATH = "/internal/v1/index/documents/123"
@@ -32,7 +38,7 @@ def test_upsert_invokes_port_with_validated_document(
     document_payload: dict[str, Any],
 ) -> None:
     response = contract_client.put(DOCUMENT_PATH, json=document_payload)
-    assert response.status_code == 202
+    assert response.status_code == 200
     assert response.json() == {"document_id": 123, "status": "accepted"}
     application_ports["index"].assert_awaited_once_with(
         123, IndexDocumentRequest.model_validate(document_payload)
@@ -45,7 +51,7 @@ def test_empty_ocr_is_valid_over_http(
     document_payload: dict[str, Any],
 ) -> None:
     document_payload["content"] = ""
-    assert contract_client.put(DOCUMENT_PATH, json=document_payload).status_code == 202
+    assert contract_client.put(DOCUMENT_PATH, json=document_payload).status_code == 200
     assert application_ports["index"].await_args is not None
     assert application_ports["index"].await_args.args[1].content == ""
 
@@ -101,6 +107,9 @@ def test_upsert_required_fields(
         ("source_version", 1.5),
         ("source_version", True),
         ("source_version", None),
+        ("source_version", 2**63),
+        ("owner_id", 2**63),
+        ("tag_ids", [2**63]),
         ("document_id", 123),
         ("unknown", "extra"),
     ],
@@ -118,7 +127,9 @@ def test_invalid_upsert_payloads(
     application_ports["index"].assert_not_awaited()
 
 
-@pytest.mark.parametrize("document_id", ["0", "-1", "invalid", "1.5", "1.0", "true", "+1", "1e2"])
+@pytest.mark.parametrize(
+    "document_id", ["0", "-1", "invalid", "1.5", "1.0", "true", "+1", "1e2", str(2**63)]
+)
 @pytest.mark.parametrize("method", ["PUT", "DELETE"])
 def test_invalid_document_ids(
     contract_client: TestClient,
@@ -148,7 +159,9 @@ def test_delete_invokes_port_without_body(
     application_ports["delete"].assert_awaited_once_with(123, 16)
 
 
-@pytest.mark.parametrize("source_version", [None, "0", "-1", "true", "1.0", "1.5", "", "1e2", "+1"])
+@pytest.mark.parametrize(
+    "source_version", [None, "0", "-1", "true", "1.0", "1.5", "", "1e2", "+1", str(2**63)]
+)
 def test_delete_requires_valid_source_version(
     contract_client: TestClient,
     application_ports: dict[str, AsyncMock],
@@ -315,12 +328,12 @@ def test_invalid_json_bodies_are_standardized(
         port.assert_not_awaited()
 
 
-def test_defaults_never_report_success(
+def test_defaults_never_report_unconfirmed_writes_or_failed_search_as_success(
     client: TestClient, document_payload: dict[str, Any], search_payload: dict[str, Any]
 ) -> None:
-    assert_error(client.put(DOCUMENT_PATH, json=document_payload), 501, "OPERATION_NOT_SUPPORTED")
+    assert_error(client.put(DOCUMENT_PATH, json=document_payload), 503, "SEARCH_UNAVAILABLE")
     assert_error(
-        client.delete(DOCUMENT_PATH, params={"source_version": 16}), 501, "OPERATION_NOT_SUPPORTED"
+        client.delete(DOCUMENT_PATH, params={"source_version": 16}), 503, "SEARCH_UNAVAILABLE"
     )
     response = client.post(SEARCH_PATH, json=search_payload)
     assert_error(response, 503, "SEARCH_UNAVAILABLE")
@@ -330,13 +343,19 @@ def test_defaults_never_report_success(
 
 
 @pytest.mark.parametrize(
-    "error", [SearchUnavailable(), OperationNotSupported("The operation is not supported.")]
+    "error",
+    [
+        SearchUnavailable(),
+        OperationNotSupported("The operation is not supported."),
+        InvalidSearchQuery("The query could not be executed."),
+        SearchExecutionFailed(),
+    ],
 )
 def test_application_failures_are_propagated(
     contract_client: TestClient,
     application_ports: dict[str, AsyncMock],
     search_payload: dict[str, Any],
-    error: SearchUnavailable | OperationNotSupported,
+    error: ApplicationError,
 ) -> None:
     application_ports["search"].side_effect = error
     assert_error(

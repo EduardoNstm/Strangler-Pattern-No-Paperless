@@ -25,12 +25,17 @@ HttpIdentifier = Annotated[Identifier, BeforeValidator(parse_http_integer)]
 HttpSourceVersion = Annotated[SourceVersion, BeforeValidator(parse_http_integer)]
 
 ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
+    409: {
+        "model": ErrorResponse,
+        "description": "VERSION_CONFLICT. Stale or conflicting revision.",
+    },
     405: {"model": ErrorResponse, "description": "METHOD_NOT_ALLOWED. See the Allow header."},
     422: {
         "model": ErrorResponse,
         "description": (
             "INVALID_PAYLOAD for malformed JSON or a missing/non-object body, INVALID_PARAMETER "
-            "for invalid path/query parameters, or VALIDATION_ERROR for DTO validation failures."
+            "for invalid path/query parameters, VALIDATION_ERROR for DTO validation failures, "
+            "or INVALID_SEARCH_QUERY for unsupported query complexity or pagination depth."
         ),
     },
     500: {
@@ -38,7 +43,14 @@ ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
         "description": "CONTRACT_VALIDATION_ERROR for invalid use-case output, or INTERNAL_ERROR.",
     },
     501: {"model": ErrorResponse, "description": "OPERATION_NOT_SUPPORTED. Use case unavailable."},
-    503: {"model": ErrorResponse, "description": "SEARCH_UNAVAILABLE. Search service unavailable."},
+    503: {
+        "model": ErrorResponse,
+        "description": (
+            "SEARCH_UNAVAILABLE, SEARCH_EXECUTION_FAILED, INDEX_MISSING, INDEX_INCOMPATIBLE "
+            "or INDEX_WRITE_FAILED. "
+            "Persistence was not confirmed. Retrying the same revision is safe."
+        ),
+    },
 }
 
 router = APIRouter(prefix="/internal/v1", tags=["internal"], responses=ERROR_RESPONSES)
@@ -59,13 +71,13 @@ def get_search_documents(request: Request) -> SearchDocuments:
 @router.put(
     "/index/documents/{document_id}",
     operation_id="index_document",
-    status_code=202,
+    status_code=200,
     response_model=IndexDocumentResponse,
     summary="Upsert a complete document revision",
     description=(
-        "Internal service contract for both creation and updates. A 202 response means the "
-        "application accepted the command for processing. The default implementation returns "
-        "501 until SEARCH-03 provides the use case."
+        "Internal service contract for creation and complete replacement. A 200 response means "
+        "OpenSearch confirmed persistence and refresh. Repeating an identical revision is "
+        "idempotent; older revisions or different content at the same revision return 409."
     ),
 )
 async def index_document(
@@ -85,7 +97,8 @@ async def index_document(
     description=(
         "Internal service contract. Supply source_version in the query string, using the same "
         "monotonic revision sequence as upserts. Repeating a deletion must be idempotent. A 204 "
-        "response means synchronous deletion completed. The default implementation returns 501."
+        "response means a persistent tombstone replaced the source and is excluded from the "
+        "active alias. Older revisions or a conflicting operation at the same revision return 409."
     ),
 )
 async def delete_document(
@@ -103,10 +116,18 @@ async def delete_document(
     response_model=SearchResponse,
     summary="Query documents within an explicit authorization scope",
     description=(
-        "Internal service contract. Metadata date bounds are inclusive. The authorization scope "
-        "is a representation only. Trusted-origin verification and permission enforcement belong "
-        "to SEARCH-07 and SEARCH-05. The default implementation returns 503 until a real search "
-        "use case is available."
+        "Internal service contract. Text search uses title and OCR content with native relevance. "
+        "Metadata groups combine with AND, correspondent/type IDs with OR, and tags with ALL. "
+        "Creation date bounds are inclusive at indexed millisecond precision. Empty text requires "
+        "a metadata filter. Sorting accepts the contracted fields in either direction, places "
+        "missing values last and breaks ties by document ID ascending. Pagination is one-based "
+        "with an exact authorized total and a 10000-result window. Active documents and the "
+        "required authorization allowlist are filtered in the engine before counting/pagination. "
+        "Text results include bounded native snippets and structured plain-text highlights with "
+        "Unicode code-point offsets (not UTF-16). Render fragments as text. Filter-only queries "
+        "have a null snippet and empty highlights. Missing highlights do not remove valid hits. "
+        "Empty allowlists return zero results without querying the engine. Trusted-origin "
+        "verification belongs to SEARCH-07."
     ),
 )
 async def search_documents(
