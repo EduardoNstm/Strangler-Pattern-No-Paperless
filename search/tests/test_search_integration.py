@@ -18,6 +18,7 @@ from search_service.errors import InvalidSearchQuery, VersionConflict
 from search_service.infrastructure.opensearch.client import create_client
 from search_service.infrastructure.opensearch.search import OpenSearchTextSearch
 from search_service.infrastructure.opensearch.store import OpenSearchStore
+from search_service.security import ServiceCredential
 
 pytestmark = [
     pytest.mark.integration,
@@ -170,9 +171,9 @@ def test_real_numeric_tie_breaking_and_stable_engine_pagination(
 
 
 def test_real_http_enforces_scopes_without_disclosing_indexed_documents(
-    text_cluster_settings: Settings, document_payload: dict[str, Any]
+    text_cluster_settings: Settings, document_payload: dict[str, Any], auth_headers: dict[str, str]
 ) -> None:
-    with TestClient(create_app(text_cluster_settings)) as client:
+    with TestClient(create_app(text_cluster_settings), headers=auth_headers) as client:
         assert (
             client.put("/internal/v1/index/documents/123", json=document_payload).status_code == 200
         )
@@ -199,3 +200,83 @@ def test_real_http_enforces_scopes_without_disclosing_indexed_documents(
             "results": [],
             "pagination": {"page": 1, "page_size": 20, "total": 0},
         }
+
+
+def test_real_m2m_permissions_and_scopes_protect_documents_and_highlights(
+    text_cluster_settings: Settings,
+    document_payload: dict[str, Any],
+    auth_headers: dict[str, str],
+    service_credentials: dict[str, ServiceCredential],
+) -> None:
+    with TestClient(create_app(text_cluster_settings), headers=auth_headers) as client:
+        for document_id, marker in [(123, "public-marker"), (124, "forbidden-ocr-marker")]:
+            assert (
+                client.put(
+                    f"/internal/v1/index/documents/{document_id}",
+                    json={
+                        **document_payload,
+                        "title": f"contract {marker}",
+                        "content": f"contract {marker}",
+                    },
+                ).status_code
+                == 200
+            )
+        reader = {
+            "Authorization": f"Bearer {service_credentials['reader'].token.get_secret_value()}"
+        }
+        indexer = {
+            "Authorization": f"Bearer {service_credentials['indexer'].token.get_secret_value()}"
+        }
+        query = {"query": "contract", "authorization_scope": {"allowed_document_ids": [123]}}
+        for headers, expected in [({"Authorization": ""}, 401), (indexer, 403)]:
+            assert (
+                client.post("/internal/v1/search", json=query, headers=headers).status_code
+                == expected
+            )
+        for headers, expected in [({"Authorization": ""}, 401), (reader, 403)]:
+            assert (
+                client.put(
+                    "/internal/v1/index/documents/125", json=document_payload, headers=headers
+                ).status_code
+                == expected
+            )
+            assert (
+                client.delete(
+                    "/internal/v1/index/documents/123?source_version=16", headers=headers
+                ).status_code
+                == expected
+            )
+        authorized = client.post(
+            "/internal/v1/search?admin=true&all=true",
+            json={
+                **query,
+                "pagination": {"page": 1, "page_size": 1},
+            },
+            headers=reader,
+        )
+        assert authorized.status_code == 200
+        assert authorized.json()["pagination"]["total"] == 1
+        assert [hit["document_id"] for hit in authorized.json()["results"]] == [123]
+        assert "forbidden-ocr-marker" not in authorized.text
+        assert authorized.json()["results"][0]["highlights"]
+        missing = client.post("/internal/v1/search", json={"query": "contract"}, headers=reader)
+        assert missing.status_code == 422
+        empty = client.post(
+            "/internal/v1/search",
+            json={
+                **query,
+                "authorization_scope": {"allowed_document_ids": []},
+            },
+            headers=reader,
+        )
+        assert empty.status_code == 200
+        assert empty.json()["results"] == [] and empty.json()["pagination"]["total"] == 0
+        unchanged = client.post(
+            "/internal/v1/search",
+            json={
+                **query,
+                "authorization_scope": {"allowed_document_ids": [123, 124, 125]},
+            },
+        )
+        assert unchanged.json()["pagination"]["total"] == 2
+        assert {hit["document_id"] for hit in unchanged.json()["results"]} == {123, 124}

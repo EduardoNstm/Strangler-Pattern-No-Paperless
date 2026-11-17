@@ -27,7 +27,7 @@ ACTIVE_IDS = [2, 10, 20, 40, 50, 60, 70, 80]
 
 @pytest.fixture
 def advanced_client(
-    monkeypatch: pytest.MonkeyPatch, document_payload: dict[str, Any]
+    monkeypatch: pytest.MonkeyPatch, document_payload: dict[str, Any], auth_headers: dict[str, str]
 ) -> Iterator[TestClient]:
     monkeypatch.setattr("search_service.app.create_client", create_client)
     settings = Settings(
@@ -50,7 +50,7 @@ def advanced_client(
         (80, "Z" * 1025, "contrato", 12, 3, [1, 4], 8, 6),
     ]
     try:
-        with TestClient(create_app(settings)) as client:
+        with TestClient(create_app(settings), headers=auth_headers) as client:
             for document_id, title, content, correspondent, kind, tags, day, owner in documents:
                 payload = {
                     **document_payload,

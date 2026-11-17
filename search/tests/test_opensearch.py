@@ -253,6 +253,7 @@ def test_http_backend_failures_are_safe_503_and_liveness_survives(
     document_payload: dict[str, Any],
     caplog: pytest.LogCaptureFixture,
     stage: str,
+    auth_headers: dict[str, str],
 ) -> None:
     failure = ConnectionTimeout("TIMEOUT", "password=private-value")
     opensearch_client.get.side_effect = NotFoundError(404, "Not Found", {"found": False})
@@ -262,7 +263,7 @@ def test_http_backend_failures_are_safe_503_and_liveness_survives(
         opensearch_client.get.side_effect = failure
     else:
         opensearch_client.index.side_effect = failure
-    with TestClient(create_app(Settings(environment="test"))) as client:
+    with TestClient(create_app(Settings(environment="test")), headers=auth_headers) as client:
         response = client.put("/internal/v1/index/documents/123", json=document_payload)
         assert response.status_code == 503
         assert response.json()["error"]["code"] == "SEARCH_UNAVAILABLE"
@@ -275,10 +276,10 @@ def test_http_backend_failures_are_safe_503_and_liveness_survives(
 
 
 def test_http_real_use_cases_confirm_writes_and_return_conflicts(
-    opensearch_client: MagicMock, document_payload: dict[str, Any]
+    opensearch_client: MagicMock, document_payload: dict[str, Any], auth_headers: dict[str, str]
 ) -> None:
     opensearch_client.get.side_effect = NotFoundError(404, "Not Found", {"found": False})
-    with TestClient(create_app(Settings(environment="test"))) as client:
+    with TestClient(create_app(Settings(environment="test")), headers=auth_headers) as client:
         assert (
             client.put("/internal/v1/index/documents/123", json=document_payload).status_code == 200
         )
@@ -298,7 +299,10 @@ def test_http_real_use_cases_confirm_writes_and_return_conflicts(
 
 @pytest.mark.parametrize("kind", ["schema", "missing", "write"])
 def test_http_controlled_infrastructure_error_codes(
-    opensearch_client: MagicMock, document_payload: dict[str, Any], kind: str
+    opensearch_client: MagicMock,
+    document_payload: dict[str, Any],
+    kind: str,
+    auth_headers: dict[str, str],
 ) -> None:
     opensearch_client.get.side_effect = NotFoundError(404, "Not Found", {"found": False})
     if kind == "schema":
@@ -310,16 +314,18 @@ def test_http_controlled_infrastructure_error_codes(
     else:
         opensearch_client.index.side_effect = RequestError(400, "mapper_parsing_exception")
         code = "INDEX_WRITE_FAILED"
-    with TestClient(create_app(Settings(environment="test"))) as client:
+    with TestClient(create_app(Settings(environment="test")), headers=auth_headers) as client:
         response = client.put("/internal/v1/index/documents/123", json=document_payload)
         assert response.status_code == 503
         assert response.json()["error"]["code"] == code
         assert client.get("/health/live").status_code == 200
 
 
-def test_readiness_recovers_after_transient_backend_failure(opensearch_client: MagicMock) -> None:
+def test_readiness_recovers_after_transient_backend_failure(
+    opensearch_client: MagicMock, auth_headers: dict[str, str]
+) -> None:
     failure = ConnectionError("N/A", "connection failed")
-    with TestClient(create_app(Settings(environment="test"))) as client:
+    with TestClient(create_app(Settings(environment="test")), headers=auth_headers) as client:
         metadata = opensearch_client.indices.get.return_value
         opensearch_client.indices.get.side_effect = failure
         assert client.get("/health/ready").status_code == 503
@@ -367,8 +373,10 @@ def test_readiness_timeout_is_bounded(opensearch_client: MagicMock) -> None:
     assert not asyncio.run(store.is_ready())
 
 
-def test_client_is_reused_and_closed_after_requests(opensearch_client: MagicMock) -> None:
-    with TestClient(create_app(Settings(environment="test"))) as client:
+def test_client_is_reused_and_closed_after_requests(
+    opensearch_client: MagicMock, auth_headers: dict[str, str]
+) -> None:
+    with TestClient(create_app(Settings(environment="test")), headers=auth_headers) as client:
         for _ in range(3):
             assert client.get("/health/ready").status_code == 200
         opensearch_client.close.assert_not_awaited()

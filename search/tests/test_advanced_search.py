@@ -195,11 +195,11 @@ def test_empty_scope_short_circuits_all_supported_searches(changes: dict[str, An
     ],
 )
 def test_invalid_advanced_requests_fail_closed_with_the_global_error_envelope(
-    opensearch_client: MagicMock, changes: dict[str, Any]
+    opensearch_client: MagicMock, changes: dict[str, Any], auth_headers: dict[str, str]
 ) -> None:
     payload = advanced_request().model_dump(mode="json")
     payload.update(changes)
-    with TestClient(create_app(Settings(environment="test"))) as client:
+    with TestClient(create_app(Settings(environment="test")), headers=auth_headers) as client:
         response = client.post("/internal/v1/search", json=payload)
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "VALIDATION_ERROR"
@@ -208,19 +208,21 @@ def test_invalid_advanced_requests_fail_closed_with_the_global_error_envelope(
     opensearch_client.search.assert_not_awaited()
 
 
-def test_missing_scope_never_queries_the_engine(opensearch_client: MagicMock) -> None:
-    with TestClient(create_app(Settings(environment="test"))) as client:
+def test_missing_scope_never_queries_the_engine(
+    opensearch_client: MagicMock, auth_headers: dict[str, str]
+) -> None:
+    with TestClient(create_app(Settings(environment="test")), headers=auth_headers) as client:
         response = client.post("/internal/v1/search", json={"query": "contrato"})
     assert response.status_code == 422
     opensearch_client.search.assert_not_awaited()
 
 
 def test_query_construction_failure_uses_existing_error_handling(
-    opensearch_client: MagicMock, monkeypatch: pytest.MonkeyPatch
+    opensearch_client: MagicMock, monkeypatch: pytest.MonkeyPatch, auth_headers: dict[str, str]
 ) -> None:
     builder = MagicMock(side_effect=InvalidSearchQuery("The search criteria could not be built."))
     monkeypatch.setattr("search_service.infrastructure.opensearch.search.build_text_query", builder)
-    with TestClient(create_app(Settings(environment="test"))) as client:
+    with TestClient(create_app(Settings(environment="test")), headers=auth_headers) as client:
         response = client.post(
             "/internal/v1/search", json=advanced_request().model_dump(mode="json")
         )

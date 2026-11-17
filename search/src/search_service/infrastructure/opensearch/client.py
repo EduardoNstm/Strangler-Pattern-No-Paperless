@@ -1,6 +1,7 @@
 from opensearchpy import AsyncOpenSearch
 
 from search_service.config import Settings
+from search_service.infrastructure.opensearch.transport import ObservedAsyncTransport
 
 
 def create_client(settings: Settings) -> AsyncOpenSearch:
@@ -8,6 +9,7 @@ def create_client(settings: Settings) -> AsyncOpenSearch:
     if settings.opensearch_username is not None and settings.opensearch_password is not None:
         auth = (settings.opensearch_username, settings.opensearch_password.get_secret_value())
     return AsyncOpenSearch(
+        transport_class=ObservedAsyncTransport,
         hosts=[str(settings.opensearch_url)],
         http_auth=auth,
         verify_certs=True,

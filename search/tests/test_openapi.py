@@ -58,7 +58,8 @@ def test_operations_parameters_and_error_models(app: FastAPI) -> None:
         operation = spec["paths"][path][method]
         assert operation["operationId"] == operation_id
         assert success in operation["responses"]
-        for status in ("405", "409", "422", "500", "501", "503"):
+        assert operation["security"] == [{"ServiceBearer": []}]
+        for status in ("401", "403", "405", "409", "422", "500", "501", "503"):
             assert operation["responses"][status]["content"]["application/json"]["schema"] == {
                 "$ref": "#/components/schemas/ErrorResponse"
             }
@@ -78,6 +79,38 @@ def test_operations_parameters_and_error_models(app: FastAPI) -> None:
     assert "requestBody" not in delete
     assert "content" not in delete["responses"]["204"]
     assert "HTTPValidationError" not in spec["components"]["schemas"]
+
+
+def test_security_scheme_matches_runtime_and_health_is_public(app: FastAPI) -> None:
+    spec = app.openapi()
+    scheme = spec["components"]["securitySchemes"]["ServiceBearer"]
+    assert scheme["type"] == "http"
+    assert scheme["scheme"] == "bearer"
+    assert "SEARCH_SERVICE_CREDENTIALS" in scheme["description"]
+    for path in ("/health/live", "/health/ready"):
+        assert not spec["paths"][path]["get"].get("security")
+    for path, method, permission in [
+        (DOCUMENT_PATH, "put", "search:index"),
+        (DOCUMENT_PATH, "delete", "search:delete"),
+        (SEARCH_PATH, "post", "search:read"),
+    ]:
+        assert permission in spec["paths"][path][method]["description"]
+
+
+def test_security_errors_match_the_openapi_contract(app: FastAPI) -> None:
+    with TestClient(app) as anonymous:
+        response = anonymous.post(SEARCH_PATH, json={})
+    assert response.status_code == 401
+    assert_documented_response(app.openapi(), SEARCH_PATH, "post", response)
+    credential = app.state.settings.service_credentials["disabled"]
+    with TestClient(app) as authenticated:
+        response = authenticated.post(
+            SEARCH_PATH,
+            json={},
+            headers={"Authorization": f"Bearer {credential.token.get_secret_value()}"},
+        )
+    assert response.status_code == 403
+    assert_documented_response(app.openapi(), SEARCH_PATH, "post", response)
 
 
 def test_schemas_expose_required_fields_defaults_and_constraints(app: FastAPI) -> None:

@@ -13,6 +13,8 @@ from search_service.contracts import (
     SearchResponse,
     SourceVersion,
 )
+from search_service.http.security import AuthorizedServiceRoute, RequireServicePermission
+from search_service.security import ServicePermission
 
 
 def parse_http_integer(value: object) -> object:
@@ -25,6 +27,12 @@ HttpIdentifier = Annotated[Identifier, BeforeValidator(parse_http_integer)]
 HttpSourceVersion = Annotated[SourceVersion, BeforeValidator(parse_http_integer)]
 
 ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
+    401: {
+        "model": ErrorResponse,
+        "description": "UNAUTHORIZED. Missing, malformed or invalid service credential.",
+        "headers": {"WWW-Authenticate": {"schema": {"type": "string", "const": "Bearer"}}},
+    },
+    403: {"model": ErrorResponse, "description": "FORBIDDEN. Insufficient service permissions."},
     409: {
         "model": ErrorResponse,
         "description": "VERSION_CONFLICT. Stale or conflicting revision.",
@@ -53,7 +61,12 @@ ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     },
 }
 
-router = APIRouter(prefix="/internal/v1", tags=["internal"], responses=ERROR_RESPONSES)
+router = APIRouter(
+    prefix="/internal/v1",
+    tags=["internal"],
+    responses=ERROR_RESPONSES,
+    route_class=AuthorizedServiceRoute,
+)
 
 
 def get_index_document(request: Request) -> IndexDocument:
@@ -74,10 +87,12 @@ def get_search_documents(request: Request) -> SearchDocuments:
     status_code=200,
     response_model=IndexDocumentResponse,
     summary="Upsert a complete document revision",
+    dependencies=[Depends(RequireServicePermission(ServicePermission.INDEX))],
     description=(
         "Internal service contract for creation and complete replacement. A 200 response means "
         "OpenSearch confirmed persistence and refresh. Repeating an identical revision is "
-        "idempotent; older revisions or different content at the same revision return 409."
+        "idempotent; older revisions or different content at the same revision return 409. "
+        "Requires search:index."
     ),
 )
 async def index_document(
@@ -94,11 +109,13 @@ async def index_document(
     status_code=204,
     response_class=Response,
     summary="Delete a document revision idempotently",
+    dependencies=[Depends(RequireServicePermission(ServicePermission.DELETE))],
     description=(
         "Internal service contract. Supply source_version in the query string, using the same "
         "monotonic revision sequence as upserts. Repeating a deletion must be idempotent. A 204 "
         "response means a persistent tombstone replaced the source and is excluded from the "
-        "active alias. Older revisions or a conflicting operation at the same revision return 409."
+        "active alias. Older revisions or a conflicting operation at the same revision return 409. "
+        "Requires search:delete."
     ),
 )
 async def delete_document(
@@ -115,6 +132,7 @@ async def delete_document(
     operation_id="search_documents",
     response_model=SearchResponse,
     summary="Query documents within an explicit authorization scope",
+    dependencies=[Depends(RequireServicePermission(ServicePermission.READ))],
     description=(
         "Internal service contract. Text search uses title and OCR content with native relevance. "
         "Metadata groups combine with AND, correspondent/type IDs with OR, and tags with ALL. "
@@ -126,8 +144,9 @@ async def delete_document(
         "Text results include bounded native snippets and structured plain-text highlights with "
         "Unicode code-point offsets (not UTF-16). Render fragments as text. Filter-only queries "
         "have a null snippet and empty highlights. Missing highlights do not remove valid hits. "
-        "Empty allowlists return zero results without querying the engine. Trusted-origin "
-        "verification belongs to SEARCH-07."
+        "Empty allowlists return zero results without querying the engine. Requires search:read, "
+        "which grants authority to supply document allowlists on behalf of Paperless. "
+        "Only the trusted monolith component should receive this permission."
     ),
 )
 async def search_documents(

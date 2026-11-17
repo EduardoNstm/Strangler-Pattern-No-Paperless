@@ -20,6 +20,7 @@ from search_service.infrastructure.opensearch.client import create_client
 from search_service.infrastructure.opensearch.query import build_text_query
 from search_service.infrastructure.opensearch.search import OpenSearchTextSearch
 from search_service.infrastructure.opensearch.store import OpenSearchStore
+from search_service.security import ServiceCredential
 
 pytestmark = [
     pytest.mark.integration,
@@ -56,9 +57,10 @@ ALLOWED_IDS = [i for i in DOCUMENTS if i != 11]
 
 
 @pytest.fixture(scope="module")
-def highlight_settings() -> Iterator[Settings]:
+def highlight_settings(service_credentials: dict[str, ServiceCredential]) -> Iterator[Settings]:
     settings = Settings(
         environment="test",
+        service_credentials=service_credentials,
         opensearch_url=AnyHttpUrl(os.environ["OPENSEARCH_TEST_URL"]),
         opensearch_index=f"test-search06-{uuid4().hex}",
         opensearch_timeout_seconds=10,
@@ -104,10 +106,10 @@ def highlight_settings() -> Iterator[Settings]:
 
 @pytest.fixture
 def highlight_client(
-    monkeypatch: pytest.MonkeyPatch, highlight_settings: Settings
+    monkeypatch: pytest.MonkeyPatch, highlight_settings: Settings, auth_headers: dict[str, str]
 ) -> Iterator[TestClient]:
     monkeypatch.setattr("search_service.app.create_client", create_client)
-    with TestClient(create_app(highlight_settings)) as client:
+    with TestClient(create_app(highlight_settings), headers=auth_headers) as client:
         yield client
 
 

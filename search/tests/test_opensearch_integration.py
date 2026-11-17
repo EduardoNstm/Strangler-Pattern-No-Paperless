@@ -181,15 +181,15 @@ def test_real_replay_after_lost_acknowledgment(
 
 
 def test_real_http_lifecycle_and_readiness(
-    cluster_settings: Settings, document_payload: dict[str, Any]
+    cluster_settings: Settings, document_payload: dict[str, Any], auth_headers: dict[str, str]
 ) -> None:
-    with TestClient(create_app(cluster_settings)) as client:
+    with TestClient(create_app(cluster_settings), headers=auth_headers) as client:
         assert client.get("/health/ready").status_code == 200
         assert (
             client.put("/internal/v1/index/documents/123", json=document_payload).status_code == 200
         )
     # Recreating the application reuses existing persistent data and validates the schema.
-    with TestClient(create_app(cluster_settings)) as client:
+    with TestClient(create_app(cluster_settings), headers=auth_headers) as client:
         assert (
             client.put("/internal/v1/index/documents/123", json=document_payload).status_code == 200
         )
