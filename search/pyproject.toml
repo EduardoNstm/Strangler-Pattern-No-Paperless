@@ -9,6 +9,7 @@ description = "Standalone HTTP runtime for the Search Service"
 requires-python = ">=3.14,<3.15"
 dependencies = [
     "fastapi>=0.136.3,<0.137",
+    "opensearch-py[async]>=3.0,<4",
     "pydantic>=2.13.4,<3",
     "pydantic-settings>=2.14.1,<3",
     "uvicorn>=0.48.0,<0.49",
@@ -31,12 +32,13 @@ dev = [
 packages = ["src/search_service"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src/search_service", "tests", "pyproject.toml", "uv.lock", "Dockerfile", ".dockerignore", ".env.example"]
+include = ["src/search_service", "tests", "docs", "pyproject.toml", "uv.lock", "Dockerfile", ".dockerignore", ".env.example"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
 addopts = "-ra --strict-markers"
+markers = ["integration: requires an explicitly configured disposable OpenSearch cluster"]
 
 [tool.ruff]
 target-version = "py314"

@@ -1,8 +1,9 @@
 import ipaddress
 import re
-from typing import Literal
+from pathlib import Path
+from typing import Literal, Self
 
-from pydantic import Field, field_validator
+from pydantic import AnyHttpUrl, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -30,6 +31,38 @@ class Settings(BaseSettings):
     )
     shutdown_timeout_seconds: int = Field(default=15, ge=1, le=300)
     keep_alive_timeout_seconds: int = Field(default=5, ge=1, le=300)
+    opensearch_url: AnyHttpUrl = AnyHttpUrl("http://127.0.0.1:9200")
+    opensearch_index: str = Field(
+        default="search-documents-v1",
+        min_length=1,
+        max_length=200,
+        pattern=r"^[a-z0-9][a-z0-9_-]*$",
+    )
+    opensearch_username: str | None = Field(default=None, min_length=1, repr=False)
+    opensearch_password: SecretStr | None = Field(default=None, repr=False)
+    opensearch_ca_certs: Path | None = None
+    # The official async client applies this total timeout to connection establishment and I/O.
+    opensearch_timeout_seconds: float = Field(default=10, gt=0, le=300, allow_inf_nan=False)
+    opensearch_max_retries: int = Field(default=2, ge=0, le=5)
+    opensearch_conflict_retries: int = Field(default=3, ge=0, le=10)
+    readiness_timeout_seconds: float = Field(default=2, gt=0, le=30, allow_inf_nan=False)
+    snippet_fragment_size: int = Field(default=240, ge=32, le=1000)
+    snippet_max_fragments: int = Field(default=3, ge=1, le=5)
+
+    @field_validator("opensearch_url")
+    @classmethod
+    def validate_opensearch_url(cls, value: AnyHttpUrl) -> AnyHttpUrl:
+        if value.username or value.password or value.query or value.fragment or value.path != "/":
+            raise ValueError("Use an origin URL without credentials, a path, query or fragment.")
+        return value
+
+    @model_validator(mode="after")
+    def validate_opensearch_credentials(self) -> Self:
+        if (self.opensearch_username is None) != (self.opensearch_password is None):
+            raise ValueError("OpenSearch username and password must be configured together.")
+        if self.opensearch_password is not None and not self.opensearch_password.get_secret_value():
+            raise ValueError("OpenSearch password must not be empty.")
+        return self
 
     @field_validator("host")
     @classmethod

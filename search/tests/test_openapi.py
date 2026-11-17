@@ -51,14 +51,14 @@ def test_generated_openapi_is_valid_and_served_internally(app: FastAPI, client: 
 def test_operations_parameters_and_error_models(app: FastAPI) -> None:
     spec = app.openapi()
     for path, method, operation_id, success in [
-        (DOCUMENT_PATH, "put", "index_document", "202"),
+        (DOCUMENT_PATH, "put", "index_document", "200"),
         (DOCUMENT_PATH, "delete", "delete_document", "204"),
         (SEARCH_PATH, "post", "search_documents", "200"),
     ]:
         operation = spec["paths"][path][method]
         assert operation["operationId"] == operation_id
         assert success in operation["responses"]
-        for status in ("405", "422", "500", "501", "503"):
+        for status in ("405", "409", "422", "500", "501", "503"):
             assert operation["responses"][status]["content"]["application/json"]["schema"] == {
                 "$ref": "#/components/schemas/ErrorResponse"
             }
@@ -121,6 +121,9 @@ def test_schemas_expose_required_fields_defaults_and_constraints(app: FastAPI) -
     assert schemas["SearchResult"]["required"] == ["document_id"]
     assert set(schemas["Highlight"]["required"]) == {"field", "fragment", "spans"}
     assert set(schemas["HighlightSpan"]["required"]) == {"start", "end"}
+    assert "code-point" in schemas["HighlightSpan"]["properties"]["start"]["description"]
+    assert "UTF-16" in schemas["HighlightSpan"]["properties"]["end"]["description"]
+    assert "Render as text" in schemas["SearchResult"]["properties"]["snippet"]["description"]
     assert set(schemas["SearchResponse"]["required"]) == {"results", "pagination"}
     for name, schema in schemas.items():
         if name != "HealthResponse":

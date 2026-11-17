@@ -26,15 +26,18 @@ def parse_timestamp(value: object) -> object:
     return value
 
 
-Identifier = Annotated[int, Field(strict=True, gt=0)]
+MAX_INDEX_INTEGER = 2**63 - 1
+Identifier = Annotated[int, Field(strict=True, gt=0, le=MAX_INDEX_INTEGER)]
 SourceVersion = Annotated[
     int,
     Field(
         strict=True,
         gt=0,
+        le=MAX_INDEX_INTEGER,
         description=(
             "Monotonically increasing source revision for this document, shared by upserts and "
-            "deletions. The producer supplies it. Ordering and idempotency belong to SEARCH-03."
+            "deletions. The producer supplies it. Older revisions and conflicting replays "
+            "return 409."
         ),
     ),
 ]
@@ -57,7 +60,6 @@ class ContractModel(BaseModel):
 
 
 class IndexDocumentRequest(ContractModel):
-
     title: Annotated[str, Field(min_length=1, pattern=r"\S")]
     content: Annotated[str, Field(description="OCR text. An empty string is allowed.")]
     created_at: Timestamp
@@ -83,11 +85,22 @@ class IndexDocumentResponse(ContractModel):
 
 
 class SearchFilters(ContractModel):
-    correspondent_ids: list[Identifier] = Field(default_factory=list)
-    document_type_ids: list[Identifier] = Field(default_factory=list)
-    tag_ids: list[Identifier] = Field(default_factory=list)
-    created_at_from: Timestamp | None = None
-    created_at_to: Timestamp | None = None
+    correspondent_ids: list[Identifier] = Field(
+        default_factory=list, description="Exact IDs, OR within this field. Empty omits the filter."
+    )
+    document_type_ids: list[Identifier] = Field(
+        default_factory=list, description="Exact IDs, OR within this field. Empty omits the filter."
+    )
+    tag_ids: list[Identifier] = Field(
+        default_factory=list,
+        description="ALL selected tag IDs are required. Empty omits the filter. Groups use AND.",
+    )
+    created_at_from: Timestamp | None = Field(
+        default=None, description="Inclusive lower bound at the index's millisecond precision."
+    )
+    created_at_to: Timestamp | None = Field(
+        default=None, description="Inclusive upper bound at the index's millisecond precision."
+    )
 
     @model_validator(mode="after")
     def validate_date_range(self) -> Self:
@@ -112,7 +125,13 @@ class SearchFilters(ContractModel):
 
 
 class SearchSort(ContractModel):
-    field: Literal["relevance", "document_id", "title", "created_at", "modified_at"] = "relevance"
+    field: Literal["relevance", "document_id", "title", "created_at", "modified_at"] = Field(
+        default="relevance",
+        description=(
+            "Title uses the normalized keyword subfield. Missing values sort last. Ties use "
+            "document_id ascending. Filter-only relevance scores are zero."
+        ),
+    )
     direction: Literal["asc", "desc"] = "desc"
 
 
@@ -125,7 +144,8 @@ class AuthorizationScope(ContractModel):
     allowed_document_ids: list[Identifier] = Field(
         description=(
             "Required allowlist. An empty list permits no documents. This field conveys no trust "
-            "by itself. Origin verification belongs to SEARCH-07 and enforcement to SEARCH-05."
+            "by itself. Enforced before counting and pagination. Origin verification belongs "
+            "to SEARCH-07."
         )
     )
 
@@ -154,8 +174,12 @@ class SearchRequest(ContractModel):
 
 
 class HighlightSpan(ContractModel):
-    start: Annotated[int, Field(ge=0)]
-    end: Annotated[int, Field(gt=0)]
+    start: Annotated[
+        int, Field(ge=0, description="Inclusive Unicode code-point offset in fragment, not UTF-16.")
+    ]
+    end: Annotated[
+        int, Field(gt=0, description="Exclusive Unicode code-point offset in fragment, not UTF-16.")
+    ]
 
     @model_validator(mode="after")
     def validate_order(self) -> Self:
@@ -179,8 +203,21 @@ class Highlight(ContractModel):
 class SearchResult(ContractModel):
     document_id: Identifier
     score: Annotated[float, Field(allow_inf_nan=False)] | None = None
-    snippet: str | None = None
-    highlights: list[Highlight] = Field(default_factory=list)
+    snippet: str | None = Field(
+        default=None,
+        description=(
+            "Plain text from the first eligible native OCR fragment, or a matching title fragment. "
+            "Bounded by service settings; null for filter-only queries or absent fragments. "
+            "Render as text, never as trusted HTML."
+        ),
+    )
+    highlights: list[Highlight] = Field(
+        default_factory=list,
+        description=(
+            "Bounded native matches, OCR first. Spans use Unicode code points relative to each "
+            "plain-text fragment. Empty for filter-only queries or absent fragments."
+        ),
+    )
 
 
 class ResultPagination(Pagination):

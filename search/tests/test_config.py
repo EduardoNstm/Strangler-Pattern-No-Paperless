@@ -7,6 +7,56 @@ from search_service.app import create_app
 from search_service.config import Settings
 
 
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("OPENSEARCH_URL", "ftp://localhost:9200"),
+        ("OPENSEARCH_URL", "http://user:private-value@localhost:9200"),
+        ("OPENSEARCH_URL", "http://localhost:9200/path"),
+        ("OPENSEARCH_URL", "http://localhost:9200?token=private-value"),
+        ("OPENSEARCH_INDEX", "UPPERCASE"),
+        ("OPENSEARCH_INDEX", "documents,other"),
+        ("OPENSEARCH_INDEX", "*"),
+        ("OPENSEARCH_INDEX", "../documents"),
+        ("OPENSEARCH_INDEX", ""),
+        ("OPENSEARCH_TIMEOUT_SECONDS", "0"),
+        ("OPENSEARCH_TIMEOUT_SECONDS", "inf"),
+        ("OPENSEARCH_MAX_RETRIES", "-1"),
+        ("OPENSEARCH_MAX_RETRIES", "6"),
+        ("OPENSEARCH_CONFLICT_RETRIES", "-1"),
+        ("READINESS_TIMEOUT_SECONDS", "0"),
+        ("OPENSEARCH_USERNAME", "test-user"),
+        ("OPENSEARCH_PASSWORD", "private-value"),
+    ],
+)
+def test_invalid_opensearch_configuration_fails_safely(
+    monkeypatch: pytest.MonkeyPatch, name: str, value: str
+) -> None:
+    monkeypatch.setenv(f"SEARCH_{name}", value)
+    with pytest.raises(ValidationError) as captured:
+        Settings()
+    assert "private-value" not in str(captured.value)
+
+
+def test_opensearch_configuration_from_existing_settings_system(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("SEARCH_OPENSEARCH_URL", "https://search.internal:9200")
+    monkeypatch.setenv("SEARCH_OPENSEARCH_INDEX", "custom-documents-v1")
+    monkeypatch.setenv("SEARCH_OPENSEARCH_USERNAME", "service-user")
+    monkeypatch.setenv("SEARCH_OPENSEARCH_PASSWORD", "private-value")
+    monkeypatch.setenv("SEARCH_OPENSEARCH_TIMEOUT_SECONDS", "7.5")
+    monkeypatch.setenv("SEARCH_OPENSEARCH_MAX_RETRIES", "1")
+    settings = Settings()
+    assert str(settings.opensearch_url) == "https://search.internal:9200/"
+    assert settings.opensearch_index == "custom-documents-v1"
+    assert settings.opensearch_timeout_seconds == 7.5
+    assert settings.opensearch_max_retries == 1
+    assert settings.opensearch_password is not None
+    assert settings.opensearch_password.get_secret_value() == "private-value"
+    assert "private-value" not in repr(settings)
+
+
 def test_safe_defaults() -> None:
     settings = Settings()
     assert settings.service_name == "search-service"

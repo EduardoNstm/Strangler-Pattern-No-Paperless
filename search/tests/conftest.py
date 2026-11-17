@@ -2,7 +2,7 @@ import os
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi import FastAPI
@@ -12,6 +12,32 @@ from search_service.app import create_app
 from search_service.application.documents import DeleteDocument, IndexDocument, SearchDocuments
 from search_service.config import Settings
 from search_service.contracts import IndexDocumentResponse, ResultPagination, SearchResponse
+from search_service.infrastructure.opensearch.schema import index_definition
+
+
+@pytest.fixture(autouse=True)
+def opensearch_client(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    """Unit/HTTP tests never require a local cluster. Integration tests opt into a real client."""
+    from opensearchpy import ConnectionError
+
+    index = "search-documents-v1"
+    alias = f"{index}-active"
+    definition = index_definition(alias)
+    definition["settings"]["index"]["translog"] = {"durability": "request"}
+    client = MagicMock()
+    client.indices.get = AsyncMock(return_value={index: definition})
+    client.indices.get_alias = AsyncMock(return_value={index: {"aliases": definition["aliases"]}})
+    client.indices.create = AsyncMock(return_value={"acknowledged": True})
+    client.cluster.health = AsyncMock(return_value={"status": "yellow", "timed_out": False})
+    client.cluster.state = AsyncMock(return_value={"blocks": {}})
+    client.get = AsyncMock(side_effect=ConnectionError("N/A", "connection failed"))
+    client.search = AsyncMock(side_effect=ConnectionError("N/A", "connection failed"))
+    client.index = AsyncMock(
+        return_value={"result": "updated", "_shards": {"successful": 1, "failed": 0}}
+    )
+    client.close = AsyncMock()
+    monkeypatch.setattr("search_service.app.create_client", lambda settings: client)
+    return client
 
 
 @pytest.fixture(autouse=True)
