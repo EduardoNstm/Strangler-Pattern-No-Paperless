@@ -1,0 +1,92 @@
+import os
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+from unittest.mock import AsyncMock
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from search_service.app import create_app
+from search_service.application.documents import DeleteDocument, IndexDocument, SearchDocuments
+from search_service.config import Settings
+from search_service.contracts import IndexDocumentResponse, ResultPagination, SearchResponse
+
+
+@pytest.fixture(autouse=True)
+def isolated_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    for name in os.environ:
+        if name.upper().startswith("SEARCH_"):
+            monkeypatch.delenv(name)
+    monkeypatch.chdir(tmp_path)
+
+
+@pytest.fixture
+def app() -> FastAPI:
+    return create_app(Settings(environment="test"))
+
+
+@pytest.fixture
+def client(app: FastAPI) -> Iterator[TestClient]:
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+@pytest.fixture
+def document_payload() -> dict[str, Any]:
+    return {
+        "title": "Contrato de prestação de serviços",
+        "content": "Texto extraído pelo mecanismo OCR",
+        "created_at": "2026-11-17T12:00:00Z",
+        "modified_at": "2026-11-17T12:05:00Z",
+        "correspondent_id": 12,
+        "document_type_id": 3,
+        "tag_ids": [1, 4, 7],
+        "owner_id": 5,
+        "source_version": 15,
+    }
+
+
+@pytest.fixture
+def search_payload() -> dict[str, Any]:
+    return {
+        "query": "contrato",
+        "filters": {
+            "correspondent_ids": [12],
+            "document_type_ids": [3],
+            "tag_ids": [1, 4],
+            "created_at_from": "2026-01-01T00:00:00Z",
+            "created_at_to": "2026-12-31T23:59:59Z",
+        },
+        "sort": {"field": "relevance", "direction": "desc"},
+        "pagination": {"page": 1, "page_size": 20},
+        "authorization_scope": {"allowed_document_ids": [123, 124, 125]},
+    }
+
+
+@pytest.fixture
+def application_ports(app: FastAPI) -> dict[str, AsyncMock]:
+    ports = {
+        "index": AsyncMock(
+            spec=IndexDocument,
+            return_value=IndexDocumentResponse(document_id=123, status="accepted"),
+        ),
+        "delete": AsyncMock(spec=DeleteDocument, return_value=None),
+        "search": AsyncMock(
+            spec=SearchDocuments,
+            return_value=SearchResponse(
+                results=[], pagination=ResultPagination(page=1, page_size=20, total=0)
+            ),
+        ),
+    }
+    app.state.index_document = ports["index"]
+    app.state.delete_document = ports["delete"]
+    app.state.search_documents = ports["search"]
+    return ports
+
+
+@pytest.fixture
+def contract_client(app: FastAPI, application_ports: dict[str, AsyncMock]) -> Iterator[TestClient]:
+    with TestClient(app) as test_client:
+        yield test_client
