@@ -1,1 +1,3 @@
 scripts/test-ocr-integration.sh text eol=lf
+scripts/check-search-compose.sh text eol=lf
+scripts/test-search-integration.sh text eol=lf

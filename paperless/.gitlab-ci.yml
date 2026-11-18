@@ -81,3 +81,44 @@ paperless-ocr-e2e-tesseract:
     - if: '$OCR_CI_ENABLE_TESSERACT == "true"'
   script:
     - python3 scripts/ocr_integration_ci.py integration
+
+# Independent Django/HTTP suite: no OCR/SEARCH checkout, Docker daemon or worker.
+paperless-search-integration:
+  stage: test
+  needs: []
+  tags: [ocr-linux]
+  timeout: 50m
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS && $CI_PIPELINE_SOURCE == "push"'
+      when: never
+    - if: '$CI_COMMIT_BRANCH || $CI_COMMIT_TAG'
+  services:
+    - name: "docker.io/postgres:16-alpine@sha256:cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685"
+      alias: search-test-db
+      variables:
+        POSTGRES_DB: paperless_search_ci
+        POSTGRES_USER: paperless_search_ci
+        POSTGRES_PASSWORD: search-ci-only
+        HEALTHCHECK_TCP_PORT: "5432"
+  variables:
+    FF_NETWORK_PER_BUILD: "true"
+    UV_CACHE_DIR: "$CI_PROJECT_DIR/.cache/uv"
+    UV_PROJECT_ENVIRONMENT: "$CI_PROJECT_DIR/.ci/search-venv"
+    UV_PYTHON: "3.14.8"
+    UV_PYTHON_DOWNLOADS: never
+  cache:
+    key:
+      prefix: search-uv-linux-py314-uv01111
+      files: [uv.lock]
+    paths: [.cache/uv/]
+  script:
+    - bash scripts/test-search-integration.sh --db-host search-test-db --db-port 5432
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - tmp/test-results/search/run-*/summary.json
+      - tmp/test-results/search/run-*/junit.xml
+    reports:
+      junit: tmp/test-results/search/run-*/junit.xml
