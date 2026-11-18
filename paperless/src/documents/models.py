@@ -93,6 +93,12 @@ class MatchingModel(ModelWithOwner):
     def __str__(self):
         return self.name
 
+    def save(self, *args, **kwargs):
+        from documents.search.remote.sync import search_sync_transaction
+
+        with search_sync_transaction():
+            return super().save(*args, **kwargs)
+
 
 class Correspondent(MatchingModel):
     class Meta(MatchingModel.Meta):
@@ -366,6 +372,15 @@ class Document(SoftDeleteModel, ModelWithOwner):  # type: ignore[django-manager-
             res += f" {self.title}"
         return res
 
+    def save(self, *args, **kwargs):
+        from documents.search.remote.sync import schedule_document_search_sync
+        from documents.search.remote.sync import search_sync_transaction
+
+        with search_sync_transaction():
+            result = super().save(*args, **kwargs)
+            schedule_document_search_sync(self.pk)
+            return result
+
     def get_effective_barcodes(self) -> list["DocumentBarcode"]:
         """
         Returns the stored barcodes for the document, like
@@ -542,19 +557,111 @@ class Document(SoftDeleteModel, ModelWithOwner):  # type: ignore[django-manager-
         transaction_id=None,
         **kwargs,
     ):
+        from documents.search.remote.sync import search_sync_transaction
+
         # Versions must share the root's transaction ID so they are restored
         # together by django-softdelete.
         if transaction_id is None:
             transaction_id = uuid.uuid4()
-        if self.root_document_id is None:
-            Document.objects.filter(root_document=self).delete(
+        # Coalesce version hooks until the root has entered the trash too.
+        with search_sync_transaction():
+            if self.root_document_id is None:
+                Document.objects.filter(root_document=self).delete(
+                    transaction_id=transaction_id,
+                )
+            return super().delete(
+                *args,
                 transaction_id=transaction_id,
+                **kwargs,
             )
-        return super().delete(
-            *args,
-            transaction_id=transaction_id,
-            **kwargs,
-        )
+
+
+class SearchLegacyIndexState(models.Model):
+    """Conservative rollback checkpoint, retained across configuration changes."""
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    stale = models.BooleanField(default=False)
+    generation = models.PositiveBigIntegerField(default=0)
+
+    def __str__(self) -> str:
+        return f"Legacy index generation {self.generation} stale={self.stale}"
+
+
+class SearchSyncState(models.Model):
+    """Durable desired state for a logical document, retained after deletion."""
+
+    class Operation(models.TextChoices):
+        UPSERT = "UPSERT", "Upsert"
+        DELETE = "DELETE", "Delete"
+
+    document_id = models.PositiveIntegerField(primary_key=True)
+    source_version = models.PositiveBigIntegerField(default=1)
+    desired_operation = models.CharField(
+        max_length=16,
+        choices=Operation.choices,
+        default=Operation.UPSERT,
+    )
+    payload_hash = models.CharField(max_length=64)
+    last_synced_version = models.PositiveBigIntegerField(default=0)
+    last_synced_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    last_attempt_at = models.DateTimeField(null=True, blank=True)
+    last_error = models.CharField(max_length=100, blank=True, default="")
+
+    def __str__(self) -> str:
+        return f"{self.document_id} v{self.source_version} {self.desired_operation}"
+
+
+class SearchSyncRun(models.Model):
+    """Administrative discovery/checkpoint, independent of remote acknowledgements."""
+
+    class Operation(models.TextChoices):
+        BACKFILL = "backfill", "Backfill"
+        RECONCILE = "reconcile", "Reconcile"
+
+    class Status(models.TextChoices):
+        RUNNING = "running", "Running"
+        INTERRUPTED = "interrupted", "Interrupted"
+        FAILED = "failed", "Failed"
+        COMPLETED = "completed", "Scan completed"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    operation = models.CharField(max_length=16, choices=Operation.choices)
+    periodic = models.BooleanField(default=False)
+    replay_deletes = models.BooleanField(default=False)
+    retry_permanent = models.BooleanField(default=False)
+    status = models.CharField(
+        max_length=16,
+        choices=Status.choices,
+        default=Status.RUNNING,
+    )
+    cursor = models.PositiveIntegerField(default=0)
+    upper_bound = models.PositiveIntegerField(default=0)
+    examined = models.PositiveBigIntegerField(default=0)
+    enqueued = models.PositiveBigIntegerField(default=0)
+    deletes_enqueued = models.PositiveBigIntegerField(default=0)
+    skipped = models.PositiveBigIntegerField(default=0)
+    blocked = models.PositiveBigIntegerField(default=0)
+    inconsistencies = models.PositiveBigIntegerField(default=0)
+    scheduling_failures = models.PositiveBigIntegerField(default=0)
+    last_error = models.CharField(max_length=100, blank=True, default="")
+    started_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self) -> str:
+        return f"{self.pk} {self.operation} {self.status} cursor={self.cursor}"
+
+
+class SearchSyncLease(models.Model):
+    """One fenced, expiring lease shared by manual and periodic discovery."""
+
+    name = models.CharField(max_length=32, primary_key=True)
+    owner = models.UUIDField(null=True, blank=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self) -> str:
+        return self.name
 
 
 class SavedView(ModelWithOwner):

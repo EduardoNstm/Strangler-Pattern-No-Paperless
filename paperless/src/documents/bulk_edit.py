@@ -30,6 +30,8 @@ from documents.models import StoragePath
 from documents.models import Tag
 from documents.permissions import set_permissions_for_objects
 from documents.plugins.helpers import DocumentsStatusManager
+from documents.search.remote.sync import schedule_document_search_sync
+from documents.search.remote.sync import search_sync_transaction
 from documents.tasks import bulk_update_documents
 from documents.tasks import consume_file
 from documents.tasks import remove_document_from_index
@@ -129,7 +131,10 @@ def set_correspondent(
         .only("pk", "correspondent__id")
     )
     affected_docs = list(qs.values_list("pk", flat=True))
-    qs.update(correspondent=correspondent)
+    with search_sync_transaction():
+        qs.update(correspondent=correspondent)
+        for document_id in affected_docs:
+            schedule_document_search_sync(document_id)
 
     bulk_update_documents.apply_async(
         kwargs={"document_ids": affected_docs},
@@ -171,7 +176,10 @@ def set_document_type(doc_ids: list[int], document_type: DocumentType) -> Litera
         .only("pk", "document_type__id")
     )
     affected_docs = list(qs.values_list("pk", flat=True))
-    qs.update(document_type=document_type)
+    with search_sync_transaction():
+        qs.update(document_type=document_type)
+        for document_id in affected_docs:
+            schedule_document_search_sync(document_id)
 
     bulk_update_documents.apply_async(
         kwargs={"document_ids": affected_docs},
@@ -199,7 +207,10 @@ def add_tag(doc_ids: list[int], tag: int) -> Literal["OK"]:
         )
 
     if to_create:
-        DocumentTagRelationship.objects.bulk_create(to_create)
+        with search_sync_transaction():
+            DocumentTagRelationship.objects.bulk_create(to_create)
+            for document_id in affected_docs:
+                schedule_document_search_sync(document_id)
 
     if affected_docs:
         bulk_update_documents.apply_async(
@@ -220,7 +231,10 @@ def remove_tag(doc_ids: list[int], tag: int) -> Literal["OK"]:
         tag_id__in=tag_ids,
     )
     affected_docs = list(qs.values_list("document_id", flat=True).distinct())
-    qs.delete()
+    with search_sync_transaction():
+        qs.delete()
+        for document_id in affected_docs:
+            schedule_document_search_sync(document_id)
 
     if affected_docs:
         bulk_update_documents.apply_async(
@@ -254,7 +268,7 @@ def modify_tags(
         expanded_remove_tags.add(int(t.id))
         expanded_remove_tags.update(int(pk) for pk in t.get_descendants_pks())
 
-    with transaction.atomic():
+    with transaction.atomic(), search_sync_transaction():
         if expanded_remove_tags:
             DocumentTagRelationship.objects.filter(
                 document_id__in=affected_docs,
@@ -282,6 +296,9 @@ def modify_tags(
                     to_create,
                     ignore_conflicts=True,
                 )
+
+        for document_id in affected_docs:
+            schedule_document_search_sync(document_id)
 
     if affected_docs:
         bulk_update_documents.apply_async(
@@ -382,7 +399,10 @@ def delete(doc_ids: list[int]) -> Literal["OK"]:
         )
         delete_ids = list({*doc_ids, *version_ids})
 
-        Document.objects.filter(id__in=delete_ids).delete(transaction_id=uuid.uuid4())
+        with search_sync_transaction():
+            Document.objects.filter(id__in=delete_ids).delete(
+                transaction_id=uuid.uuid4(),
+            )
 
         from documents.search import get_backend
 
@@ -426,14 +446,17 @@ def set_permissions(
     merge: bool = False,
 ) -> Literal["OK"]:
     qs = Document.objects.filter(id__in=doc_ids).select_related("owner")
-
-    if merge:
-        # If merging, only set owner for documents that don't have an owner
-        qs.filter(owner__isnull=True).update(owner=owner)
-    else:
-        qs.update(owner=owner)
-
     affected_docs = list(qs.values_list("pk", flat=True))
+
+    with search_sync_transaction():
+        if merge:
+            # If merging, only set owner for documents that don't have an owner
+            qs.filter(owner__isnull=True).update(owner=owner)
+        else:
+            qs.update(owner=owner)
+        for document_id in affected_docs:
+            schedule_document_search_sync(document_id)
+
     set_permissions_for_objects(
         permissions=set_permissions,
         model=Document,
@@ -636,7 +659,7 @@ def merge_as_versions(
     version_label: str | None = None,
     user: User | None = None,
 ) -> Literal["OK"]:
-    with transaction.atomic():
+    with transaction.atomic(), search_sync_transaction():
         documents = list(
             # Ordered by pk so concurrent merges take the row locks in the same order
             Document.objects.select_for_update()
@@ -696,6 +719,7 @@ def merge_as_versions(
             )
 
         Document.objects.filter(pk=root_document.pk).update(**root_updates)
+        schedule_document_search_sync(root_document.pk)
 
         if settings.AUDIT_LOG_ENABLED:
             # update() doesn't fire auditlog signals, so manual
@@ -1121,6 +1145,7 @@ def remove_password(
     return "OK"
 
 
+@search_sync_transaction()
 def reflect_doclinks(
     document: Document,
     field: CustomField,
@@ -1182,8 +1207,11 @@ def reflect_doclinks(
         ["value_document_ids"],
     )
     Document.objects.filter(id__in=target_doc_ids).update(modified=timezone.now())
+    for document_id in target_doc_ids:
+        schedule_document_search_sync(document_id)
 
 
+@search_sync_transaction()
 def remove_doclink(
     document: Document,
     field: CustomField,
@@ -1206,3 +1234,4 @@ def remove_doclink(
         target_doc_field_instance.value.remove(document.id)
         target_doc_field_instance.save()
     Document.objects.filter(id=target_doc_id).update(modified=timezone.now())
+    schedule_document_search_sync(target_doc_id)

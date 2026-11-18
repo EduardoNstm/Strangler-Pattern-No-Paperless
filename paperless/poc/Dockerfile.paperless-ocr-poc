@@ -14,7 +14,9 @@ COPY --chown=1000:1000 src/ /usr/src/paperless/src/
 # The ACL distribution is supplied as a separate Docker build context from
 # the independent OCR checkout; Paperless source remains the integration host.
 COPY --from=ocr_acl /pyproject.toml /tmp/paperless-ocr-acl/pyproject.toml
-COPY --from=ocr_acl /src/paperless_ocr_acl/*.py /tmp/paperless-ocr-acl/src/paperless_ocr_acl/
+# Explicit paths avoid scanning unrelated Windows-protected test caches when
+# BuildKit resolves a wildcard in the named context.
+COPY --from=ocr_acl /src/paperless_ocr_acl/__init__.py /src/paperless_ocr_acl/parser.py /tmp/paperless-ocr-acl/src/paperless_ocr_acl/
 RUN python3 -m pip install --no-cache-dir --no-deps /tmp/paperless-ocr-acl \
     && rm -rf /tmp/paperless-ocr-acl
 

@@ -7,6 +7,9 @@ from documents.models import Document
 from documents.permissions import permitted_object_ids
 from documents.permissions import restrict_queryset_to_visible
 from documents.permissions import user_is_unrestricted
+from documents.search.remote.exceptions import SearchSimilarityUnsupportedError
+from documents.search.routing import SearchRoutingService
+from documents.search.shadow import unsupported_comparison
 from paperless.config import AIConfig
 from paperless_ai.base_model import ClassificationSuggestions
 from paperless_ai.base_model import TaxonomyChoiceDict
@@ -57,6 +60,21 @@ def _fulltext_similar_documents(
     restrict_queryset_to_visible() since Tantivy's indexed permission fields
     lag the DB via async reindexing.
     """
+
+    def external():
+        raise SearchSimilarityUnsupportedError(
+            "SEARCH does not support textual document similarity.",
+        )
+
+    return SearchRoutingService().execute(
+        consumer="textual_similarity",
+        legacy=lambda: _legacy_fulltext_similar_documents(document, user, top_k),
+        external=external,
+        shadow=unsupported_comparison,
+    )
+
+
+def _legacy_fulltext_similar_documents(document, user, top_k):
     from documents.search import get_backend
 
     unrestricted = user_is_unrestricted(user)
@@ -238,6 +256,8 @@ def get_taxonomy_context(
             text = similar.content[:1000] or ""
             title = similar.title or similar.filename or "Untitled"
             context_blocks.append(f"TITLE: {title}\n{text}")
+    except SearchSimilarityUnsupportedError:
+        raise
     except Exception:
         logger.exception(
             "Failed to retrieve similar-document context for document %s; "

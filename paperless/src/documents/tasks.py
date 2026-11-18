@@ -60,6 +60,10 @@ from documents.plugins.helpers import ProgressManager
 from documents.plugins.helpers import ProgressStatusOptions
 from documents.sanity_checker import SanityCheckFailedException
 from documents.search._backend import SearchIndexLockError
+from documents.search.remote.sync import schedule_document_search_sync
+from documents.search.remote.sync import search_sync_transaction
+from documents.search.remote.tasks import reconcile_search_index  # noqa: F401
+from documents.search.remote.tasks import sync_document_to_search  # noqa: F401
 from documents.signals import document_updated
 from documents.signals.handlers import cleanup_document_deletion
 from documents.signals.handlers import run_workflows
@@ -325,14 +329,15 @@ def bulk_update_documents(document_ids) -> None:
     )
 
     for doc in documents:
-        clear_document_caches(doc.pk)
-        document_updated.send(
-            sender=None,
-            document=doc,
-            logging_group=uuid.uuid4(),
-            skip_ai_index=True,  # bulk path calls update_llm_index once below
-        )
-        post_save.send(Document, instance=doc, created=False)
+        with search_sync_transaction():
+            clear_document_caches(doc.pk)
+            document_updated.send(
+                sender=None,
+                document=doc,
+                logging_group=uuid.uuid4(),
+                skip_ai_index=True,  # bulk path calls update_llm_index once below
+            )
+            post_save.send(Document, instance=doc, created=False)
 
     with get_backend().batch_update() as batch:
         batch.add_or_update_ids(document_ids)
@@ -489,6 +494,8 @@ def update_document_content_maybe_archive_file(
                         shutil.move(parser.get_archive_path(), document.archive_path)
                     shutil.move(thumbnail, document.thumbnail_path)
 
+                schedule_document_search_sync(document.pk)
+
             document.refresh_from_db()
             logger.info(
                 f"Updating index for document {document_id} ({document.archive_checksum})",
@@ -525,18 +532,28 @@ def empty_trash(doc_ids=None) -> None:
     )
 
     try:
-        deleted_document_ids = list(documents.values_list("id", flat=True))
         # Temporarily connect the cleanup handler
         models.signals.post_delete.connect(cleanup_document_deletion, sender=Document)
-        documents.delete()  # this is effectively a hard delete
-        logger.info(f"Deleted {len(deleted_document_ids)} documents from trash")
+        deleted_count = 0
+        last_id = 0
+        while deleted_document_ids := list(
+            documents.filter(pk__gt=last_id)
+            .order_by("pk")
+            .values_list("pk", flat=True)[:500],
+        ):
+            last_id = deleted_document_ids[-1]
+            # DeletedQuerySet.delete() is a hard delete. Its post_delete hooks
+            # durably preserve SEARCH tombstones in the collector's transaction.
+            documents.filter(pk__in=deleted_document_ids).delete()
+            deleted_count += len(deleted_document_ids)
 
-        if settings.AUDIT_LOG_ENABLED:
-            # Delete the audit log entries for documents that dont exist anymore
-            LogEntry.objects.filter(
-                content_type=ContentType.objects.get_for_model(Document),
-                object_id__in=deleted_document_ids,
-            ).delete()
+            if settings.AUDIT_LOG_ENABLED:
+                # Delete the audit log entries for documents that dont exist anymore
+                LogEntry.objects.filter(
+                    content_type=ContentType.objects.get_for_model(Document),
+                    object_id__in=deleted_document_ids,
+                ).delete()
+        logger.info(f"Deleted {deleted_count} documents from trash")
     except Exception as e:  # pragma: no cover
         logger.exception(f"Error while emptying trash: {e}")
     finally:
@@ -726,10 +743,13 @@ def update_document_parent_tags(tag: Tag, new_parent: Tag) -> None:
             affected.add(doc_id)
 
     if to_create:
-        doc_tag_relationship.objects.bulk_create(
-            to_create,
-            ignore_conflicts=True,
-        )
+        with search_sync_transaction():
+            doc_tag_relationship.objects.bulk_create(
+                to_create,
+                ignore_conflicts=True,
+            )
+            for document_id in affected:
+                schedule_document_search_sync(document_id)
 
     if affected:
         bulk_update_documents.apply_async(
@@ -784,8 +804,10 @@ def apply_ai_suggestions(self, action_id: int, document_id: int) -> None:
         )
         return
 
-    if not apply_ai_suggestions_to_document(action, document):
-        return
+    with search_sync_transaction():
+        if not apply_ai_suggestions_to_document(action, document):
+            return
+        schedule_document_search_sync(document.pk)
 
     # No document_updated signal to avoid loop
     clear_document_caches(document.pk)
