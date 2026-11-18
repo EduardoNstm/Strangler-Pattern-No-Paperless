@@ -241,6 +241,55 @@ class TestConsumer(
         shutil.copy(src, dst)
         return dst
 
+    @override_settings(SEARCH_EXTERNAL_INDEXING_ENABLED=True)
+    @mock.patch("documents.tasks.sync_document_to_search.apply_async")
+    def test_external_search_sync_uses_final_consumed_state(self, publish) -> None:
+        from documents.models import SearchSyncState
+        from documents.search.remote.mapper import document_to_search_payload
+
+        Tag.objects.create(name="Inbox", is_inbox_tag=True)
+        with self.captureOnCommitCallbacks(execute=True):
+            with self.get_consumer(self.get_test_file()) as consumer:
+                consumer.run()
+                publish.assert_not_called()
+
+        document = Document.objects.get()
+        state = SearchSyncState.objects.get(pk=document.pk)
+        payload = document_to_search_payload(document, state.source_version)
+        assert state.source_version == 1
+        assert state.last_synced_version == 0
+        assert payload.content == "The Text"
+        assert payload.tags == ["Inbox"]
+        assert document.source_path.is_file()
+        publish.assert_called_once_with(args=(document.pk,), retry=False)
+
+    @override_settings(SEARCH_EXTERNAL_INDEXING_ENABLED=True)
+    @mock.patch("documents.tasks.sync_document_to_search.apply_async")
+    def test_external_search_sync_consumed_version_uses_root(self, publish) -> None:
+        from documents.models import SearchSyncState
+        from documents.search.remote.mapper import document_to_search_payload
+
+        with self.captureOnCommitCallbacks(execute=True):
+            with self.get_consumer(self.get_test_file()) as consumer:
+                consumer.run()
+        root = Document.objects.get()
+        publish.reset_mock()
+        with self.captureOnCommitCallbacks(execute=True):
+            with self.get_consumer(self.get_test_file2()) as consumer:
+                consumer.input_doc.root_document_id = root.pk
+                consumer.run()
+        state = SearchSyncState.objects.get()
+        payload = document_to_search_payload(
+            Document.objects.get(pk=root.pk),
+            state.source_version,
+        )
+        assert state.document_id == root.pk
+        assert state.source_version == 2
+        assert payload.document_id == root.pk
+        assert payload.content == "The Text"
+        assert Document.objects.filter(root_document=root).count() == 1
+        publish.assert_called_once_with(args=(root.pk,), retry=False)
+
     @override_settings(
         FILENAME_FORMAT=None,
         TIME_ZONE="America/Chicago",

@@ -54,6 +54,7 @@ from documents.models import WorkflowRun
 from documents.models import WorkflowTrigger
 from documents.permissions import get_objects_for_user_owner_aware
 from documents.plugins.helpers import DocumentsStatusManager
+from documents.search.remote.sync import search_sync_transaction
 from documents.templating.utils import convert_format_str_to_template_format
 from documents.utils import compute_checksum
 from documents.utils import copy_file_with_basic_stats
@@ -439,9 +440,24 @@ def _filename_template_uses_custom_fields(doc: Document) -> bool:
 @receiver(models.signals.post_save, sender=Document, weak=False)
 def update_filename_and_move_files(
     sender,
-    instance: Document | CustomFieldInstance,
+    instance: Document | CustomFieldInstance | Tag,
     **kwargs,
 ) -> None:
+    if isinstance(instance, Tag):
+        action = kwargs.get("action")
+        if action == "pre_clear":
+            instance._filename_document_ids = list(
+                instance.documents.values_list("pk", flat=True),
+            )
+        if action in {"post_add", "post_remove", "post_clear"}:
+            document_ids = (
+                getattr(instance, "_filename_document_ids", [])
+                if action == "post_clear"
+                else kwargs.get("pk_set", [])
+            )
+            for document in Document.objects.filter(pk__in=document_ids):
+                update_filename_and_move_files(Document, document)
+        return
     if isinstance(instance, CustomFieldInstance):
         if not _filename_template_uses_custom_fields(instance.document):
             return
@@ -859,6 +875,7 @@ def send_websocket_document_updated(
         )
 
 
+@search_sync_transaction()
 def run_workflows(
     trigger_type: WorkflowTrigger.WorkflowTriggerType,
     document: Document | ConsumableDocument,

@@ -79,6 +79,13 @@ def parse_beat_schedule() -> dict:
     schedule = {}
     tasks = [
         {
+            "name": "Reconcile external search",
+            "env_key": "PAPERLESS_SEARCH_RECONCILE_TASK_CRON",
+            "env_default": "disable",
+            "task": "documents.tasks.reconcile_search_index",
+            "options": {"expires": 300.0},
+        },
+        {
             "name": "Check all e-mail accounts",
             "env_key": "PAPERLESS_EMAIL_TASK_CRON",
             # Default every ten minutes

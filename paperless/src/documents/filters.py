@@ -52,6 +52,7 @@ from documents.models import StoragePath
 from documents.models import Tag
 from documents.permissions import permitted_document_ids
 from documents.permissions import permitted_object_ids
+from documents.search.routing import uses_external_search
 from documents.versioning import annotate_effective_content
 
 if TYPE_CHECKING:
@@ -790,6 +791,13 @@ class DocumentFilterSet(FilterSet):
     def __init__(self, *args: Any, user: Any = None, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self._user = user
+
+    def filter_queryset(self, queryset):
+        if uses_external_search():
+            from documents.search.remote.documents import validate_document_text_filters
+
+            validate_document_text_filters(self.data)
+        return super().filter_queryset(queryset)
 
     is_tagged = BooleanFilter(
         label="Is tagged",
