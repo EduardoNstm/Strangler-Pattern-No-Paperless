@@ -57,7 +57,10 @@ ALLOWED_IDS = [i for i in DOCUMENTS if i != 11]
 
 
 @pytest.fixture(scope="module")
-def highlight_settings(service_credentials: dict[str, ServiceCredential]) -> Iterator[Settings]:
+def highlight_settings(
+    service_credentials: dict[str, ServiceCredential],
+    opensearch_test_connection: dict[str, Any],
+) -> Iterator[Settings]:
     settings = Settings(
         environment="test",
         service_credentials=service_credentials,
@@ -67,6 +70,7 @@ def highlight_settings(service_credentials: dict[str, ServiceCredential]) -> Ite
         opensearch_max_retries=0,
         snippet_fragment_size=96,
         snippet_max_fragments=3,
+        **opensearch_test_connection,
     )
 
     async def seed() -> None:

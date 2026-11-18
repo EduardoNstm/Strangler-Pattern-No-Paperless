@@ -242,6 +242,7 @@ def test_real_opensearch_use_cases_export_safe_nested_spans_and_metrics(
     monkeypatch: pytest.MonkeyPatch,
     auth_headers: dict[str, str],
     document_payload: dict[str, Any],
+    opensearch_test_connection: dict[str, Any],
 ) -> None:
     monkeypatch.setattr("search_service.app.create_client", create_client)
     settings = Settings(
@@ -249,6 +250,7 @@ def test_real_opensearch_use_cases_export_safe_nested_spans_and_metrics(
         opensearch_url=AnyHttpUrl(os.environ["OPENSEARCH_TEST_URL"]),
         opensearch_index=f"test-search08-{uuid4().hex}",
         opensearch_max_retries=0,
+        **opensearch_test_connection,
     )
     exporter = InMemorySpanExporter()
     telemetry = Telemetry(settings, exporter=exporter)

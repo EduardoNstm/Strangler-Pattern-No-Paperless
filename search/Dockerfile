@@ -4,9 +4,10 @@ COPY --from=ghcr.io/astral-sh/uv:0.11.11 /uv /usr/local/bin/uv
 WORKDIR /app
 ENV UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-dev --no-install-project
+RUN uv sync --locked --no-dev --group build --no-install-project
 COPY src ./src
-RUN uv sync --frozen --no-dev --no-editable
+RUN uv sync --locked --no-dev --group build --no-editable --no-build-isolation \
+    && uv sync --locked --no-dev --no-editable --no-build-isolation
 
 FROM python:3.14.5-slim-bookworm AS runtime
 

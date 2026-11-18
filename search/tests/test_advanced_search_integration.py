@@ -27,7 +27,10 @@ ACTIVE_IDS = [2, 10, 20, 40, 50, 60, 70, 80]
 
 @pytest.fixture
 def advanced_client(
-    monkeypatch: pytest.MonkeyPatch, document_payload: dict[str, Any], auth_headers: dict[str, str]
+    monkeypatch: pytest.MonkeyPatch,
+    document_payload: dict[str, Any],
+    auth_headers: dict[str, str],
+    opensearch_test_connection: dict[str, Any],
 ) -> Iterator[TestClient]:
     monkeypatch.setattr("search_service.app.create_client", create_client)
     settings = Settings(
@@ -36,6 +39,7 @@ def advanced_client(
         opensearch_index=f"test-search05-{uuid4().hex}",
         opensearch_timeout_seconds=5,
         opensearch_max_retries=0,
+        **opensearch_test_connection,
     )
     # IDs deliberately distinguish numeric equality from partial text matches.
     documents = [

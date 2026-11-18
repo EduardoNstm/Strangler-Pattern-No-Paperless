@@ -18,6 +18,8 @@ from search_service.errors import (
 )
 from search_service.http.documents import get_search_documents
 
+pytestmark = pytest.mark.contract
+
 DOCUMENT_PATH = "/internal/v1/index/documents/123"
 SEARCH_PATH = "/internal/v1/search"
 

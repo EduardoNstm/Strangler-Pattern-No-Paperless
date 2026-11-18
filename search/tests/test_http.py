@@ -10,6 +10,8 @@ from fastapi.testclient import TestClient
 from search_service.errors import ApplicationError
 from search_service.logging import request_id_context
 
+pytestmark = pytest.mark.contract
+
 
 def test_generated_request_ids_are_unique(client: TestClient) -> None:
     ids = [client.get("/health/live").headers["X-Request-ID"] for _ in range(2)]

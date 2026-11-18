@@ -8,6 +8,8 @@ from fastapi.testclient import TestClient
 from openapi_schema_validator import OAS31Validator
 from openapi_spec_validator import validate
 
+pytestmark = pytest.mark.contract
+
 DOCUMENT_PATH = "/internal/v1/index/documents/{document_id}"
 SEARCH_PATH = "/internal/v1/search"
 

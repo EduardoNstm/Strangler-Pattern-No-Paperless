@@ -31,7 +31,9 @@ pytestmark = [
 
 
 @pytest.fixture
-def cluster_settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[Settings]:
+def cluster_settings(
+    monkeypatch: pytest.MonkeyPatch, opensearch_test_connection: dict[str, Any]
+) -> Iterator[Settings]:
     monkeypatch.setattr("search_service.app.create_client", create_client)
     settings = Settings(
         environment="test",
@@ -40,6 +42,7 @@ def cluster_settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[Settings]:
         opensearch_timeout_seconds=5,
         opensearch_max_retries=0,
         opensearch_conflict_retries=10,
+        **opensearch_test_connection,
     )
     yield settings
 
@@ -231,6 +234,35 @@ def test_real_readiness_detects_write_block_and_incompatible_schema(
     asyncio.run(exercise())
 
 
+def test_real_flushed_documents_and_tombstones_survive_client_recreation(
+    cluster_settings: Settings, document_payload: dict[str, Any]
+) -> None:
+    async def exercise() -> None:
+        first = OpenSearchStore(create_client(cluster_settings), cluster_settings)
+        document = IndexDocumentRequest.model_validate(document_payload)
+        try:
+            writer = DocumentWriter(first)
+            await writer.index(123, document)
+            await writer.delete(124, 16)
+            await first.client.indices.flush(index=first.index)
+        finally:
+            await first.close()
+        recovered = OpenSearchStore(create_client(cluster_settings), cluster_settings)
+        try:
+            await recovered.initialize()
+            stored = await recovered.get(123)
+            tombstone = await recovered.get(124)
+            assert stored is not None and stored.source == document_projection(123, document)
+            assert tombstone is not None and tombstone.source == tombstone_projection(124, 16)
+            with pytest.raises(VersionConflict):
+                await DocumentWriter(recovered).index(124, document)
+        finally:
+            await recovered.close()
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.engine_restart
 @pytest.mark.skipif(
     not os.environ.get("OPENSEARCH_TEST_CONTAINER"),
     reason="OPENSEARCH_TEST_CONTAINER is required to restart the disposable engine",

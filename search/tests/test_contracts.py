@@ -19,6 +19,8 @@ from search_service.contracts import (
     SearchResult,
 )
 
+pytestmark = pytest.mark.contract
+
 
 def test_document_round_trip(document_payload: dict[str, Any]) -> None:
     document = IndexDocumentRequest.model_validate(document_payload)

@@ -19,6 +19,16 @@ from search_service.security import ServiceCredential, ServicePermission
 
 
 @pytest.fixture(scope="session")
+def opensearch_test_connection() -> dict[str, Any]:
+    """Explicit disposable-cluster credentials also work for module-scoped fixtures."""
+    return {
+        f"opensearch_{name}": os.environ[f"OPENSEARCH_TEST_{name.upper()}"]
+        for name in ("username", "password", "ca_certs")
+        if os.environ.get(f"OPENSEARCH_TEST_{name.upper()}")
+    }
+
+
+@pytest.fixture(scope="session")
 def service_credentials() -> dict[str, ServiceCredential]:
     return {
         name: ServiceCredential(token=secrets.token_urlsafe(32), permissions=permissions)

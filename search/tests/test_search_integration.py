@@ -39,7 +39,9 @@ def scoped_request(text: str, pagination: Pagination | None = None) -> SearchReq
 
 
 @pytest.fixture
-def text_cluster_settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[Settings]:
+def text_cluster_settings(
+    monkeypatch: pytest.MonkeyPatch, opensearch_test_connection: dict[str, Any]
+) -> Iterator[Settings]:
     monkeypatch.setattr("search_service.app.create_client", create_client)
     settings = Settings(
         environment="test",
@@ -47,6 +49,7 @@ def text_cluster_settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[Settings]
         opensearch_index=f"test-search04-{uuid4().hex}",
         opensearch_timeout_seconds=5,
         opensearch_max_retries=0,
+        **opensearch_test_connection,
     )
     yield settings
 

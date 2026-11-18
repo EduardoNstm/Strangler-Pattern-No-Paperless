@@ -1,0 +1,129 @@
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS && $CI_PIPELINE_SOURCE == "push"'
+      when: never
+    - if: '$CI_COMMIT_BRANCH || $CI_COMMIT_TAG'
+
+stages:
+  - validate
+  - test
+  - build
+
+default:
+  image: python:3.14.5-slim-bookworm
+  interruptible: true
+  timeout: 15m
+  cache:
+    key:
+      files:
+        - uv.lock
+      prefix: uv-python314
+    paths:
+      - .uv-cache/
+  before_script:
+    - python -m pip install --disable-pip-version-check uv==0.11.11
+    - uv sync --locked
+  after_script:
+    - uv cache prune --ci
+
+variables:
+  UV_CACHE_DIR: "$CI_PROJECT_DIR/.uv-cache"
+  UV_LINK_MODE: copy
+  UV_PYTHON_DOWNLOADS: never
+  PYTHONUNBUFFERED: "1"
+  FF_NETWORK_PER_BUILD: "true"
+
+quality:
+  stage: validate
+  script:
+    - bash scripts/test-search.sh quality
+
+components:
+  stage: test
+  script:
+    - bash scripts/test-search.sh unit
+    - bash scripts/test-search.sh contract
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths:
+      - reports/junit-unit.xml
+      - reports/junit-contract.xml
+      - reports/coverage-unit.xml
+      - reports/coverage-contract.xml
+    reports:
+      junit:
+        - reports/junit-unit.xml
+        - reports/junit-contract.xml
+      coverage_report:
+        coverage_format: cobertura
+        path: reports/coverage-unit.xml
+
+opensearch:
+  stage: test
+  timeout: 20m
+  services:
+    - name: opensearchproject/opensearch:3.2.0
+      alias: opensearch
+      entrypoint: ["/bin/bash", "-c"]
+      command:
+        - 'until test -f "$CI_PROJECT_DIR/.ci-opensearch/$CI_JOB_ID/start"; do sleep 1; done; exec bash "$CI_PROJECT_DIR/scripts/start-test-opensearch.sh"'
+      variables:
+        HEALTHCHECK_TCP_PORT: "9200"
+  variables:
+    OPENSEARCH_JAVA_OPTS: "-Xms512m -Xmx512m"
+    OPENSEARCH_INITIAL_ADMIN_PASSWORD: "Search-CI-only-83!password"
+    OPENSEARCH_TEST_URL: "https://opensearch:9200"
+    OPENSEARCH_TEST_USERNAME: admin
+    OPENSEARCH_TEST_PASSWORD: "Search-CI-only-83!password"
+    OPENSEARCH_TEST_CA_CERTS: "$CI_PROJECT_DIR/.ci-opensearch/$CI_JOB_ID/ca.pem"
+  before_script:
+    - mkdir -p ".ci-opensearch/$CI_JOB_ID"
+    - chmod 777 ".ci-opensearch/$CI_JOB_ID"
+    - touch ".ci-opensearch/$CI_JOB_ID/start"
+    - python -m pip install --disable-pip-version-check uv==0.11.11
+    - uv sync --locked
+  script:
+    - bash scripts/test-search.sh integration
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths:
+      - reports/junit-integration.xml
+      - reports/coverage-integration.xml
+    reports:
+      junit: reports/junit-integration.xml
+
+package:
+  stage: build
+  script:
+    - bash scripts/test-search.sh build
+  artifacts:
+    expire_in: 7 days
+    paths:
+      - dist/*.whl
+      - dist/*.tar.gz
+
+image:
+  stage: build
+  image:
+    name: moby/buildkit:v0.23.2-rootless
+    entrypoint: [""]
+  cache: []
+  before_script: []
+  after_script: []
+  variables:
+    BUILDKITD_FLAGS: "--oci-worker-no-process-sandbox"
+  script:
+    - mkdir -p reports
+    - >-
+      buildctl-daemonless.sh build
+      --frontend dockerfile.v0
+      --local context=.
+      --local dockerfile=.
+      --output type=oci,dest=reports/search-image.tar
+  artifacts:
+    expire_in: 1 day
+    paths:
+      - reports/search-image.tar
