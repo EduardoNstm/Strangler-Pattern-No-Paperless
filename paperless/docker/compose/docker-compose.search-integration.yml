@@ -1,0 +1,58 @@
+# The team's OCR Compose is a standalone base with a service named paperless.
+# From the repository root:
+# docker compose --env-file .env.ocr-poc --env-file .env.search-integration \
+#   -f docker/compose/docker-compose.ocr-poc-integration.yml \
+#   -f docker/compose/docker-compose.search-integration.yml config --quiet
+# Use the same arguments for build, up, restart and down.
+# All relative paths resolve from docker/compose, the first -f directory.
+# SEARCH-01 is a health-only scaffold. Backend persistence and service-side M2M
+# configuration depend on the real SEARCH-03/07 image and configuration contract.
+services:
+  paperless:
+    # The inherited build copies this checkout, including PAPERLESS-08, and
+    # installs the OCR ACL. Rebuild after changing the Paperless source revision.
+    environment:
+      PAPERLESS_SEARCH_SERVICE_URL: http://search-service:8000
+      PAPERLESS_SEARCH_SERVICE_TOKEN: ${PAPERLESS_SEARCH_SERVICE_TOKEN:-}
+      PAPERLESS_SEARCH_SERVICE_CONNECT_TIMEOUT: ${PAPERLESS_SEARCH_SERVICE_CONNECT_TIMEOUT:-5}
+      PAPERLESS_SEARCH_SERVICE_TIMEOUT: ${PAPERLESS_SEARCH_SERVICE_TIMEOUT:-30}
+      PAPERLESS_SEARCH_MODE: ${PAPERLESS_SEARCH_MODE:-legacy}
+      PAPERLESS_SEARCH_EXTERNAL_INDEXING_ENABLED: ${PAPERLESS_SEARCH_EXTERNAL_INDEXING_ENABLED:-false}
+      PAPERLESS_SEARCH_LEGACY_INDEX_WRITES_ENABLED: ${PAPERLESS_SEARCH_LEGACY_INDEX_WRITES_ENABLED:-true}
+      PAPERLESS_SEARCH_SHADOW_COMPARISON_ENABLED: ${PAPERLESS_SEARCH_SHADOW_COMPARISON_ENABLED:-true}
+      PAPERLESS_SEARCH_SHADOW_SAMPLE_RATE: ${PAPERLESS_SEARCH_SHADOW_SAMPLE_RATE:-0.1}
+      PAPERLESS_SEARCH_SHADOW_TIMEOUT: ${PAPERLESS_SEARCH_SHADOW_TIMEOUT:-0.5}
+      PAPERLESS_SEARCH_SHADOW_CONNECT_TIMEOUT: ${PAPERLESS_SEARCH_SHADOW_CONNECT_TIMEOUT:-0.2}
+    # Startup dependencies stay defined by the OCR base.
+
+  search-service:
+    image: ${SEARCH_SERVICE_IMAGE:-search-service:search-01}
+    pull_policy: missing
+    restart: unless-stopped
+    environment:
+      SEARCH_HOST: 0.0.0.0
+      SEARCH_PORT: "8000"
+      SEARCH_ENVIRONMENT: ${SEARCH_ENVIRONMENT:-development}
+      SEARCH_LOG_LEVEL: ${SEARCH_LOG_LEVEL:-INFO}
+      PYTHONUNBUFFERED: "1"
+    expose:
+      - "8000"
+    healthcheck:
+      # Python and urllib are present in the inspected SEARCH image.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3).close()"]
+      interval: 10s
+      timeout: 5s
+      start_period: 15s
+      retries: 6
+    networks:
+      - ocr-poc-integration
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  # Shared with Paperless, Celery and OCR in the existing base.
+  ocr-poc-integration:
+    internal: true
