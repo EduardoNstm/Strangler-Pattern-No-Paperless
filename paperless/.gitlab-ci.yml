@@ -122,3 +122,38 @@ paperless-search-integration:
       - tmp/test-results/search/run-*/junit.xml
     reports:
       junit: tmp/test-results/search/run-*/junit.xml
+
+# TEST-03 reuses INFRA-01 and local runtime images; no cross-repository checkout.
+# Opt in only on a Docker runner whose shared project path is already configured.
+# Required variables name preloaded images: SEARCH_UI_PAPERLESS_IMAGE,
+# SEARCH_UI_OCR_IMAGE and SEARCH_UI_SEARCH_IMAGE (full query/index API).
+paperless-search-ui:
+  stage: test
+  needs: []
+  tags: [ocr-docker]
+  timeout: 50m
+  rules:
+    - if: '$SEARCH_UI_ENABLE == "true"'
+  variables:
+    UV_CACHE_DIR: "$CI_PROJECT_DIR/.cache/uv"
+    UV_PYTHON: "3.14.8"
+    UV_PYTHON_DOWNLOADS: never
+  script:
+    - uv venv .ci/search-ui
+    - uv pip install --python .ci/search-ui/bin/python -r tests/ui/requirements.txt
+    - .ci/search-ui/bin/python -m playwright install --with-deps chromium
+    - .ci/search-ui/bin/python -m unittest discover -s scripts/tests -p test_search_ui_helpers.py
+    - .ci/search-ui/bin/python scripts/search_ui.py --paperless-image "$SEARCH_UI_PAPERLESS_IMAGE" --ocr-image "$SEARCH_UI_OCR_IMAGE" --search-image "$SEARCH_UI_SEARCH_IMAGE"
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - tmp/test-results/search-ui/run-*/summary.json
+      - tmp/test-results/search-ui/run-*/junit.xml
+      - tmp/test-results/search-ui/run-*/*/junit.xml
+      - tmp/test-results/search-ui/run-*/*/console.log
+      - tmp/test-results/search-ui/run-*/*/*/failure.png
+      - tmp/test-results/search-ui/run-*/*/*/trace.zip
+      - tmp/test-results/search-ui/run-*/*/*/events.json
+    reports:
+      junit: tmp/test-results/search-ui/run-*/junit.xml
