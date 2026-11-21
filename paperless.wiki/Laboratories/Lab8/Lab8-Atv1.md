@@ -1,7 +1,5 @@
 # Lab 8 — Atividade 1 — Testes de Contrato e E2E (Playwright)
 
-## Parte do Rafael
-
 ### Objetivo
 
 Garantir a integração consistente entre o monólito (**Paperless-ngx**) e os microsserviços (**OCR** e **Search**) por meio de **testes de contrato** e **testes End-to-End (E2E)** automatizados com **Playwright (Python)** executando contra os contêineres reais via Docker Compose.
@@ -33,20 +31,20 @@ prototype/tests/
 
 ### 1. Testes de Contrato (`contract/`)
 
-| # | Teste | Serviço / Fronteira | O que valida |
-| :- | :--- | :--- | :--- |
+| \# | Teste | Serviço / Fronteira | O que valida |
+|----|-------|---------------------|--------------|
 | C1 | `test_ocr_service_health_contract` | `ocr-mock` (`GET /health`) | Schema obrigatório (`status`, `ready`, `engine`, `engine_version`, `contract_version == "1"`). |
 | C2 | `test_ocr_service_rejects_unauthenticated_job_creation` | `ocr-mock` (`POST /v1/ocr-jobs`) | Rejeição `401`/`403` sem Bearer token conforme contrato OpenAPI. |
-| C3 | `test_paperless_acl_routing_contract` | `paperless` ↔ `paperless-ocr-acl` | Decisão de roteamento para `application/pdf`, `image/png` e `image/jpeg` apontando para `Paperless OCR ACL PoC`. |
-| C4 | `test_search_producer_contract_and_checksums` | `paperless` ↔ `search-producer-contract-1.0.json` | Validação de `DocumentPayload`, `SearchRequest`, `SearchAuthorizationScope`, rejeição `extra="forbid"`, `search_mode()` e todos os vetores `sha256-canonical-json-v1`. |
+| C3 | `test_paperless_acl_routing_contract` | `paperless` :left_right_arrow: `paperless-ocr-acl` | Decisão de roteamento para `application/pdf`, `image/png` e `image/jpeg` apontando para `Paperless OCR ACL PoC`. |
+| C4 | `test_search_producer_contract_and_checksums` | `paperless` :left_right_arrow: `search-producer-contract-1.0.json` | Validação de `DocumentPayload`, `SearchRequest`, `SearchAuthorizationScope`, rejeição `extra="forbid"`, `search_mode()` e todos os vetores `sha256-canonical-json-v1`. |
 | C5 | `test_search_service_http_contract_and_auth` | `search-service` (`:8000`) | `/health/ready` (`200`), `/internal/v1/capabilities` (`contract_version`, `schema_version`, `index_generation`, `checksum_algorithm` e capabilities) e bloqueio `401`/`403` sem Bearer token. |
 
 ---
 
 ### 2. Testes End-to-End com Playwright (`e2e/`)
 
-| # | Teste | Fluxo coberto | Validações principais |
-| :- | :--- | :--- | :--- |
+| \# | Teste | Fluxo coberto | Validações principais |
+|----|-------|---------------|-----------------------|
 | E1 | `test_upload_and_ocr_processing_e2e` | Login UI → Upload UI → OCR (Tesseract) → Detalhes | Upload via `input[type="file"]` (`200`), polling `/api/tasks/`, extração OCR na API e renderização na UI (`/documents/{id}/details`). |
 | E2 | `test_upload_empty_file_error_handling_e2e` | Upload inválido | Envio de arquivo vazio retorna `4xx` sem quebrar a sessão autenticada. |
 | E3 | `test_search_indexed_document_and_clear_e2e` | Upload/OCR → Indexação → Busca UI → Limpar busca | Aguarda visibilidade na busca, pesquisa no `pngx-filter-editor` (`count == 1`), valida ausência de alertas de erro e testa `Clear search`. |
