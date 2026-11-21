@@ -56,6 +56,7 @@ from documents.utils import compute_checksum
 from documents.utils import copy_basic_file_stats
 from documents.utils import copy_file_with_basic_stats
 from documents.utils import run_subprocess
+from paperless import feature_flags
 from paperless.config import BarcodeConfig
 from paperless.config import OcrConfig
 from paperless.config import RemoteOCRConfig
@@ -487,13 +488,9 @@ class ConsumerPlugin(
                 mailrule_id=self.input_doc.mailrule_id,
                 traceparent=traceparent(),
             )
-            acl_enabled = (
-                os.getenv("PAPERLESS_OCR_ACL_ENABLED", "false").strip().lower()
-            )
+            acl_enabled = feature_flags.habilitado("ocr_acl")
             shadow_eligible = False
-            if (
-                acl_enabled in {"1", "true", "yes", "on"} or settings.OCR_SHADOW_MODE
-            ) and allow_remote:
+            if (acl_enabled or settings.OCR_SHADOW_MODE) and allow_remote:
                 from paperless_ocr_acl.parser import route_to_acl_if_eligible
 
                 ocr_config = OcrConfig()

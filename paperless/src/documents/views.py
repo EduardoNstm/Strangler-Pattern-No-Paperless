@@ -246,6 +246,7 @@ from documents.versioning import get_root_document
 from documents.versioning import latest_version_content_prefetch
 from documents.versioning import resolve_requested_version_for_root
 from documents.versioning import versions_newest_first
+from paperless import feature_flags
 from paperless import version
 from paperless.celery import app as celery_app
 from paperless.config import AIConfig
@@ -4564,6 +4565,8 @@ class UiSettingsView(GenericAPIView[Any]):
             "configured": RemoteEngineConfig.from_app_config().engine_is_valid(),
             "mode": RemoteOCRConfig().remote_ocr_mode,
         }
+
+        ui_settings["feature_flags"] = feature_flags.estado_publico()
 
         if settings.GMAIL_OAUTH_ENABLED or settings.OUTLOOK_OAUTH_ENABLED:
             manager = PaperlessMailOAuth2Manager()
