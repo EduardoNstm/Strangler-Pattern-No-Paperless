@@ -23,7 +23,7 @@ default:
       - .uv-cache/
   before_script:
     - python -m pip install --disable-pip-version-check uv==0.11.11
-    - uv sync --locked
+    - uv sync --locked --all-extras
   after_script:
     - uv cache prune --ci
 
@@ -62,28 +62,22 @@ components:
 
 opensearch:
   stage: test
-  timeout: 20m
+  timeout: 30m
   services:
-    - name: opensearchproject/opensearch:3.2.0
-      alias: opensearch
-      entrypoint: ["/bin/bash", "-c"]
-      command:
-        - 'until test -f "$CI_PROJECT_DIR/.ci-opensearch/$CI_JOB_ID/start"; do sleep 1; done; exec bash "$CI_PROJECT_DIR/scripts/start-test-opensearch.sh"'
+    - name: docker:28.5.1-dind
+      alias: docker
       variables:
-        HEALTHCHECK_TCP_PORT: "9200"
+        HEALTHCHECK_TCP_PORT: "2375"
+      command: ["--tls=false"]
   variables:
-    OPENSEARCH_JAVA_OPTS: "-Xms512m -Xmx512m"
-    OPENSEARCH_INITIAL_ADMIN_PASSWORD: "Search-CI-only-83!password"
-    OPENSEARCH_TEST_URL: "https://opensearch:9200"
-    OPENSEARCH_TEST_USERNAME: admin
-    OPENSEARCH_TEST_PASSWORD: "Search-CI-only-83!password"
-    OPENSEARCH_TEST_CA_CERTS: "$CI_PROJECT_DIR/.ci-opensearch/$CI_JOB_ID/ca.pem"
+    DOCKER_HOST: "tcp://docker:2375"
+    DOCKER_TLS_CERTDIR: ""
+    OPENSEARCH_TEST_HOST: docker
+    OPENSEARCH_TEST_BIND: "0.0.0.0"
   before_script:
-    - mkdir -p ".ci-opensearch/$CI_JOB_ID"
-    - chmod 777 ".ci-opensearch/$CI_JOB_ID"
-    - touch ".ci-opensearch/$CI_JOB_ID/start"
+    - apt-get update && apt-get install -y --no-install-recommends docker.io
     - python -m pip install --disable-pip-version-check uv==0.11.11
-    - uv sync --locked
+    - uv sync --locked --all-extras
   script:
     - bash scripts/test-search.sh integration
   artifacts:

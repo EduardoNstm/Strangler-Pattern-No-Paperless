@@ -8,6 +8,19 @@ BUCKETS = (0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30)
 class Metrics:
     def __init__(self) -> None:
         self.registry = CollectorRegistry()
+        self.operations = Counter(
+            "search_operations_total",
+            "Additional bounded service operations.",
+            ("operation", "outcome"),
+            registry=self.registry,
+        )
+        self.operation_duration = Histogram(
+            "search_operation_duration_seconds",
+            "Additional service operation latency.",
+            ("operation", "outcome"),
+            buckets=BUCKETS,
+            registry=self.registry,
+        )
         self.http_requests = Counter(
             "search_http_requests_total",
             "Completed HTTP requests.",

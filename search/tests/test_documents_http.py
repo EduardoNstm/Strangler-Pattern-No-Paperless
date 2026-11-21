@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from search_service.app import create_app
+from search_service.application.projections import payload_checksum
 from search_service.config import Settings
 from search_service.contracts import IndexDocumentRequest, SearchRequest
 from search_service.errors import (
@@ -41,7 +42,15 @@ def test_upsert_invokes_port_with_validated_document(
 ) -> None:
     response = contract_client.put(DOCUMENT_PATH, json=document_payload)
     assert response.status_code == 200
-    assert response.json() == {"document_id": 123, "status": "accepted"}
+    assert response.json() == {
+        "document_id": 123,
+        "source_version": 15,
+        "status": "completed",
+        "payload_checksum": payload_checksum(
+            123, IndexDocumentRequest.model_validate(document_payload)
+        ),
+        "index_generation": "test-generation-0001",
+    }
     application_ports["index"].assert_awaited_once_with(
         123, IndexDocumentRequest.model_validate(document_payload)
     )
@@ -59,7 +68,18 @@ def test_empty_ocr_is_valid_over_http(
 
 
 @pytest.mark.parametrize(
-    "field", ["title", "content", "created_at", "modified_at", "source_version"]
+    "field",
+    [
+        "title",
+        "content",
+        "created_at",
+        "modified_at",
+        "source_version",
+        "correspondent_id",
+        "document_type_id",
+        "tag_ids",
+        "owner_id",
+    ],
 )
 def test_upsert_required_fields(
     contract_client: TestClient,
@@ -70,6 +90,30 @@ def test_upsert_required_fields(
     document_payload.pop(field)
     assert_error(contract_client.put(DOCUMENT_PATH, json=document_payload), 422, "VALIDATION_ERROR")
     application_ports["index"].assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "method,query",
+    [
+        ("PUT", "document_id=123"),
+        ("PUT", "source_version=15"),
+        ("DELETE", "document_id=123&source_version=16"),
+        ("DELETE", "source_version=15&source_version=16"),
+    ],
+)
+def test_write_query_rejects_ambiguous_or_extra_parameters(
+    contract_client: TestClient,
+    application_ports: dict[str, AsyncMock],
+    document_payload: dict[str, Any],
+    method: str,
+    query: str,
+) -> None:
+    response = contract_client.request(
+        method, f"{DOCUMENT_PATH}?{query}", json=document_payload if method == "PUT" else None
+    )
+    assert_error(response, 422, "INVALID_PARAMETER")
+    application_ports["index"].assert_not_awaited()
+    application_ports["delete"].assert_not_awaited()
 
 
 @pytest.mark.parametrize(

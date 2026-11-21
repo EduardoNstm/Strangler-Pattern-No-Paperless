@@ -317,6 +317,20 @@ class Telemetry:
         m = self.metrics
         if m is None:
             return
+        if name in {
+            "search.suggest",
+            "search.similar",
+            "search.inventory",
+            "search.vector.semantic",
+            "search.vector.hybrid",
+            "search.rebuild.prepare",
+            "search.rebuild.backfill",
+            "search.rebuild.verify",
+            "search.rebuild.activate",
+            "search.rebuild.recover",
+        }:
+            m.operations.labels(name, outcome).inc()
+            m.operation_duration.labels(name, outcome).observe(duration)
         if backend:
             m.backend_operations.labels(name, outcome).inc()
             m.backend_duration.labels(name, outcome).observe(duration)

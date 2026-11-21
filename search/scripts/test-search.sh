@@ -15,7 +15,7 @@ if [[ "$mode" == docker ]]; then
     exec bash scripts/test-docker.sh "$@"
 fi
 
-uv sync --locked
+uv sync --locked --all-extras
 mkdir -p reports/tmp
 
 run_tests() {
@@ -41,11 +41,12 @@ integration() {
         exec bash scripts/test-opensearch.sh "$@"
     fi
     uv run --no-sync python scripts/check-search.py wait
-    local selection=integration
-    if [[ -z "${OPENSEARCH_TEST_CONTAINER:-}" ]]; then
-        selection='integration and not engine_restart'
+    export OPENSEARCH_REQUIRED=1
+    export EMBEDDING_TEST_MODEL_PATH="${EMBEDDING_TEST_MODEL_PATH:-$PWD/.models/minilm}"
+    if [[ ! -f "$EMBEDDING_TEST_MODEL_PATH/manifest.json" ]]; then
+        uv run --no-sync python scripts/prepare-model.py "$EMBEDDING_TEST_MODEL_PATH"
     fi
-    run_tests integration "$selection" "$@"
+    run_tests integration integration "$@"
 }
 
 build() {

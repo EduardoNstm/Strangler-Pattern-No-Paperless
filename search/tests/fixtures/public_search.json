@@ -1,0 +1,99 @@
+{
+  "fixture_version": 1,
+  "status": "reference-derived cases; OpenSearch validation only; public API equivalence pending",
+  "reference": {
+    "repository": "paperless",
+    "head": "74fd1ca68072ad60babe01591acdc4da05db94e9",
+    "working_tree": "dirty; inspected read-only",
+    "source_sha256": {
+      "src/documents/search/_fields.py": "1ab8cc920e457ca310415dc715106a82a6334011d6ba42fcace49a504b592296",
+      "src/documents/search/_query.py": "b87c5b445d60fb087a24a0529ac2b2b645a02a38999b18146c58470fcc7cb1b0",
+      "src/documents/search/_tokenizer.py": "e44177d9dae3d1cbecd89b17e6bd9df7c866b9ed644f69a71836bcee1dda38e9",
+      "src/documents/tests/test_api_search.py": "5133cef30c248b5a1dac090f01e9ee5a7a13d6808e23cad672719539b3ad11ba",
+      "src/documents/tests/search/test_acceptance.py": "ff8e93703965f7f28eef4a1945ac7129c1c929543af4c980a673d1fb200878d2"
+    },
+    "sources": [
+      "src/documents/search/_fields.py:PUBLIC_FIELDS",
+      "src/documents/search/_query.py:parse_simple_query",
+      "src/documents/search/_query.py:_build_simple_token_query",
+      "src/documents/search/_tokenizer.py:_simple_search_analyzer",
+      "src/documents/tests/test_api_search.py:test_simple_text_search_matches_substrings",
+      "src/documents/tests/test_api_search.py:test_simple_title_search_matches_substrings",
+      "src/documents/tests/search/test_acceptance.py:TestJsonSubpaths",
+      "src/documents/tests/search/test_unicode_normalization.py"
+    ]
+  },
+  "documents": [
+    {
+      "id": 1, "title": "Contrato Ação 2026", "content": "Seguro saúde mensal. Revisão café português.",
+      "public_metadata": {
+        "correspondent": "Banco União", "document_type": "Contrato", "storage_path": "Pasta Pessoal",
+        "storage_path_id": 8, "original_filename": "ação.pdf", "tag": ["urgente", "saúde"],
+        "checksum": "abc123", "asn": 100, "page_count": 3, "added": "2026-02-01T00:00:00Z",
+        "notes": [{"note": "revisão necessária", "user": "alice"}],
+        "custom_fields": [{"name": "Contract Number", "value": "policy"}, {"name": "Vencimento", "value": "2026-12-31"}],
+        "barcodes": [{"value": "DOC-123", "format": "CODE128"}]
+      }
+    },
+    {
+      "id": 2, "title": "Relatório financeiro 2025", "content": "AÇÃO contrato cancelado. Seguro de saúde.",
+      "public_metadata": {
+        "correspondent": "Empresa Azul", "document_type": "Relatório", "tag": ["cancelado"],
+        "checksum": "def456", "asn": 200, "page_count": 5, "added": "2026-03-01T00:00:00Z",
+        "custom_fields": [{"name": "Other Field", "value": "policy"}]
+      }
+    },
+    {"id": 3, "title": "Contrato avulso", "content": "saúde seguro separado", "public_metadata": {}},
+    {"id": 4, "title": "Password handbook", "content": "reset instructions", "public_metadata": {}},
+    {"id": 5, "title": "Quarterly summary", "content": "Password reset instructions", "public_metadata": {}},
+    {"id": 6, "title": "Medical history 16", "content": "other", "public_metadata": {}},
+    {"id": 7, "title": "Medical-history/6", "content": "other", "public_metadata": {}},
+    {"id": 8, "title": "日本語の書類", "content": "東京都のがっこうの書類", "public_metadata": {}},
+    {"id": 9, "title": "書類", "content": "東京都のがっこうの書類", "public_metadata": {}},
+    {"id": 10, "title": "Literal syntax", "content": "a*b [x] c\\d @#&~ <x> \"q\"", "public_metadata": {}},
+    {"id": 11, "title": "Straße Øresund Æther", "content": "😀 Unicode", "public_metadata": {}}
+  ],
+  "cases": [
+    {"name": "simple-substring", "mode": "simple", "query": "sswo", "expected": [4, 5]},
+    {"name": "simple-and-infix", "mode": "simple", "query": "sswo re", "expected": [4, 5]},
+    {"name": "simple-cross-field-and", "mode": "simple", "query": "hand reset", "expected": [4]},
+    {"name": "simple-and-not-or", "mode": "simple", "query": "hand absent", "expected": []},
+    {"name": "simple-portuguese-accents", "mode": "simple", "query": "ACAO saude", "expected": [1, 2]},
+    {"name": "simple-decomposed-accent", "mode": "simple", "query": "ação", "expected": [1, 2]},
+    {"name": "simple-fold-nondecomposable", "mode": "simple", "query": "strasse oresund aether", "expected": [11]},
+    {"name": "title-only-infix", "mode": "title", "query": "sswo hand", "expected": [4]},
+    {"name": "title-does-not-use-content", "mode": "title", "query": "reset", "expected": []},
+    {"name": "single-number-infix", "mode": "title", "query": "6", "expected": [1, 6, 7]},
+    {"name": "multi-number-boundary", "mode": "title", "query": "medical 6", "expected": [7]},
+    {"name": "multi-number-order", "mode": "title", "query": "6 medical", "expected": [7]},
+    {"name": "literal-operator", "mode": "simple", "query": "*", "expected": [10]},
+    {"name": "literal-brackets", "mode": "simple", "query": "[x]", "expected": [10]},
+    {"name": "literal-backslash", "mode": "simple", "query": "c\\d", "expected": [10]},
+    {"name": "literal-regexp-extensions", "mode": "simple", "query": "@#&~", "expected": [10]},
+    {"name": "literal-query-syntax", "mode": "simple", "query": "title:(*) OR *:*", "expected": []},
+    {"name": "literal-metadata-prefix", "mode": "simple", "query": "tag:urgente", "expected": []},
+    {"name": "unicode-emoji", "mode": "simple", "query": "😀", "expected": [11]},
+    {"name": "cjk-substring", "mode": "simple", "query": "がっこう", "expected": [8, 9]},
+    {"name": "cjk-nfd", "mode": "simple", "query": "がっこう", "expected": [8, 9]},
+    {"name": "cjk-title", "mode": "title", "query": "日本", "expected": [8]},
+    {"name": "cjk-title-isolation", "mode": "title", "query": "東京", "expected": []},
+    {"name": "cjk-reference-fallback", "mode": "simple", "query": "missing 東京", "expected": [8, 9]},
+    {"name": "term", "mode": "advanced", "query": "title:contrato", "ast": {"version": 1, "root": {"op": "term", "field": "title", "value": "contrato"}}, "expected": [1, 3]},
+    {"name": "phrase-and-accents", "mode": "advanced", "query": "content:\"seguro saude\"", "ast": {"version": 1, "root": {"op": "phrase", "field": "content", "value": "seguro saúde"}}, "expected": [1]},
+    {"name": "prefix", "mode": "advanced", "query": "title:CONTR*", "ast": {"version": 1, "root": {"op": "prefix", "field": "title", "value": "CONTR"}}, "expected": [1, 3]},
+    {"name": "wildcard-infix", "mode": "advanced", "query": "title:*tra?o", "ast": {"version": 1, "root": {"op": "wildcard", "field": "title", "value": "*tra?o"}}, "expected": [1, 3]},
+    {"name": "fuzzy", "mode": "advanced", "query": "title:contrato~1", "ast": {"version": 1, "root": {"op": "fuzzy", "field": "title", "value": "contrsto", "distance": 1}}, "expected": [1, 3]},
+    {"name": "range-inclusive", "mode": "advanced", "query": "asn:[100 TO 199]", "ast": {"version": 1, "root": {"op": "range", "field": "asn", "gte": 100, "lte": 199}}, "expected": [1]},
+    {"name": "range-exclusive", "mode": "advanced", "query": "asn:{100 TO 200]", "ast": {"version": 1, "root": {"op": "range", "field": "asn", "gt": 100, "lte": 200}}, "expected": [2]},
+    {"name": "date-range", "mode": "advanced", "query": "added:[2026-02-01 TO 2026-02-28]", "ast": {"version": 1, "root": {"op": "range", "field": "added", "gte": "2026-02-01T00:00:00Z", "lt": "2026-03-01T00:00:00Z"}}, "expected": [1]},
+    {"name": "existence", "mode": "advanced", "query": "asn:*", "ast": {"version": 1, "root": {"op": "exists", "field": "asn"}}, "expected": [1, 2]},
+    {"name": "pure-negation", "mode": "advanced", "query": "NOT asn:*", "ast": {"version": 1, "root": {"op": "NOT", "child": {"op": "exists", "field": "asn"}}}, "expected": [3, 4, 5, 6, 7, 8, 9, 10, 11]},
+    {"name": "and-not", "mode": "advanced", "query": "content:contrato NOT content:cancelado", "ast": {"version": 1, "root": {"op": "AND", "children": [{"op": "term", "field": "content", "value": "contrato"}, {"op": "NOT", "child": {"op": "term", "field": "content", "value": "cancelado"}}]}}, "expected": []},
+    {"name": "field-combination", "mode": "advanced", "query": "correspondent:uniao AND (tag:urgente OR asn:200)", "ast": {"version": 1, "root": {"op": "AND", "children": [{"op": "term", "field": "correspondent", "value": "união"}, {"op": "OR", "children": [{"op": "term", "field": "tag", "value": "urgente"}, {"op": "term", "field": "asn", "value": 200}]}]}}, "expected": [1]},
+    {"name": "custom-field-name-and-value", "mode": "advanced", "query": "custom_fields.name:\"Contract Number\" AND custom_fields.value:policy", "ast": {"version": 1, "root": {"op": "AND", "children": [{"op": "phrase", "field": "custom_fields.name", "value": "Contract Number"}, {"op": "term", "field": "custom_fields.value", "value": "policy"}]}}, "expected": [1]},
+    {"name": "note-user", "mode": "advanced", "query": "notes.user:alice", "ast": {"version": 1, "root": {"op": "term", "field": "notes.user", "value": "alice"}}, "expected": [1]},
+    {"name": "barcode", "mode": "advanced", "query": "barcodes.value:123", "ast": {"version": 1, "root": {"op": "term", "field": "barcodes.value", "value": "123"}}, "expected": [1]},
+    {"name": "identifier", "mode": "advanced", "query": "document_id:1", "ast": {"version": 1, "root": {"op": "term", "field": "document_id", "value": 1}}, "expected": [1]},
+    {"name": "checksum-prefix", "mode": "advanced", "query": "checksum:abc*", "ast": {"version": 1, "root": {"op": "prefix", "field": "checksum", "value": "abc"}}, "expected": [1]}
+  ]
+}

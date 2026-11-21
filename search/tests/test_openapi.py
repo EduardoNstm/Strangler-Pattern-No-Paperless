@@ -1,3 +1,5 @@
+import json
+from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock
 
@@ -37,12 +39,29 @@ def assert_documented_response(
 
 def test_generated_openapi_is_valid_and_served_internally(app: FastAPI, client: TestClient) -> None:
     spec = app.openapi()
+    published = json.loads((Path(__file__).parents[1] / "openapi.json").read_text(encoding="utf-8"))
+    assert spec == published
     validate({key: value for key, value in spec.items()})
     response = client.get("/internal/v1/openapi.json")
     assert response.status_code == 200
     assert response.json() == spec
     assert spec["openapi"].startswith("3.1.")
-    assert set(spec["paths"]) == {DOCUMENT_PATH, SEARCH_PATH, "/health/live", "/health/ready"}
+    assert set(spec["paths"]) == {
+        DOCUMENT_PATH,
+        SEARCH_PATH,
+        "/internal/v1/capabilities",
+        "/internal/v1/suggest",
+        "/internal/v1/similar",
+        "/internal/v1/index/inventory",
+        "/internal/v1/index/rebuilds/status",
+        "/internal/v1/index/rebuilds/recover",
+        "/internal/v1/index/rebuilds",
+        "/internal/v1/index/rebuilds/{generation}/documents",
+        "/internal/v1/index/rebuilds/{generation}/verify",
+        "/internal/v1/index/rebuilds/{generation}/activate",
+        "/health/live",
+        "/health/ready",
+    }
     assert set(spec["paths"][DOCUMENT_PATH]) == {"put", "delete"}
     assert set(spec["paths"][SEARCH_PATH]) == {"post"}
     assert client.get("/openapi.json").status_code == 404
@@ -56,6 +75,7 @@ def test_operations_parameters_and_error_models(app: FastAPI) -> None:
         (DOCUMENT_PATH, "put", "index_document", "200"),
         (DOCUMENT_PATH, "delete", "delete_document", "204"),
         (SEARCH_PATH, "post", "search_documents", "200"),
+        ("/internal/v1/capabilities", "get", "get_capabilities", "200"),
     ]:
         operation = spec["paths"][path][method]
         assert operation["operationId"] == operation_id
@@ -81,6 +101,7 @@ def test_operations_parameters_and_error_models(app: FastAPI) -> None:
     assert "requestBody" not in delete
     assert "content" not in delete["responses"]["204"]
     assert "HTTPValidationError" not in spec["components"]["schemas"]
+    assert "202" not in put["responses"]
 
 
 def test_security_scheme_matches_runtime_and_health_is_public(app: FastAPI) -> None:
@@ -124,6 +145,10 @@ def test_schemas_expose_required_fields_defaults_and_constraints(app: FastAPI) -
         "created_at",
         "modified_at",
         "source_version",
+        "correspondent_id",
+        "document_type_id",
+        "tag_ids",
+        "owner_id",
     }
     assert "document_id" not in document["properties"]
     assert document["properties"]["title"]["minLength"] == 1
@@ -133,6 +158,16 @@ def test_schemas_expose_required_fields_defaults_and_constraints(app: FastAPI) -
     assert {"type": "null"} in document["properties"]["owner_id"]["anyOf"]
     assert document["properties"]["tag_ids"]["items"]["type"] == "integer"
     assert document["properties"]["source_version"]["exclusiveMinimum"] == 0
+    receipt = schemas["IndexDocumentResponse"]
+    assert set(receipt["required"]) == {
+        "document_id",
+        "source_version",
+        "status",
+        "payload_checksum",
+        "index_generation",
+    }
+    assert receipt["properties"]["status"]["const"] == "completed"
+    assert receipt["properties"]["payload_checksum"]["pattern"] == r"^[0-9a-f]{64}$"
     request = schemas["SearchRequest"]
     assert set(request["required"]) == {"query", "authorization_scope"}
     assert request["properties"]["query"]["maxLength"] == 4096

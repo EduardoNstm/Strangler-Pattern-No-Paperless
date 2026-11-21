@@ -84,6 +84,8 @@ def highlight_settings(
                     created_at=datetime(2026, 1, document_id, tzinfo=UTC),
                     modified_at=datetime(2026, 1, document_id, tzinfo=UTC),
                     document_type_id=3,
+                    correspondent_id=None,
+                    owner_id=None,
                     tag_ids=[7],
                     source_version=1,
                 )

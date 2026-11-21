@@ -1,6 +1,7 @@
 from typing import Annotated, Any, cast
 
 from fastapi import APIRouter, Depends, Path, Query, Request, Response
+from fastapi.exceptions import RequestValidationError
 from pydantic import BeforeValidator
 
 from search_service.application.documents import DeleteDocument, IndexDocument, SearchDocuments
@@ -81,16 +82,37 @@ def get_search_documents(request: Request) -> SearchDocuments:
     return cast(SearchDocuments, request.app.state.search_documents)
 
 
+async def validate_write_query(request: Request) -> None:
+    allowed = {"source_version"} if request.method == "DELETE" else set()
+    names = [name for name, _ in request.query_params.multi_items()]
+    if set(names) - allowed or len(names) != len(set(names)):
+        raise RequestValidationError(
+            [
+                {
+                    "loc": ("query",),
+                    "type": "extra_forbidden",
+                    "msg": "Unexpected or repeated parameter.",
+                }
+            ]
+        )
+
+
 @router.put(
     "/index/documents/{document_id}",
     operation_id="index_document",
     status_code=200,
     response_model=IndexDocumentResponse,
     summary="Upsert a complete document revision",
-    dependencies=[Depends(RequireServicePermission(ServicePermission.INDEX))],
+    dependencies=[
+        Depends(RequireServicePermission(ServicePermission.INDEX)),
+        Depends(validate_write_query),
+    ],
     description=(
         "Internal service contract for creation and complete replacement. A 200 response means "
-        "OpenSearch confirmed persistence and refresh. Repeating an identical revision is "
+        "OpenSearch confirmed persistence and refresh; status is completed. The receipt binds "
+        "document_id, source_version, payload_checksum and the physical index_generation. "
+        "The document ID is exclusively in the path and every body field is required. "
+        "Repeating an identical logical revision is "
         "idempotent; older revisions or different content at the same revision return 409. "
         "Requires search:index."
     ),
@@ -109,7 +131,10 @@ async def index_document(
     status_code=204,
     response_class=Response,
     summary="Delete a document revision idempotently",
-    dependencies=[Depends(RequireServicePermission(ServicePermission.DELETE))],
+    dependencies=[
+        Depends(RequireServicePermission(ServicePermission.DELETE)),
+        Depends(validate_write_query),
+    ],
     description=(
         "Internal service contract. Supply source_version in the query string, using the same "
         "monotonic revision sequence as upserts. Repeating a deletion must be idempotent. A 204 "
@@ -141,9 +166,13 @@ async def delete_document(
         "missing values last and breaks ties by document ID ascending. Pagination is one-based "
         "with an exact authorized total and a 10000-result window. Active documents and the "
         "required authorization allowlist are filtered in the engine before counting/pagination. "
-        "Text results include bounded native snippets and structured plain-text highlights with "
+        "The default lexical mode includes native snippets and plain-text highlights with "
         "Unicode code-point offsets (not UTF-16). Render fragments as text. Filter-only queries "
         "have a null snippet and empty highlights. Missing highlights do not remove valid hits. "
+        "Explicit simple/title modes use literal partial matching with AND across terms; title "
+        "searches titles only. Advanced mode requires a versioned, validated JSON ast and empty "
+        "query. Public modes currently return no highlights. Inspect opt-in search_features on "
+        "capabilities for supported limits and unavailable features; external stays unavailable. "
         "Empty allowlists return zero results without querying the engine. Requires search:read, "
         "which grants authority to supply document allowlists on behalf of Paperless. "
         "Only the trusted monolith component should receive this permission."

@@ -158,7 +158,7 @@ def test_adapter_preserves_ranking_and_exact_totals_without_leaking_source(
         "pagination": {"page": page, "page_size": size, "total": total},
     }
     opensearch_client.search.assert_awaited_once_with(
-        index=store.alias,
+        index=store.index,
         body=build_text_query(request, timeout_seconds=10),
         params={
             "allow_partial_search_results": "false",

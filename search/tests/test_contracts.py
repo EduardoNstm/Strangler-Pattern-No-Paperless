@@ -29,9 +29,9 @@ def test_document_round_trip(document_payload: dict[str, Any]) -> None:
     assert IndexDocumentRequest.model_validate_json(document.model_dump_json()) == document
 
 
-def test_document_optional_fields_and_empty_ocr(document_payload: dict[str, Any]) -> None:
+def test_document_explicit_nulls_and_empty_ocr(document_payload: dict[str, Any]) -> None:
     for name in ("correspondent_id", "document_type_id", "owner_id", "tag_ids"):
-        document_payload.pop(name)
+        document_payload[name] = [] if name == "tag_ids" else None
     document_payload["content"] = ""
     document = IndexDocumentRequest.model_validate(document_payload)
     assert document.content == ""
@@ -218,10 +218,14 @@ def test_invalid_search_responses(payload: dict[str, Any]) -> None:
 
 
 def test_upsert_and_error_response_serialization() -> None:
-    assert IndexDocumentResponse(document_id=123, status="accepted").model_dump(mode="json") == {
+    receipt = {
         "document_id": 123,
-        "status": "accepted",
+        "source_version": 15,
+        "status": "completed",
+        "payload_checksum": "a" * 64,
+        "index_generation": "test-generation-0001",
     }
+    assert IndexDocumentResponse.model_validate(receipt).model_dump(mode="json") == receipt
     payload = {
         "error": {
             "code": "VALIDATION_ERROR",
@@ -231,3 +235,50 @@ def test_upsert_and_error_response_serialization() -> None:
         }
     }
     assert ErrorResponse.model_validate(payload).model_dump(mode="json") == payload
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("status", "accepted"),
+        ("status", "pending"),
+        ("source_version", 0),
+        ("source_version", True),
+        ("source_version", "15"),
+        ("payload_checksum", "A" * 64),
+        ("payload_checksum", "a" * 63),
+        ("index_generation", ""),
+        ("index_generation", " "),
+        ("index_generation", "generation\n"),
+        ("index_generation", None),
+    ],
+)
+def test_unconfirmed_or_invalid_receipts_are_rejected(field: str, value: Any) -> None:
+    receipt = {
+        "document_id": 123,
+        "source_version": 15,
+        "status": "completed",
+        "payload_checksum": "a" * 64,
+        "index_generation": "generation",
+    }
+    with pytest.raises(ValidationError):
+        IndexDocumentResponse.model_validate({**receipt, field: value})
+
+
+@pytest.mark.parametrize("field", ["title", "content"])
+def test_invalid_unicode_is_rejected_before_checksum(
+    document_payload: dict[str, Any], field: str
+) -> None:
+    document_payload[field] = "invalid\ud800"
+    with pytest.raises(ValidationError):
+        IndexDocumentRequest.model_validate(document_payload)
+
+
+@pytest.mark.parametrize("field", ["created_at", "modified_at"])
+@pytest.mark.parametrize("timestamp", ["0001-01-01T00:00:00+01:00", "9999-12-31T23:59:59-01:00"])
+def test_utc_normalization_must_stay_in_supported_range(
+    document_payload: dict[str, Any], field: str, timestamp: str
+) -> None:
+    document_payload[field] = timestamp
+    with pytest.raises(ValidationError):
+        IndexDocumentRequest.model_validate(document_payload)

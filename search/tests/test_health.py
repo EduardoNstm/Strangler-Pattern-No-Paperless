@@ -58,8 +58,18 @@ def test_settings_are_injected_per_application() -> None:
 
 def test_health_and_internal_contract_routes_are_registered(app: FastAPI) -> None:
     assert {route.path for route in app.routes if isinstance(route, APIRoute)} == {
+        "/internal/v1/capabilities",
         "/health/live",
         "/health/ready",
         "/internal/v1/index/documents/{document_id}",
         "/internal/v1/search",
+        "/internal/v1/suggest",
+        "/internal/v1/similar",
+        "/internal/v1/index/inventory",
+        "/internal/v1/index/rebuilds/status",
+        "/internal/v1/index/rebuilds/recover",
+        "/internal/v1/index/rebuilds",
+        "/internal/v1/index/rebuilds/{generation}/documents",
+        "/internal/v1/index/rebuilds/{generation}/verify",
+        "/internal/v1/index/rebuilds/{generation}/activate",
     }

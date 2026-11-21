@@ -19,6 +19,10 @@ class ServicePermission(StrEnum):
     READ = "search:read"
     INDEX = "search:index"
     DELETE = "search:delete"
+    SUGGEST = "search:suggest"
+    SIMILAR = "search:similar"
+    INSPECT = "search:inspect"
+    REBUILD = "search:rebuild"
 
 
 class ServiceCredential(BaseModel):

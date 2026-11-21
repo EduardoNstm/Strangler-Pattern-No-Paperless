@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -19,13 +20,19 @@ from search_service.application.documents import (
 from search_service.application.health import RuntimeHealth
 from search_service.application.search import DocumentSearcher
 from search_service.config import Settings
+from search_service.contracts import ImplementedCapabilities
 from search_service.errors import ApplicationError
+from search_service.http.capabilities import router as capabilities_router
 from search_service.http.documents import router as documents_router
 from search_service.http.exception_handlers import register_exception_handlers
 from search_service.http.middleware import RequestIdMiddleware
+from search_service.http.operations import router as operations_router
 from search_service.http.routes import router
 from search_service.http.security import ServiceAuthenticationMiddleware
 from search_service.infrastructure.opensearch.client import create_client
+from search_service.infrastructure.opensearch.discovery import Discovery
+from search_service.infrastructure.opensearch.inventory import Inventory
+from search_service.infrastructure.opensearch.rebuild import Rebuild
 from search_service.infrastructure.opensearch.search import OpenSearchTextSearch
 from search_service.infrastructure.opensearch.store import OpenSearchStore
 from search_service.logging import service_context
@@ -46,6 +53,14 @@ def create_app(
     settings = settings if settings is not None else Settings()
     telemetry = telemetry if telemetry is not None else Telemetry(settings)
     health = RuntimeHealth()
+    capabilities = ImplementedCapabilities(
+        synchronous_indexing=index_document is None,
+        persistent_tombstones=delete_document is None,
+        monotonic_source_versions=index_document is None and delete_document is None,
+        idempotent_replay=index_document is None and delete_document is None,
+        payload_checksum=index_document is None,
+        authorization_before_pagination=search_documents is None,
+    )
     store = (
         OpenSearchStore(create_client(settings), settings)
         if index_document is None or delete_document is None or search_documents is None
@@ -95,6 +110,14 @@ def create_app(
         )
         try:
             if store is not None:
+                if settings.embedding_model_path is not None:
+                    try:
+                        await asyncio.to_thread(store.embeddings.load)
+                    except ImportError, OSError, ValueError, RuntimeError:
+                        logger.error(
+                            "Embedding model initialization failed",
+                            extra={"operation": "embedding.load", "status": "failure"},
+                        )
                 try:
                     await store.initialize()
                 except ApplicationError as exc:
@@ -135,6 +158,11 @@ def create_app(
     app.state.settings = settings
     app.state.health = health
     app.state.document_store = store
+    if store is not None:
+        app.state.discovery = Discovery(store)
+        app.state.inventory = Inventory(store)
+        app.state.rebuild = Rebuild(store, app.state.inventory)
+    app.state.implemented_capabilities = capabilities
     app.state.telemetry = telemetry
     app.state.index_document = telemetry.instrument(
         "search.index.document",
@@ -162,6 +190,8 @@ def create_app(
     register_exception_handlers(app)
     app.include_router(router)
     app.include_router(documents_router)
+    app.include_router(capabilities_router)
+    app.include_router(operations_router)
     if settings.metrics_enabled:
 
         async def metrics_endpoint(request: Request) -> Response:

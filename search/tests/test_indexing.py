@@ -7,7 +7,11 @@ import pytest
 
 from search_service.application.documents import DocumentWriter
 from search_service.application.persistence import ConcurrentWrite, DocumentStore, StoredRevision
-from search_service.application.projections import document_projection, tombstone_projection
+from search_service.application.projections import (
+    document_projection,
+    payload_checksum,
+    tombstone_projection,
+)
 from search_service.contracts import IndexDocumentRequest
 from search_service.errors import SearchUnavailable, VersionConflict
 
@@ -15,7 +19,12 @@ from search_service.errors import SearchUnavailable, VersionConflict
 def test_projection_preserves_types_and_ocr(document_payload: dict[str, Any]) -> None:
     document = IndexDocumentRequest.model_validate(document_payload)
     source = document_projection(123, document)
-    assert source == {
+    # Engine-only public companions are excluded from the existing logical contract/checksum.
+    assert {
+        key: value
+        for key, value in source.items()
+        if key not in {"public_search", "suggestions", "typed_custom_fields"}
+    } == {
         **document_payload,
         "document_id": 123,
         "created_at": "2026-11-17T12:00:00.000000+00:00",
@@ -27,9 +36,9 @@ def test_projection_preserves_types_and_ocr(document_payload: dict[str, Any]) ->
     assert source["tag_ids"] is not document.tag_ids
 
 
-def test_optional_fields_and_empty_ocr_are_complete(document_payload: dict[str, Any]) -> None:
+def test_null_fields_and_empty_ocr_are_complete(document_payload: dict[str, Any]) -> None:
     for field in ("correspondent_id", "document_type_id", "tag_ids", "owner_id"):
-        document_payload.pop(field)
+        document_payload[field] = [] if field == "tag_ids" else None
     document_payload["content"] = ""
     source = document_projection(123, IndexDocumentRequest.model_validate(document_payload))
     assert source["tag_ids"] == []
@@ -50,11 +59,18 @@ def test_index_creates_or_replaces_full_source(
     document_payload: dict[str, Any], exists: bool
 ) -> None:
     store = AsyncMock(spec=DocumentStore)
+    store.put.return_value = "test-generation-0001"
     old = StoredRevision({"source_version": 14}, 5, 2) if exists else None
     store.get.return_value = old
     document = IndexDocumentRequest.model_validate(document_payload)
     response = asyncio.run(DocumentWriter(store).index(123, document))
-    assert response.model_dump() == {"document_id": 123, "status": "accepted"}
+    assert response.model_dump() == {
+        "document_id": 123,
+        "source_version": 15,
+        "status": "completed",
+        "payload_checksum": payload_checksum(123, document),
+        "index_generation": "test-generation-0001",
+    }
     store.put.assert_awaited_once_with(document_projection(123, document), expected=old)
 
 
@@ -64,6 +80,7 @@ def test_version_rules_include_recovery_after_tombstone(
     document_payload: dict[str, Any], deleted: bool, incoming: int
 ) -> None:
     store = AsyncMock(spec=DocumentStore)
+    store.put.return_value = "test-generation-0001"
     document = IndexDocumentRequest.model_validate(document_payload)
     old_source = tombstone_projection(123, 15) if deleted else document_projection(123, document)
     old = StoredRevision(old_source, 2, 1)
@@ -93,12 +110,43 @@ def test_same_revision_with_different_content_conflicts(document_payload: dict[s
 def test_equivalent_timezone_is_an_idempotent_replay(document_payload: dict[str, Any]) -> None:
     document = IndexDocumentRequest.model_validate(document_payload)
     store = AsyncMock(spec=DocumentStore)
+    store.put.return_value = "test-generation-0001"
     store.get.return_value = StoredRevision(document_projection(123, document), 2, 1)
     document_payload["created_at"] = "2026-11-17T09:00:00-03:00"
     asyncio.run(
         DocumentWriter(store).index(123, IndexDocumentRequest.model_validate(document_payload))
     )
     store.put.assert_awaited_once()
+
+
+def test_reordered_duplicate_tags_are_an_idempotent_logical_replay(
+    document_payload: dict[str, Any],
+) -> None:
+    document = IndexDocumentRequest.model_validate(document_payload)
+    store = AsyncMock(spec=DocumentStore)
+    store.put.return_value = "test-generation-0001"
+    store.get.return_value = StoredRevision(document_projection(123, document), 2, 1)
+    replay = document.model_copy(update={"tag_ids": [7, 4, 1, 7]})
+    receipt = asyncio.run(DocumentWriter(store).index(123, replay))
+    assert receipt.payload_checksum == payload_checksum(123, document)
+    store.put.assert_awaited_once_with(
+        document_projection(123, document), expected=store.get.return_value
+    )
+
+
+def test_existing_sources_with_legacy_tag_order_are_replayed(
+    document_payload: dict[str, Any],
+) -> None:
+    document = IndexDocumentRequest.model_validate(document_payload)
+    old = {**document_projection(123, document), "tag_ids": [7, 1, 4, 7]}
+    store = AsyncMock(spec=DocumentStore)
+    store.put.return_value = "test-generation-0001"
+    store.get.return_value = StoredRevision(old, 2, 1)
+    receipt = asyncio.run(DocumentWriter(store).index(123, document))
+    assert receipt.payload_checksum == payload_checksum(123, document)
+    store.put.assert_awaited_once_with(
+        document_projection(123, document), expected=store.get.return_value
+    )
 
 
 @pytest.mark.parametrize("state", ["absent", "active", "deleted"])
@@ -174,11 +222,12 @@ def test_concurrent_application_writers_use_atomic_expected_revisions(
                 await both_read.wait()
             return deepcopy(snapshot)
 
-        async def put(source: dict[str, Any], *, expected: StoredRevision | None) -> None:
+        async def put(source: dict[str, Any], *, expected: StoredRevision | None) -> str:
             nonlocal state
             if expected != state:
                 raise ConcurrentWrite()
             state = StoredRevision(deepcopy(source), (state.sequence_number + 1) if state else 0, 1)
+            return "test-generation-0001"
 
         store.get.side_effect = get
         store.put.side_effect = put
