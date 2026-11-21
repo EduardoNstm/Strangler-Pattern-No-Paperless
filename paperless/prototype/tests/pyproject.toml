@@ -1,7 +1,7 @@
 [project]
 name = "paperless-prototype-tests"
 version = "0.1.0"
-description = "Testes de Contrato e E2E (Playwright) para integracao Paperless + OCR (Lab Semana 8)"
+description = "Testes de Contrato e E2E (Playwright) para integracao Paperless + OCR + Search (Lab Semana 8)"
 requires-python = ">=3.11"
 dependencies = [
     "httpx>=0.28.1",

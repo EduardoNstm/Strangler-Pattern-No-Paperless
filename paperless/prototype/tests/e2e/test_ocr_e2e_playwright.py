@@ -6,6 +6,7 @@ Cobre exclusivamente o fluxo de OCR (sem busca).
 from __future__ import annotations
 
 import os
+import secrets
 import time
 import uuid
 from pathlib import Path
@@ -83,7 +84,8 @@ def test_upload_and_ocr_processing_e2e(
     e2e_credentials: dict[str, str],
 ) -> None:
     """Fluxo E2E completo: Login UI -> Upload UI -> Processamento OCR -> Verificação na UI."""
-    marker_token = f"E2E-TOKEN-{uuid.uuid4().hex[:6].upper()}"
+    alphabet = "ACDEFHJKMNPRTUVWXY"
+    marker_token = "E2E-TOKEN-" + "".join(secrets.choice(alphabet) for _ in range(6))
     upload_file = _build_synthetic_ocr_png(tmp_path, marker_token)
 
     _login_paperless_ui(
