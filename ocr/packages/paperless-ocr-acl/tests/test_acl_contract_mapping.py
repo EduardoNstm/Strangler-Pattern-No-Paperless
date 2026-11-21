@@ -127,7 +127,7 @@ def envelope(contract_transport, status, **extra):
     return payload
 
 
-def test_the_whole_status_enum_is_polled_and_cancelled_has_no_legacy_meaning(
+def test_the_whole_status_enum_is_polled_and_cancelled_is_a_typed_error(
     contract_transport,
     operation_clock,
     source_document,
@@ -151,7 +151,7 @@ def test_the_whole_status_enum_is_polled_and_cancelled_has_no_legacy_meaning(
         assert_no_result(parser)
         assert list(scratch.iterdir()) == []
 
-    assert error.value.code == "invalid_response"
+    assert error.value.code == "cancelled"
     polls = [
         r
         for r in contract_transport.requests

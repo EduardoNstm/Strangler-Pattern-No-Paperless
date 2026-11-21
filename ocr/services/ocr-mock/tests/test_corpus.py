@@ -7,6 +7,12 @@ from ocr_corpus import CORPUS, content, normalize
 
 
 class CorpusTests(unittest.TestCase):
+    def test_digital_pdf_keeps_the_audited_binary_hash(self):
+        entry = next(e for e in CORPUS if e["id"] == "digital")
+        expected = "00a6266541316279d87ab78dadf2a6b319ad8591a4247dbdf835748737860178"
+        self.assertEqual(entry["input_sha256"], expected)
+        self.assertEqual(hashlib.sha256(content(entry)).hexdigest(), expected)
+
     def test_manifest_describes_the_seven_versioned_inputs(self):
         self.assertEqual(
             {e["id"] for e in CORPUS},

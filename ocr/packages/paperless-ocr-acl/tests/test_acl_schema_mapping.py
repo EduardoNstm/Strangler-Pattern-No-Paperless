@@ -154,7 +154,7 @@ def test_induced_auth_failure_maps_error_schema_without_creating_job(
     assert status == 401
     assert_schema("Error", body)
     assert failure.value.code == body["code"].lower() == "unauthorized"
-    assert wire["options"] == [] and mock_server.JOBS == {}
+    assert wire["options"] == [] and mock_server.test_runtime.jobs == {}
 
 
 def test_outbound_and_inbound_without_archive_maps_empty_artifacts_schema(
@@ -256,31 +256,27 @@ def test_induced_idempotency_conflict_returns_409_error_schema_and_maps_to_parse
     assert body["correlation_id"] == "corr-idem-2"
     assert isinstance(failure.value, ParseError)
     assert failure.value.code == "idempotency_conflict"
-    assert len(mock_server.JOBS) == 1
+    assert len(mock_server.test_runtime.jobs) == 1
 
 
 def test_induced_corrupted_artifact_digest_fails_integrity_check_and_cleans_scratch(
     acl_settings, wire, source, monkeypatch,
 ):
-    """Induced failure: tampered PDF bytes after valid OcrResult trigger invalid_artifact."""
-    original_processar = mock_server._processar_job
+    """A tampered wire Digest after a valid OcrResult fails artifact validation."""
+    original_send_header = mock_server.OCRMockHandler.send_header
 
-    def processar_e_corromper(*args):
-        original_processar(*args)
-        operation_id = args[0]
-        with mock_server.LOCK:
-            job = mock_server.JOBS.get(operation_id)
-            if job is not None and "pdf" in job:
-                # Corrupt bytes while keeping announced size_bytes and sha256 metadata
-                pdf_bytes = job["pdf"]
-                job["pdf"] = pdf_bytes[:-4] + b"XXXX"
+    def tamper_digest(handler, keyword, value):
+        if keyword == "Digest":
+            value = "sha-256=" + "0" * 64
+        return original_send_header(handler, keyword, value)
 
-    monkeypatch.setattr(mock_server, "_processar_job", processar_e_corromper)
+    monkeypatch.setattr(mock_server.OCRMockHandler, "send_header", tamper_digest)
 
-    with ACLDocumentParser() as parser, pytest.raises(OCRACLParseError) as failure:
+    with ACLDocumentParser() as parser:
         tempdir = parser.tempdir
         parser.configure(ParserContext(task_id="task-corrupt", correlation_id="corr-corrupt"))
-        parser.parse(source, "application/pdf", produce_archive=True)
+        with pytest.raises(OCRACLParseError) as failure:
+            parser.parse(source, "application/pdf", produce_archive=True)
         assert parser.get_archive_path() is None
         assert not (tempdir / "archive.pdf").exists()
         assert not (tempdir / "archive.pdf.part").exists()

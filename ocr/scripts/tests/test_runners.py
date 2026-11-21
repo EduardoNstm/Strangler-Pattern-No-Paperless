@@ -254,8 +254,12 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("--frozen", calls[-1]["args"])
         self.assertIn("src", calls[-1]["pythonpath"])
         self.assertNotIn("test_ocr_acl_e2e.py", " ".join(calls[-1]["args"]))
-        for filename in ("test_acl_parser.py", "test_acl_validation.py", "test_acl_real.py"):
+        for filename in ("test_acl_parser.py", "test_acl_validation.py", "test_acl_real.py",
+                         "test_acl_limits.py", "test_acl_circuit.py", "test_acl_comparison.py",
+                         "test_acl_contract_mapping.py", "test_acl_schema_mapping.py"):
             self.assertIn(filename, " ".join(calls[-1]["args"]))
+        self.assertIn("--ocr-required-target", calls[-1]["args"])
+        self.assertIn("--ocr-no-skips", calls[-1]["args"])
         summary = json.loads(next(reports.glob("*/acl/summary.json")).read_text(encoding="utf-8"))
         self.assertEqual(summary["controlled_server_engine"], "mock+tesseract")
 
@@ -404,7 +408,10 @@ class RunnerTests(unittest.TestCase):
         data = json.loads(override.read_text(encoding='utf-8'))
         self.assertEqual(Path(data['services']['paperless']['build']['additional_contexts']['ocr_acl']), context.resolve())
         self.assertNotIn('context', data['services']['paperless']['build'])
-        self.assertNotIn('dockerfile', data['services']['paperless']['build'])
+        recipe = Path(data['services']['paperless']['build']['dockerfile'])
+        self.assertTrue(recipe.is_relative_to(run))
+        for path in (source / 'src/paperless_ocr_acl').glob('*.py'):
+            self.assertIn('/src/paperless_ocr_acl/' + path.name, recipe.read_text(encoding='utf-8'))
         calls = [call for call in self.calls() if call['args'][0] == 'compose' and 'version' not in call['args']]
         projects = {call['args'][call['args'].index('--project-name') + 1] for call in calls}
         self.assertEqual(len(projects), 1)
@@ -624,12 +631,27 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(support.junit_counts(ET.fromstring(suite)), expected)
         self.assertEqual(support.junit_counts(ET.fromstring('<testsuites tests="99">' + suite + '</testsuites>')), expected)
 
+    def test_contract_rejects_empty_observability_or_real_suite(self):
+        from unittest import mock
+        from types import SimpleNamespace
+        support = self.support()
+        for empty, engine in (("test_observability.py", "mock"), ("test_engine_real.py", "tesseract")):
+            def discover(directory, pattern):
+                return unittest.TestSuite([] if pattern == empty else [
+                    unittest.FunctionTestCase(lambda: None)])
+            with (mock.patch.object(sys, "path", list(sys.path)),
+                  mock.patch.object(support.importlib, "import_module", return_value=SimpleNamespace(ENGINE=engine)),
+                  mock.patch.object(support.unittest.TestLoader, "discover", side_effect=discover)):
+                with self.assertRaisesRegex(support.RunnerConfigError, empty):
+                    support.run_contract("unused-report.xml", engine)
+
     def test_context_allowlist_excludes_caches_and_secrets(self):
         support = self.support()
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
             package = base / 'ocr/packages/paperless-ocr-acl'
             names = ('pyproject.toml', 'src/paperless_ocr_acl/__init__.py', 'src/paperless_ocr_acl/parser.py',
+                     'src/paperless_ocr_acl/client.py',
                      '.pytest_cache/cache', 'src/paperless_ocr_acl/__pycache__/parser.pyc', '.git/config', '.env',
                      'documents/private.pdf', 'reports/junit.xml', '.venv/secret')
             for name in names:
@@ -638,13 +660,24 @@ class ReportTests(unittest.TestCase):
                 path.write_text(name, encoding='utf-8')
             dockerfile = base / 'paperless/poc/Dockerfile.paperless-ocr-poc'
             dockerfile.parent.mkdir(parents=True)
-            dockerfile.write_text('COPY --from=ocr_acl /pyproject.toml /tmp/pyproject.toml\nCOPY --from=ocr_acl /src/paperless_ocr_acl/*.py /tmp/src/\n')
-            support.prepare_build(base / 'ocr', base / 'paperless', base / 'run á', 'fixture', 'unique')
-            context = base / 'run á/work/acl-build-context'
-            self.assertEqual({path.relative_to(context).as_posix() for path in context.rglob('*') if path.is_file()}, set(names[:3]))
-            for name in names[:3]:
-                self.assertEqual((context / name).read_bytes(), (package / name).read_bytes())
-            self.assertTrue((package / '.pytest_cache/cache').is_file())
+            for index, sources in enumerate((
+                '/src/paperless_ocr_acl/*.py',
+                '/src/paperless_ocr_acl/__init__.py /src/paperless_ocr_acl/parser.py',
+            )):
+                with self.subTest(sources=sources):
+                    dockerfile.write_text('COPY --from=ocr_acl /pyproject.toml /tmp/pyproject.toml\n'
+                                          f'COPY --from=ocr_acl {sources} /tmp/src/\n')
+                    run = base / f'run á {index}'
+                    support.prepare_build(base / 'ocr', base / 'paperless', run, 'fixture', 'unique')
+                    context = run / 'work/acl-build-context'
+                    self.assertEqual({path.relative_to(context).as_posix() for path in context.rglob('*') if path.is_file()}, set(names[:4]))
+                    for name in names[:4]:
+                        self.assertEqual((context / name).read_bytes(), (package / name).read_bytes())
+                    generated = (run / 'work/Dockerfile.paperless-ocr-acl').read_text(encoding='utf-8')
+                    self.assertIn('/src/paperless_ocr_acl/client.py', generated)
+                    self.assertEqual(dockerfile.read_text(), 'COPY --from=ocr_acl /pyproject.toml /tmp/pyproject.toml\n'
+                                     f'COPY --from=ocr_acl {sources} /tmp/src/\n')
+                    self.assertTrue((package / '.pytest_cache/cache').is_file())
             dockerfile.write_text('COPY --from=ocr_acl / /tmp/\n')
             with self.assertRaises(support.RunnerConfigError):
                 support.prepare_build(base / 'ocr', base / 'paperless', base / 'another', 'fixture', 'unique')

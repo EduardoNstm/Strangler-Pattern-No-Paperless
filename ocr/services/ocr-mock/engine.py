@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import hashlib
+import contextvars
+from contextlib import contextmanager
 import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -12,10 +15,15 @@ from dataclasses import dataclass
 from dataclasses import field
 from functools import lru_cache
 from pathlib import Path
+from processes import DEFAULT_SUPERVISOR
 
 ENGINE = os.getenv("OCR_ENGINE", "mock").strip().lower()
 OCR_TIMEOUT_SECONDS = int(os.getenv("OCR_ENGINE_TIMEOUT_SECONDS", "120"))
 DEFAULT_LANGUAGE = os.getenv("OCR_ENGINE_LANGUAGE", "eng")
+MAX_ARTIFACT_BYTES = int(os.getenv("OCR_MOCK_MAX_ARTIFACT_BYTES", 50 * 1024 * 1024))
+MAX_TEXT_BYTES = int(os.getenv("OCR_MOCK_MAX_TEXT_BYTES", 1024 * 1024))
+MAX_IMAGE_PIXELS = int(os.getenv("OCR_ENGINE_MAX_IMAGE_PIXELS", 25_000_000))
+_EXECUTION = contextvars.ContextVar("ocr_execution", default=None)
 READINESS_CACHE_SECONDS = 30.0
 PROBE_TIMEOUT_SECONDS = 3.0
 # Ghostscript rasterizes PDF pages; the other optional OCRmyPDF optimizers
@@ -35,6 +43,44 @@ class EngineError(Exception):
     def __init__(self, code: str) -> None:
         super().__init__(code)
         self.code = code
+
+
+@contextmanager
+def execution(deadline=None, cancel=None, supervisor=None):
+    token = _EXECUTION.set((deadline if deadline is not None else time.monotonic() + OCR_TIMEOUT_SECONDS,
+                            cancel, supervisor or DEFAULT_SUPERVISOR))
+    try:
+        yield
+    finally:
+        _EXECUTION.reset(token)
+
+
+def _remaining():
+    context = _EXECUTION.get()
+    if context is None:
+        return OCR_TIMEOUT_SECONDS
+    if context[1] is not None and context[1].is_set():
+        raise EngineError("service_stopping")
+    remaining = context[0] - time.monotonic()
+    if remaining <= 0:
+        raise EngineError("deadline_exceeded")
+    return remaining
+
+
+def _check_file(path, maximum):
+    _remaining()
+    if path.exists() and path.stat().st_size > maximum:
+        raise EngineError("artifact_too_large")
+
+
+def _read_limited(path, maximum):
+    _check_file(path, maximum)
+    with path.open("rb") as stream:
+        result = stream.read(maximum + 1)
+    if len(result) > maximum:
+        raise EngineError("artifact_too_large")
+    _remaining()
+    return result
 
 
 @dataclass(frozen=True)
@@ -113,6 +159,8 @@ def _achatar_transparencia(imagem: Path) -> None:
 
     try:
         with Image.open(imagem) as aberta:
+            if aberta.width * aberta.height > MAX_IMAGE_PIXELS:
+                raise EngineError("artifact_too_large")
             if aberta.mode not in {"RGBA", "LA", "PA"} and "transparency" not in aberta.info:
                 return
             com_alfa = aberta.convert("RGBA")
@@ -123,19 +171,29 @@ def _achatar_transparencia(imagem: Path) -> None:
     sobre_branco.save(imagem)
 
 
-def _executar(comando: list[str]) -> subprocess.CompletedProcess[bytes]:
+def _run_command(comando, *, timeout, **kwargs):
+    context = _EXECUTION.get()
+    if context is not None:
+        timeout = min(timeout, _remaining())
+    supervisor = context[2] if context is not None else DEFAULT_SUPERVISOR
+    return supervisor.run(comando, timeout=timeout,
+                          cancel=context[1] if context else None, **kwargs)
+
+
+def _executar(comando: list[str], *, watch=()) -> subprocess.CompletedProcess[bytes]:
     try:
-        return subprocess.run(
-            comando,
-            capture_output=True,
-            timeout=OCR_TIMEOUT_SECONDS,
-            check=False,
-            env={**os.environ, "LC_ALL": "C"},
-        )
+        return _run_command(comando, timeout=_remaining(),
+                            check_limits=lambda: [_check_file(path, limit) for path, limit in watch],
+                            env={**os.environ, "LC_ALL": "C", "OMP_THREAD_LIMIT": "1",
+                                 "OPENBLAS_NUM_THREADS": "1"})
     except subprocess.TimeoutExpired as exc:
         raise EngineError("deadline_exceeded") from exc
+    except InterruptedError as exc:
+        raise EngineError("service_stopping") from exc
     except OSError as exc:
         raise EngineError("engine_unavailable") from exc
+    except OverflowError as exc:
+        raise EngineError("artifact_too_large") from exc
 
 
 def _idiomas_disponiveis(stdout: bytes) -> set[str]:
@@ -166,7 +224,7 @@ def _contar_paginas(pdf: Path) -> int:
     raise EngineError("engine_failed")
 
 
-def _motor_tesseract(document: bytes, mime_type: str, language: str) -> EngineResult:
+def _motor_tesseract(document: bytes | Path, mime_type: str, language: str) -> EngineResult:
     for ferramenta in ("ocrmypdf", "tesseract", "pdfinfo"):
         if shutil.which(ferramenta) is None:
             raise EngineError("engine_unavailable")
@@ -180,15 +238,26 @@ def _motor_tesseract(document: bytes, mime_type: str, language: str) -> EngineRe
         raise EngineError("engine_failed") from exc
 
 
-def _processar_tesseract(document: bytes, mime_type: str, idioma: str) -> EngineResult:
+def _processar_tesseract(document: bytes | Path, mime_type: str, idioma: str) -> EngineResult:
     with tempfile.TemporaryDirectory(prefix="ocr-engine-") as pasta:
         base = Path(pasta)
         entrada = base / f"entrada{EXTENSOES.get(mime_type, '.bin')}"
         saida = base / "saida.pdf"
         texto = base / "saida.txt"
-        entrada.write_bytes(document)
+        if isinstance(document, Path):
+            # The durable input belongs to the store, which may be on another
+            # volume. Native tools may only modify this disposable scratch copy.
+            shutil.copyfile(document, entrada)
+        else:
+            entrada.write_bytes(document)
+        _remaining()
         if mime_type != "application/pdf":
-            _achatar_transparencia(entrada)
+            prepared = _executar([sys.executable, str(Path(__file__).resolve()),
+                                  "--flatten", str(entrada)],
+                                 watch=((entrada, MAX_ARTIFACT_BYTES),))
+            if prepared.returncode:
+                raise EngineError({20: "input_invalid", 21: "artifact_too_large"}.get(
+                    prepared.returncode, "engine_failed"))
 
         comando = [
             "ocrmypdf",
@@ -196,6 +265,7 @@ def _processar_tesseract(document: bytes, mime_type: str, idioma: str) -> Engine
             "--sidecar", str(texto),
             "--output-type", "pdf",
             "--quiet",
+            "--jobs", "1",
         ]
         if mime_type != "application/pdf":
             comando.append("--image-dpi")
@@ -205,7 +275,7 @@ def _processar_tesseract(document: bytes, mime_type: str, idioma: str) -> Engine
         comando.append(str(entrada))
         comando.append(str(saida))
 
-        concluido = _executar(comando)
+        concluido = _executar(comando, watch=((saida, MAX_ARTIFACT_BYTES), (texto, MAX_TEXT_BYTES)))
         if concluido.returncode in {2, 8}:
             raise EngineError("input_invalid")
         if concluido.returncode == 3:
@@ -213,7 +283,10 @@ def _processar_tesseract(document: bytes, mime_type: str, idioma: str) -> Engine
         if concluido.returncode != 0 or not saida.is_file():
             raise EngineError("engine_failed")
 
-        return EngineResult(_texto_do_pdf(saida, texto), saida.read_bytes(), _contar_paginas(saida))
+        result = EngineResult(_texto_do_pdf(saida, texto),
+                              _read_limited(saida, MAX_ARTIFACT_BYTES), _contar_paginas(saida))
+        _remaining()
+        return result
 
 
 def _texto_do_pdf(pdf: Path, sidecar: Path) -> str:
@@ -221,15 +294,16 @@ def _texto_do_pdf(pdf: Path, sidecar: Path) -> str:
     falha = "engine_unavailable"
     if shutil.which("pdftotext") is not None:
         extracao = pdf.with_suffix(".extraido.txt")
-        resultado = _executar(["pdftotext", "-q", "-enc", "UTF-8", str(pdf), str(extracao)])
+        resultado = _executar(["pdftotext", "-q", "-enc", "UTF-8", str(pdf), str(extracao)],
+                              watch=((extracao, MAX_TEXT_BYTES),))
         if resultado.returncode == 0 and extracao.is_file():
             # Empty text is a valid result. Do not replace it with sidecar markers.
-            return extracao.read_text(encoding="utf-8", errors="replace").strip()
+            return _read_limited(extracao, MAX_TEXT_BYTES).decode("utf-8", errors="replace").strip()
         falha = "engine_failed"
 
     if not sidecar.is_file():
         raise EngineError(falha)
-    conteudo = sidecar.read_text(encoding="utf-8", errors="replace").strip()
+    conteudo = _read_limited(sidecar, MAX_TEXT_BYTES).decode("utf-8", errors="replace").strip()
     if re.search(r"\[OCR skipped on page[^\]\r\n]*\]", conteudo):
         # This sidecar is incomplete, even if it also contains recognized text.
         # Report a tool failure instead of storing a partial document.
@@ -257,16 +331,14 @@ def _versao_identificada(motor: str) -> str | None:
     if motor != "tesseract":
         return None
     try:
-        saida = subprocess.run(
+        saida = _run_command(
             ["ocrmypdf", "--version"],
-            capture_output=True,
-            timeout=PROBE_TIMEOUT_SECONDS,
-            check=False,
+            timeout=min(PROBE_TIMEOUT_SECONDS, _remaining()),
         )
-    except (OSError, subprocess.TimeoutExpired):
+    except (OSError, subprocess.TimeoutExpired, OverflowError):
         return None
     version = saida.stdout.decode("utf-8", errors="replace").strip()
-    if saida.returncode == 0 and re.fullmatch(
+    if saida.returncode == 0 and len(version) <= 64 and re.fullmatch(
         r"[0-9]+(?:\.[0-9]+){1,3}(?:(?:a|b|rc|\.post|\.dev)[0-9]+)?", version
     ):
         return version
@@ -295,16 +367,14 @@ def _verificar_prontidao() -> EngineHealth:
     if not re.fullmatch(r"[A-Za-z0-9_-]+(?:\+[A-Za-z0-9_-]+)*", DEFAULT_LANGUAGE):
         return EngineHealth(False, name, version, "configuration_error")
     try:
-        languages = subprocess.run(
+        languages = _run_command(
             ["tesseract", "--list-langs"],
-            capture_output=True,
             timeout=PROBE_TIMEOUT_SECONDS,
-            check=False,
             env={**os.environ, "LC_ALL": "C"},
         )
     except subprocess.TimeoutExpired:
         return EngineHealth(False, name, version, "readiness_timeout")
-    except OSError:
+    except (OSError, OverflowError):
         return EngineHealth(False, name, version, "engine_unavailable")
     if languages.returncode != 0:
         return EngineHealth(False, name, version, "engine_unavailable")
@@ -329,8 +399,25 @@ def verificar_prontidao() -> EngineHealth:
         return health
 
 
-def processar(document: bytes, mime_type: str, language: str) -> EngineResult:
+def processar(document: bytes | Path, mime_type: str, language: str) -> EngineResult:
+    if _EXECUTION.get() is None:
+        with execution():
+            return processar(document, mime_type, language)
+    _remaining()
     motor = MOTORES.get(ENGINE)
     if motor is None:
         raise EngineError("configuration_error")
-    return motor(document, mime_type, language)
+    result = motor(document, mime_type, language)
+    _remaining()
+    if len(result.pdf) > MAX_ARTIFACT_BYTES or len(result.text.encode("utf-8")) > MAX_TEXT_BYTES:
+        raise EngineError("artifact_too_large")
+    return result
+
+
+if __name__ == "__main__" and len(sys.argv) == 3 and sys.argv[1] == "--flatten":
+    try:
+        _achatar_transparencia(Path(sys.argv[2]))
+    except EngineError as exc:
+        raise SystemExit(21 if exc.code == "artifact_too_large" else 20)
+    except Exception:
+        raise SystemExit(22)

@@ -121,7 +121,7 @@ class OCRHTTPContractTests(OCRHTTPTestCase):
         self.assertIsInstance(result["text"], str)
         self.assertEqual(result["page_count"], 1)
         self.assertEqual(result["artifacts"], [])
-        self.assertNotIn("pdf", server.JOBS[operation_id])
+        self.assertNotIn("pdf", self.httpd.runtime.jobs[operation_id])
         status, _, _ = self.request(
             "GET",
             f"/v1/ocr-jobs/{operation_id}/artifacts/archive-pdf",
@@ -197,8 +197,8 @@ class OCRHTTPContractTests(OCRHTTPTestCase):
                     400,
                     "INPUT_INVALID",
                 )
-        self.assertFalse(server.JOBS)
-        self.assertFalse(server.IDEMPOTENCY)
+        self.assertFalse(self.httpd.runtime.jobs)
+        self.assertFalse(self.httpd.runtime.idempotency)
 
     def test_malformed_multipart_is_rejected_without_creating_jobs(self):
         content_type, body = self.multipart(server.PDF_ARTIFACT, self.options())
@@ -229,8 +229,8 @@ class OCRHTTPContractTests(OCRHTTPTestCase):
                     400,
                     "INPUT_INVALID" if b"INVALID" not in payload else "INVALID_OPTIONS",
                 )
-                self.assertFalse(server.JOBS)
-                self.assertFalse(server.IDEMPOTENCY)
+                self.assertFalse(self.httpd.runtime.jobs)
+                self.assertFalse(self.httpd.runtime.idempotency)
 
     def test_document_limit_is_inclusive(self):
         payload = content(next(entry for entry in CORPUS if entry["id"] == "digital"))
@@ -264,7 +264,7 @@ class OCRHTTPContractTests(OCRHTTPTestCase):
                 413,
                 "RESOURCE_LIMIT",
             )
-            self.assertEqual(len(server.JOBS), 1)
+            self.assertEqual(len(self.httpd.runtime.jobs), 1)
 
     def test_changed_options_conflict_with_same_key(self):
         first = json.loads(self.post_job()[2])
@@ -272,7 +272,7 @@ class OCRHTTPContractTests(OCRHTTPTestCase):
         self.assert_error(
             self.post_job(produce_archive=False), 409, "IDEMPOTENCY_CONFLICT"
         )
-        self.assertEqual(len(server.JOBS), 1)
+        self.assertEqual(len(self.httpd.runtime.jobs), 1)
 
 
 if __name__ == "__main__":

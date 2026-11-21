@@ -225,17 +225,27 @@ run_acl() {
   runner_command uv run --frozen --project "$PAPERLESS_REPO" --group testing \
     python "$OCR_SUPPORT" acl-prerequisites "$ENGINE"
   local tests=("$OCR_REPO/packages/paperless-ocr-acl/tests/test_acl_parser.py"
-               "$OCR_REPO/packages/paperless-ocr-acl/tests/test_acl_validation.py")
+               "$OCR_REPO/packages/paperless-ocr-acl/tests/test_acl_validation.py"
+               "$OCR_REPO/packages/paperless-ocr-acl/tests/test_acl_contract_mapping.py"
+               "$OCR_REPO/packages/paperless-ocr-acl/tests/test_acl_schema_mapping.py"
+               "$OCR_REPO/packages/paperless-ocr-acl/tests/test_acl_limits.py"
+               "$OCR_REPO/packages/paperless-ocr-acl/tests/test_acl_circuit.py"
+               "$OCR_REPO/packages/paperless-ocr-acl/tests/test_acl_comparison.py")
   if [[ "$ENGINE" == tesseract ]]; then
     tests+=("$OCR_REPO/packages/paperless-ocr-acl/tests/test_acl_real.py")
   fi
   # O motor da imagem integrada não vaza para o servidor controlado dos testes.
+  local required_targets=() target
+  for target in "${tests[@]}"; do
+    required_targets+=(--ocr-required-target "${target##*/}")
+  done
+  if [[ "$ENGINE" == tesseract ]]; then required_targets+=(--ocr-no-skips); fi
   STAGE=tests
   TESTS_STARTED=true
   OCR_ENGINE=mock runner_command uv run --frozen --project "$PAPERLESS_REPO" --group testing \
     python -m pytest -c "$OCR_REPO/scripts/ocr-pytest.ini" -p ocr_test_support \
     --ocr-junit "$RUN_DIR/acl/junit.xml" --color=no --tb=short -v \
-    "${tests[@]}"
+    "${required_targets[@]}" "${tests[@]}"
 }
 
 run_integration() {

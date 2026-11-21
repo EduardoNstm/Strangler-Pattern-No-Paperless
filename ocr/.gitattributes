@@ -3,3 +3,20 @@
 scripts/*.py text eol=lf
 scripts/*.ini text eol=lf
 .gitlab-ci.yml text eol=lf
+
+# Binary documents must keep their bytes (PDF xref offsets and corpus hashes).
+*.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.tif binary
+*.tiff binary
+*.webp binary
+*.bmp binary
+*.ico binary
+*.bin binary
+# Protect future fixture formats too; only fixture sources/metadata are text.
+**/fixtures/** binary
+**/fixtures/**/*.py text diff merge
+**/fixtures/**/*.json text diff merge

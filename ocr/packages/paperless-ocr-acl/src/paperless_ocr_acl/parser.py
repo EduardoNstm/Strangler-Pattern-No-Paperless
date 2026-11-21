@@ -24,7 +24,6 @@ from urllib.parse import quote
 import httpx
 from celery import current_task
 from django.conf import settings
-from documents.parsers import ParseError
 from documents.parsers import make_thumbnail_from_pdf
 from paperless.config import OcrConfig
 from paperless.parsers.utils import extract_pdf_metadata
@@ -39,6 +38,10 @@ if TYPE_CHECKING:
 
     from paperless.parsers import MetadataEntry
     from paperless.parsers import ParserContext
+
+from .client import OCRACLConfig, RemoteOCRClient, _validate_acl_config
+from .errors import OCRACLParseError
+from .comparison import request_data, safe_identifier
 
 logger = logging.getLogger("paperless.parsing.ocr_acl")
 CONTRACT_VERSION = "1"
@@ -55,6 +58,7 @@ POLL_INICIAL_SEGUNDOS = 0.1
 POLL_MAXIMO_SEGUNDOS = 2.0
 RESPONSE_CHUNK_BYTES = 64 * 1024
 LOG_ERROR_CODES = {
+    "CIRCUIT_OPEN",
     "unsupported_mime",
     "configuration_error",
     "document_too_large",
@@ -72,6 +76,7 @@ LOG_ERROR_CODES = {
     "invalid_response",
     "invalid_artifact",
     "artifact_too_large",
+    "response_too_large",
     "submit_failed",
     "poll_failed",
     "artifact_failed",
@@ -88,58 +93,11 @@ LOG_ERROR_CODES = {
     "deadline_exceeded",
     "internal",
     "engine_failed",
+    "cancelled",
+    "interrupted",
+    "storage_error",
 }
 T = TypeVar("T")
-
-
-class OCRACLConfig:
-    """Configuration owned by the external ACL package, read from environment."""
-
-    def __init__(self) -> None:
-        self.endpoint = os.getenv(
-            "PAPERLESS_OCR_ACL_ENDPOINT",
-            "http://127.0.0.1:18081",
-        ).rstrip("/")
-        self.api_token = os.getenv("PAPERLESS_OCR_ACL_API_TOKEN", "")
-        try:
-            self.timeout_seconds = float(
-                os.getenv("PAPERLESS_OCR_ACL_TIMEOUT_SECONDS", "30"),
-            )
-            self.request_timeout_seconds = float(
-                os.getenv(
-                    "PAPERLESS_OCR_ACL_REQUEST_TIMEOUT_SECONDS",
-                    str(min(10.0, self.timeout_seconds)),
-                ),
-            )
-            self.max_document_bytes = int(
-                os.getenv(
-                    "PAPERLESS_OCR_ACL_MAX_DOCUMENT_BYTES", str(10 * 1024 * 1024)
-                ),
-            )
-            self.max_retries = int(os.getenv("PAPERLESS_OCR_ACL_MAX_RETRIES", "2"))
-        except (ValueError, OverflowError) as exc:
-            raise OCRACLParseError(
-                "configuration_error", "Invalid ACL configuration"
-            ) from exc
-        _validate_acl_config(self)
-
-
-def _validate_acl_config(config: OCRACLConfig) -> None:
-    for value in (config.timeout_seconds, config.request_timeout_seconds):
-        if type(value) not in (float, int) or not math.isfinite(value) or value <= 0:
-            raise OCRACLParseError(
-                "configuration_error",
-                "ACL timeouts must be finite and positive",
-            )
-    if type(config.max_retries) is not int or config.max_retries < 0:
-        raise OCRACLParseError(
-            "configuration_error",
-            "ACL retry count must be a nonnegative integer",
-        )
-    if type(config.max_document_bytes) is not int or config.max_document_bytes <= 0:
-        raise OCRACLParseError(
-            "configuration_error", "ACL document limit must be positive"
-        )
 
 
 def acl_feature_enabled() -> bool:
@@ -212,15 +170,7 @@ def _ocr_compatibility_error(
     return None
 
 
-class OCRACLParseError(ParseError):
-    """A parser error with a stable, content-free classification code."""
-
-    def __init__(self, code: str, message: str) -> None:
-        super().__init__(message)
-        self.code = code
-
-
-class ACLDocumentParser:
+class ACLDocumentParser(RemoteOCRClient):
     """ParserProtocol adapter that calls the OCR service contract v1."""
 
     name = "Paperless OCR ACL PoC"
@@ -352,22 +302,11 @@ class ACLDocumentParser:
                 )
 
             idempotency_key = task_id or correlation_id
-            options = {
-                "contract_version": CONTRACT_VERSION,
-                "mime_type": mime_type,
-                "filename": filename,
-                "produce_archive": produce_archive,
-                "ocr_mode": "AUTO",
-                "language": language,
-                "correlation_id": correlation_id,
-                "task_id": task_id or idempotency_key,
-            }
+            options, headers = request_data(
+                document_path, mime_type, language, produce_archive,
+                idempotency_key, correlation_id, acl_config,
+                getattr(self.context, "traceparent", None))
             log_context["task_id"] = options["task_id"]
-            headers = {
-                "Authorization": f"Bearer {acl_config.api_token}",
-                "Idempotency-Key": idempotency_key,
-                "X-Correlation-ID": correlation_id,
-            }
             result = asyncio.run(
                 self._parse_remote(
                     document_path,
@@ -411,6 +350,11 @@ class ACLDocumentParser:
                 "internal_error", "ACL could not complete OCR parsing"
             ) from exc
         finally:
+            token = getattr(locals().get("acl_config"), "api_token", "")
+            if not safe_identifier(correlation_id, token):
+                correlation_id = None
+            if not safe_identifier(log_context.get("task_id"), token):
+                log_context.pop("task_id", None)
             if status != "completed":
                 self._clear_result()
             logger.info(
@@ -441,518 +385,6 @@ class ACLDocumentParser:
         self.archive_path = None
         for name in ("archive.pdf.part", "archive.pdf"):
             (self.tempdir / name).unlink(missing_ok=True)
-
-    async def _parse_remote(
-        self,
-        document_path: Path,
-        mime_type: str,
-        options: dict[str, object],
-        headers: dict[str, str],
-        deadline: float,
-        acl_config: OCRACLConfig,
-        *,
-        produce_archive: bool,
-        log_context: dict[str, object] | None = None,
-    ) -> tuple[str, datetime.datetime | None, int | None, Path | None]:
-        if log_context is None:
-            log_context = {}
-        self._tempo_restante(deadline)
-
-        async def check_request_budget(request: httpx.Request) -> None:
-            # HTTPX calls this after building the request, immediately before
-            # sending it. Include multipart preparation in the same budget.
-            request.extensions["timeout"] = httpx.Timeout(
-                self._prazo_da_requisicao(acl_config, deadline),
-            ).as_dict()
-
-        async with httpx.AsyncClient(
-            event_hooks={"request": [check_request_budget]}
-        ) as client:
-            # HTTPX's scalar timeout limits phases/inactivity, not total duration.
-            # Schedule cooperative I/O cancellation at the operation deadline,
-            # without worker request threads. Synchronous JSON/hash/
-            # disk work is checked before/after and cannot be interrupted instantly.
-            # Client cleanup is outside this scope so cancellation still closes it.
-            async with asyncio.timeout(self._tempo_restante(deadline)):
-
-                @asynccontextmanager
-                async def enviar(timeout: float) -> AsyncIterator[httpx.Response]:
-                    self._tempo_restante(deadline)
-                    with document_path.open("rb") as document_stream:
-                        async with client.stream(
-                            "POST",
-                            f"{acl_config.endpoint}/v1/ocr-jobs",
-                            headers=headers,
-                            files={
-                                "document": (
-                                    document_path.name,
-                                    document_stream,
-                                    mime_type,
-                                ),
-                                "options": (
-                                    None,
-                                    json.dumps(options),
-                                    "application/json",
-                                ),
-                            },
-                            timeout=timeout,
-                        ) as response:
-                            yield response
-
-                async def acceptance(response: httpx.Response) -> dict[str, object]:
-                    await self._raise_for_response(
-                        response,
-                        "submit_failed",
-                        expected_status=202,
-                        deadline=deadline,
-                    )
-                    return await self._json_object(
-                        response, "invalid_response", deadline
-                    )
-
-                accepted = await self._com_retentativa(
-                    enviar, acceptance, acl_config, deadline
-                )
-                operation_id = accepted.get("operation_id")
-                if (
-                    accepted.get("contract_version") != CONTRACT_VERSION
-                    or accepted.get("status") != "accepted"
-                    or not isinstance(operation_id, str)
-                    or not self._expiry_is_future(accepted.get("expires_at"))
-                ):
-                    raise OCRACLParseError(
-                        "invalid_response", "Invalid job acceptance response"
-                    )
-                if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}", operation_id):
-                    log_context["operation_id"] = operation_id
-
-                operation_url = (
-                    f"{acl_config.endpoint}/v1/ocr-jobs/{quote(operation_id, safe='')}"
-                )
-                espera = POLL_INICIAL_SEGUNDOS
-                while True:
-
-                    def consultar(
-                        timeout: float,
-                    ) -> AbstractAsyncContextManager[httpx.Response]:
-                        return client.stream(
-                            "GET", operation_url, headers=headers, timeout=timeout
-                        )
-
-                    async def state(
-                        response: httpx.Response,
-                    ) -> tuple[dict[str, object], httpx.Headers]:
-                        await self._raise_for_response(
-                            response,
-                            "status_failed",
-                            expected_status=200,
-                            deadline=deadline,
-                        )
-                        return await self._json_object(
-                            response, "invalid_response", deadline
-                        ), response.headers
-
-                    result, response_headers = await self._com_retentativa(
-                        consultar,
-                        state,
-                        acl_config,
-                        deadline,
-                    )
-                    if result.get("operation_id") != operation_id:
-                        raise OCRACLParseError(
-                            "invalid_response", "Operation identity mismatch"
-                        )
-                    if not self._expiry_is_future(result.get("expires_at")):
-                        raise OCRACLParseError(
-                            "invalid_response", "OCR operation has expired"
-                        )
-                    if result.get("contract_version") != CONTRACT_VERSION:
-                        raise OCRACLParseError(
-                            "invalid_response", "Unsupported response contract version"
-                        )
-                    for field in ("engine", "engine_version"):
-                        value = result.get(field)
-                        if isinstance(value, str) and re.fullmatch(
-                            r"[A-Za-z0-9][A-Za-z0-9_.+-]{0,63}", value
-                        ):
-                            log_context[field] = value
-                    status = result.get("status")
-                    if status == "completed":
-                        return await self._accept_result(
-                            client,
-                            result,
-                            operation_id,
-                            headers,
-                            deadline,
-                            acl_config,
-                            produce_archive=produce_archive,
-                            log_context=log_context,
-                        )
-                    if status == "failed":
-                        code = result.get("error_code")
-                        legacy_code = (
-                            code
-                            if isinstance(code, str)
-                            and re.fullmatch(r"[a-z0-9_]{1,64}", code)
-                            else "remote_failed"
-                        )
-                        safe_code = self._structured_error_code(
-                            result.get("error"), legacy_code
-                        )
-                        raise OCRACLParseError(
-                            safe_code, "OCR service reported a failed operation"
-                        )
-                    if status not in {"accepted", "queued", "running"}:
-                        raise OCRACLParseError(
-                            "invalid_response", "OCR service returned an unknown status"
-                        )
-                    espera = await self._esperar_antes_do_proximo_polling(
-                        response_headers,
-                        espera,
-                        deadline,
-                    )
-
-    async def _accept_result(
-        self,
-        client: httpx.AsyncClient,
-        result: dict[str, object],
-        operation_id: str,
-        headers: dict[str, str],
-        deadline: float,
-        acl_config: OCRACLConfig,
-        *,
-        produce_archive: bool,
-        log_context: dict[str, object] | None = None,
-    ) -> tuple[str, datetime.datetime | None, int | None, Path | None]:
-        self._tempo_restante(deadline)
-        text = result.get("text")
-        if not isinstance(text, str):
-            raise OCRACLParseError("invalid_response", "Completed result has no text")
-        date = None
-        result_date = result.get("date")
-        if result_date is not None:
-            if not isinstance(result_date, str):
-                raise OCRACLParseError("invalid_response", "Result date is invalid")
-            try:
-                date = datetime.datetime.fromisoformat(
-                    result_date.replace("Z", "+00:00")
-                )
-            except ValueError as exc:
-                self._tempo_restante(deadline)
-                raise OCRACLParseError(
-                    "invalid_response", "Result date is invalid"
-                ) from exc
-        self._tempo_restante(deadline)
-        page_count = result.get("page_count")
-        if "page_count" in result and (type(page_count) is not int or page_count < 1):
-            raise OCRACLParseError("invalid_response", "Result page count is invalid")
-        if log_context is not None and page_count is not None:
-            log_context["page_count"] = page_count
-
-        artifacts = result.get("artifacts", [])
-        if not isinstance(artifacts, list):
-            raise OCRACLParseError("invalid_response", "Result artifacts are invalid")
-        if not produce_archive:
-            self._tempo_restante(deadline)
-            return text, date, page_count, None
-        artifact = None
-        for candidate in artifacts:
-            self._tempo_restante(deadline)
-            if (
-                isinstance(candidate, dict)
-                and candidate.get("media_type") == "application/pdf"
-            ):
-                artifact = candidate
-                break
-        if artifact is None:
-            raise OCRACLParseError(
-                "invalid_response", "Requested archive artifact is missing"
-            )
-        artifact_id = artifact.get("id")
-        expected_size = artifact.get("size_bytes")
-        expected_sha256 = artifact.get("sha256")
-        expires_at = artifact.get("expires_at")
-        if (
-            not isinstance(artifact_id, str)
-            or type(expected_size) is not int
-            or expected_size < 1
-            or not isinstance(expected_sha256, str)
-            or not re.fullmatch(r"[0-9a-f]{64}", expected_sha256)
-            or not self._expiry_is_future(expires_at)
-        ):
-            raise OCRACLParseError("invalid_response", "Archive metadata is invalid")
-        if expected_size > acl_config.max_document_bytes:
-            raise OCRACLParseError(
-                "artifact_too_large", "Archive artifact exceeds ACL limit"
-            )
-        artifact_url = (
-            f"{acl_config.endpoint}/v1/ocr-jobs/{quote(operation_id, safe='')}"
-            f"/artifacts/{quote(artifact_id, safe='')}"
-        )
-        partial_path = self.tempdir / "archive.pdf.part"
-
-        @asynccontextmanager
-        async def baixar(timeout: float) -> AsyncIterator[httpx.Response]:
-            try:
-                async with client.stream(
-                    "GET", artifact_url, headers=headers, timeout=timeout
-                ) as response:
-                    yield response
-            except BaseException:
-                # Also discard a successful body if closing the response fails.
-                partial_path.unlink(missing_ok=True)
-                raise
-
-        async def salvar(response: httpx.Response) -> None:
-            try:
-                await self._raise_for_response(
-                    response,
-                    "artifact_failed",
-                    expected_status=200,
-                    deadline=deadline,
-                )
-                if (
-                    response.headers.get("content-type", "").split(";", 1)[0]
-                    != "application/pdf"
-                    # Contract v1 intentionally uses a hexadecimal Digest value.
-                    or response.headers.get("Digest") != f"sha-256={expected_sha256}"
-                ):
-                    raise OCRACLParseError(
-                        "invalid_artifact", "Archive failed integrity validation"
-                    )
-                self._tempo_restante(deadline)
-                digest = hashlib.sha256()
-                size = 0
-                signature = b""
-                with partial_path.open("wb") as output:
-                    async for chunk in self._response_chunks(response, deadline):
-                        size += len(chunk)
-                        if size > acl_config.max_document_bytes:
-                            raise OCRACLParseError(
-                                "artifact_too_large",
-                                "Archive artifact exceeds ACL limit",
-                            )
-                        if size > expected_size:
-                            raise OCRACLParseError(
-                                "invalid_artifact", "Archive exceeds announced size"
-                            )
-                        signature = (signature + chunk)[:5]
-                        digest.update(chunk)
-                        self._tempo_restante(deadline)
-                        output.write(chunk)
-                        self._tempo_restante(deadline)
-                self._tempo_restante(deadline)
-                actual_sha256 = digest.hexdigest()
-                self._tempo_restante(deadline)
-                if (
-                    size != expected_size
-                    or actual_sha256 != expected_sha256
-                    or signature != b"%PDF-"
-                ):
-                    raise OCRACLParseError(
-                        "invalid_artifact", "Archive failed integrity validation"
-                    )
-                self._tempo_restante(deadline)
-            except BaseException:
-                # Includes cooperative cancellation. A retry must start empty.
-                partial_path.unlink(missing_ok=True)
-                raise
-
-        await self._com_retentativa(baixar, salvar, acl_config, deadline)
-        self._tempo_restante(deadline)
-        archive_path = partial_path.replace(self.tempdir / "archive.pdf")
-        self._tempo_restante(deadline)
-        if log_context is not None:
-            log_context["output_bytes"] = expected_size
-        return text, date, page_count, archive_path
-
-    @staticmethod
-    def _tempo_restante(deadline: float) -> float:
-        restante = deadline - time.monotonic()
-        if restante <= 0:
-            raise OCRACLParseError("timeout", "OCR operation exceeded its deadline")
-        return restante
-
-    @staticmethod
-    def _prazo_da_requisicao(acl_config: OCRACLConfig, deadline: float) -> float:
-        return min(
-            acl_config.request_timeout_seconds,
-            ACLDocumentParser._tempo_restante(deadline),
-        )
-
-    @staticmethod
-    async def _com_retentativa(
-        chamada: Callable[[float], AbstractAsyncContextManager[httpx.Response]],
-        consumir: Callable[[httpx.Response], Awaitable[T]],
-        acl_config: OCRACLConfig,
-        deadline: float,
-    ) -> T:
-        espera = RETENTATIVA_INICIAL_SEGUNDOS
-        for tentativa in range(acl_config.max_retries + 1):
-            timeout = ACLDocumentParser._prazo_da_requisicao(acl_config, deadline)
-            retry_after = None
-            terminal_error: BaseException | None = None
-            try:
-                async with chamada(timeout) as resposta:
-                    ACLDocumentParser._tempo_restante(deadline)
-                    if (
-                        resposta.status_code not in STATUS_RETENTAVEIS
-                        or tentativa == acl_config.max_retries
-                    ):
-                        try:
-                            return await consumir(resposta)
-                        except (httpx.TimeoutException, httpx.TransportError):
-                            raise
-                        except BaseException as exc:
-                            terminal_error = exc
-                            raise
-                    retry_after = resposta.headers.get("Retry-After")
-            except (httpx.TimeoutException, httpx.TransportError):
-                # A close failure must not turn a contract/integrity/disk error
-                # or cancellation into a fresh request, nor mask its classification.
-                if terminal_error is not None:
-                    raise terminal_error
-                ACLDocumentParser._tempo_restante(deadline)
-                if tentativa == acl_config.max_retries:
-                    raise
-            # Response/file contexts have closed before backoff or another try.
-            delay = ACLDocumentParser._retry_after(
-                retry_after, espera, RETENTATIVA_MAXIMA_SEGUNDOS
-            )
-            await ACLDocumentParser._esperar(delay, deadline)
-            espera = min(espera * 2, RETENTATIVA_MAXIMA_SEGUNDOS)
-
-        raise AssertionError("Unreachable retry state")
-
-    @staticmethod
-    def _retry_after(value: str | None, default: float, maximum: float) -> float:
-        # Only RFC delay-seconds (nonnegative integer) are interpreted. Dates,
-        # fractions, signs, NaN and infinity fall back to bounded backoff.
-        if value is not None and re.fullmatch(r"[0-9]+", value.strip()):
-            try:
-                return min(float(value), maximum)
-            except (ValueError, OverflowError):
-                pass
-        return default
-
-    @staticmethod
-    async def _esperar(delay: float, deadline: float) -> None:
-        await asyncio.sleep(min(delay, ACLDocumentParser._tempo_restante(deadline)))
-        ACLDocumentParser._tempo_restante(deadline)
-
-    @staticmethod
-    async def _esperar_antes_do_proximo_polling(
-        headers: httpx.Headers,
-        espera_atual: float,
-        deadline: float,
-    ) -> float:
-        espera = ACLDocumentParser._retry_after(
-            headers.get("Retry-After"), espera_atual, POLL_MAXIMO_SEGUNDOS
-        )
-        await ACLDocumentParser._esperar(espera, deadline)
-        return min(espera_atual * 2, POLL_MAXIMO_SEGUNDOS)
-
-    @staticmethod
-    async def _response_chunks(
-        response: httpx.Response, deadline: float
-    ) -> AsyncIterator[bytes]:
-        # Pull without HTTPX's chunk_size aggregation: even short trickle chunks
-        # get checked individually. Split large decoded chunks before disk/hash work.
-        chunks = response.aiter_bytes().__aiter__()
-        while True:
-            ACLDocumentParser._tempo_restante(deadline)
-            try:
-                chunk = await anext(chunks)
-            except StopAsyncIteration:
-                break
-            ACLDocumentParser._tempo_restante(deadline)
-            for offset in range(0, len(chunk), RESPONSE_CHUNK_BYTES):
-                ACLDocumentParser._tempo_restante(deadline)
-                yield chunk[offset : offset + RESPONSE_CHUNK_BYTES]
-        ACLDocumentParser._tempo_restante(deadline)
-
-    @staticmethod
-    async def _raise_for_response(
-        response: httpx.Response,
-        code: str,
-        *,
-        expected_status: int,
-        deadline: float,
-    ) -> None:
-        ACLDocumentParser._tempo_restante(deadline)
-        if response.status_code == 401 or response.status_code == 403:
-            raise OCRACLParseError(
-                "unauthorized", "OCR service rejected service credentials"
-            )
-        if response.status_code >= 400:
-            raise OCRACLParseError(
-                await ACLDocumentParser._codigo_do_corpo(response, code, deadline),
-                "OCR service rejected the request",
-            )
-        if response.status_code != expected_status:
-            raise OCRACLParseError(
-                "invalid_response", "OCR service returned an unexpected status"
-            )
-
-    @staticmethod
-    async def _codigo_do_corpo(
-        response: httpx.Response, padrao: str, deadline: float
-    ) -> str:
-        try:
-            corpo = await ACLDocumentParser._json_object(
-                response, "invalid_response", deadline
-            )
-        except httpx.TransportError:
-            # Once a permanent HTTP refusal is known, an unreadable error body
-            # must not turn it into a transport retry (especially a new POST).
-            ACLDocumentParser._tempo_restante(deadline)
-            return padrao
-        except OCRACLParseError as exc:
-            if exc.code == "timeout":
-                raise
-            return padrao
-        return ACLDocumentParser._structured_error_code(corpo, padrao)
-
-    @staticmethod
-    def _structured_error_code(error: object, default: str) -> str:
-        if not isinstance(error, dict):
-            return default
-        codigo = error.get("code")
-        if isinstance(codigo, str) and re.fullmatch(r"[A-Z][A-Z0-9_]{1,63}", codigo):
-            return codigo.lower()
-        return default
-
-    @staticmethod
-    async def _json_object(
-        response: httpx.Response, code: str, deadline: float
-    ) -> dict[str, object]:
-        payload = bytearray()
-        async for chunk in ACLDocumentParser._response_chunks(response, deadline):
-            payload.extend(chunk)
-        ACLDocumentParser._tempo_restante(deadline)
-        try:
-            body = json.loads(payload)
-        except ValueError as exc:
-            ACLDocumentParser._tempo_restante(deadline)
-            raise OCRACLParseError(code, "OCR service returned invalid JSON") from exc
-        ACLDocumentParser._tempo_restante(deadline)
-        if not isinstance(body, dict):
-            raise OCRACLParseError(
-                code, "OCR service returned an invalid response object"
-            )
-        return body
-
-    @staticmethod
-    def _expiry_is_future(value: object) -> bool:
-        if not isinstance(value, str):
-            return False
-        try:
-            expiry = datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
-        except ValueError:
-            return False
-        return expiry.tzinfo is not None and expiry > datetime.datetime.now(
-            datetime.UTC,
-        )
 
     def get_text(self) -> str:
         return self.text

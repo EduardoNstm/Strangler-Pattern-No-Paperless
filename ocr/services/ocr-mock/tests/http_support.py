@@ -10,9 +10,7 @@ import threading
 import time
 import unittest
 import uuid
-from types import SimpleNamespace
 from unittest.mock import patch
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -22,7 +20,11 @@ import server
 class OCRHTTPTestCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.OCRMockHandler)
+        cls.store_directory = tempfile.TemporaryDirectory(prefix="test-http-store-")
+        cls.addClassCleanup(cls.store_directory.cleanup)
+        with patch.object(server, "DATA_DIR", cls.store_directory.name):
+            cls.httpd = server.ThreadingHTTPServer(("127.0.0.1", 0), server.OCRMockHandler)
+        cls.httpd.runtime.close()  # Each test installs its own isolated runtime.
         cls.addClassCleanup(cls.httpd.server_close)
         cls.thread = threading.Thread(target=cls.httpd.serve_forever, daemon=True)
         cls.thread.start()
@@ -36,14 +38,7 @@ class OCRHTTPTestCase(unittest.TestCase):
         assert not cls.thread.is_alive(), "HTTP test server did not stop"
 
     def setUp(self) -> None:
-        # Restore the original stores instead of clearing another server's jobs.
-        # Workers are joined in tearDown before these patches are undone.
-        for name, value in (
-            ("TOKEN", "test-only-token"),
-            ("JOBS", {}),
-            ("IDEMPOTENCY", {}),
-        ):
-            self.enterContext(patch.object(server, name, value))
+        self.enterContext(patch.object(server, "TOKEN", "test-only-token"))
         self.scratch = tempfile.TemporaryDirectory(prefix="test-http-ocr-")
         self.addCleanup(self.scratch.cleanup)
         scratch_patch = patch.object(
@@ -51,25 +46,15 @@ class OCRHTTPTestCase(unittest.TestCase):
         )
         scratch_patch.start()
         self.addCleanup(scratch_patch.stop)
-        self.workers = []
-
-        def worker_thread(*args, **kwargs):
-            worker = threading.Thread(*args, **kwargs)
-            self.workers.append(worker)
-            return worker
-
-        threads_patch = patch.object(
-            server, "threading", SimpleNamespace(Thread=worker_thread)
-        )
-        threads_patch.start()
-        self.addCleanup(threads_patch.stop)
+        self.data = tempfile.TemporaryDirectory(prefix="test-ocr-data-")
+        self.addCleanup(self.data.cleanup)
+        self.httpd.runtime = server.JobRuntime(self.data.name)
+        self.workers = self.httpd.runtime.executor._threads
         server.engine._READINESS_CACHE.clear()
         server.engine._versao_identificada.cache_clear()
 
     def tearDown(self):
-        for worker in self.workers:
-            worker.join(timeout=30)
-            self.assertFalse(worker.is_alive(), "OCR test worker did not stop")
+        self.httpd.runtime.close()
         self.assertFalse(
             list(Path(self.scratch.name).glob("ocr-engine-*")), "Engine scratch leaked"
         )

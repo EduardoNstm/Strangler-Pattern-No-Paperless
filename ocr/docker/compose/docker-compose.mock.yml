@@ -6,8 +6,22 @@ services:
         OCR_ENGINE: ${OCR_ENGINE:-mock}
     environment:
       OCR_MOCK_DEV_TOKEN: ${OCR_MOCK_DEV_TOKEN:?Set OCR_MOCK_DEV_TOKEN in .env or your shell}
+      OCR_MONITORING_TOKEN: ${OCR_MONITORING_TOKEN:-}
       OCR_MOCK_MAX_DOCUMENT_BYTES: ${OCR_MOCK_MAX_DOCUMENT_BYTES:-10485760}
       OCR_MOCK_RETENTION_SECONDS: ${OCR_MOCK_RETENTION_SECONDS:-300}
+      OCR_MOCK_DATA_DIR: /var/lib/ocr
+      OCR_MOCK_MAX_WORKERS: ${OCR_MOCK_MAX_WORKERS:-2}
+      OCR_MOCK_MAX_QUEUE: ${OCR_MOCK_MAX_QUEUE:-2}
+      OCR_MOCK_MAX_HTTP_CONNECTIONS: ${OCR_MOCK_MAX_HTTP_CONNECTIONS:-16}
+      OCR_MOCK_MAX_ARTIFACT_BYTES: ${OCR_MOCK_MAX_ARTIFACT_BYTES:-52428800}
+      OCR_MOCK_MAX_TEXT_BYTES: ${OCR_MOCK_MAX_TEXT_BYTES:-1048576}
+      OCR_MOCK_MAX_RETAINED_JOBS: ${OCR_MOCK_MAX_RETAINED_JOBS:-128}
+      OCR_MOCK_MAX_RETAINED_BYTES: ${OCR_MOCK_MAX_RETAINED_BYTES:-268435456}
+      OCR_MOCK_CLEANUP_INTERVAL_SECONDS: ${OCR_MOCK_CLEANUP_INTERVAL_SECONDS:-1}
+      OCR_MOCK_UPLOAD_TIMEOUT_SECONDS: ${OCR_MOCK_UPLOAD_TIMEOUT_SECONDS:-15}
+      OCR_MOCK_SHUTDOWN_SECONDS: ${OCR_MOCK_SHUTDOWN_SECONDS:-10}
+      OCR_MOCK_RETRY_AFTER_SECONDS: ${OCR_MOCK_RETRY_AFTER_SECONDS:-1}
+      OCR_ENGINE_MAX_IMAGE_PIXELS: ${OCR_ENGINE_MAX_IMAGE_PIXELS:-25000000}
       OCR_ENGINE_LANGUAGE: ${OCR_ENGINE_LANGUAGE:-eng}
       OCR_ENGINE_TIMEOUT_SECONDS: ${OCR_ENGINE_TIMEOUT_SECONDS:-120}
       # OCR_ENGINE vem do estágio da imagem; não deve ser sobrescrito em runtime.
@@ -16,6 +30,15 @@ services:
     networks:
       - ocr-poc
     read_only: true
+    # SQLite backend: exactly one coordinator; never share with OCR replicas.
+    volumes:
+      - ocr-data:/var/lib/ocr
+    init: true
+    cpus: ${OCR_CPUS:-2.0}
+    mem_limit: ${OCR_MEMORY_LIMIT:-1g}
+    memswap_limit: ${OCR_MEMORY_LIMIT:-1g}
+    pids_limit: ${OCR_PIDS_LIMIT:-128}
+    stop_grace_period: ${OCR_STOP_GRACE_PERIOD:-20s}
     tmpfs:
       - /tmp:size=${OCR_TMPFS_SIZE:-512m},mode=1777,uid=10001,gid=10001
     security_opt:
@@ -27,6 +50,9 @@ services:
       interval: 5s
       timeout: 3s
       retries: 5
+
+volumes:
+  ocr-data:
 
 networks:
   ocr-poc:

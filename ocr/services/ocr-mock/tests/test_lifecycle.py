@@ -1,6 +1,6 @@
 """Controlled HTTP lifecycle tests: no OCR toolchain and no timing sleeps."""
 
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import contextmanager
 import json
 import threading
@@ -56,9 +56,8 @@ class LifecycleTests(OCRHTTPTestCase):
             finally:
                 start.set()
                 release.set()
-                for thread in workers:
-                    thread.join(timeout=5)
-                    self.assertFalse(thread.is_alive(), "OCR worker leaked")
+                _, unfinished = wait(list(self.httpd.runtime.futures), timeout=5)
+                self.assertFalse(unfinished, "OCR worker leaked")
 
     def test_observed_states_and_replay_while_running_start_one_engine(self):
         with self.controlled_worker() as (start, entered, release, engine):
@@ -78,7 +77,7 @@ class LifecycleTests(OCRHTTPTestCase):
             )
             self.assertEqual(json.loads(self.post_job()[2]), accepted)
             engine.assert_called_once()
-            self.assertEqual(len(server.JOBS), 1)
+            self.assertEqual(len(self.httpd.runtime.jobs), 1)
         result = json.loads(self.get_job(operation)[2])
         self.assertEqual(result["status"], "completed")
         self.assertEqual(result["operation_id"], operation)
@@ -97,8 +96,8 @@ class LifecycleTests(OCRHTTPTestCase):
                 responses = [future.result(timeout=5) for future in submissions]
             self.assertEqual([r[0] for r in responses], [202, 202])
             self.assertEqual(json.loads(responses[0][2]), json.loads(responses[1][2]))
-            self.assertEqual(len(server.JOBS), 1)
-            self.assertEqual(len(server.IDEMPOTENCY), 1)
+            self.assertEqual(len(self.httpd.runtime.jobs), 1)
+            self.assertEqual(len(self.httpd.runtime.idempotency), 1)
             start.set()
             self.assertTrue(entered.wait(5))
             engine.assert_called_once()
@@ -107,17 +106,17 @@ class LifecycleTests(OCRHTTPTestCase):
         accepted = json.loads(self.post_job()[2])
         operation = accepted["operation_id"]
         self.esperar_terminal(operation)
-        expiry = server.JOBS[operation]["expires_at_epoch"]
+        expiry = self.httpd.runtime.jobs[operation]["expires_at_epoch"]
         with patch.object(server, "time", wraps=server.time) as clock:
             clock.time.return_value = expiry - 0.001
             self.assertEqual(self.get_job(operation)[0], 200)
             clock.time.return_value = expiry
             # Advancing the clock alone does not run a periodic janitor.
-            self.assertIn(operation, server.JOBS)
-            self.assertIn("idem-1", server.IDEMPOTENCY)
+            self.assertIn(operation, self.httpd.runtime.jobs)
+            self.assertIn("idem-1", self.httpd.runtime.idempotency)
             self.assertEqual(self.get_job(operation, "/artifacts/archive-pdf")[0], 404)
-            self.assertNotIn(operation, server.JOBS)
-            self.assertNotIn("idem-1", server.IDEMPOTENCY)
+            self.assertNotIn(operation, self.httpd.runtime.jobs)
+            self.assertNotIn("idem-1", self.httpd.runtime.idempotency)
             status, _, body = self.get_job(operation)
             self.assertEqual(status, 404)
             self.assertEqual(json.loads(body)["code"], "NOT_FOUND")
@@ -125,7 +124,7 @@ class LifecycleTests(OCRHTTPTestCase):
         self.assertNotEqual(replay["operation_id"], operation)
         self.esperar_terminal(replay["operation_id"])
         with patch.object(server, "time", wraps=server.time) as clock:
-            clock.time.return_value = server.JOBS[replay["operation_id"]][
+            clock.time.return_value = self.httpd.runtime.jobs[replay["operation_id"]][
                 "expires_at_epoch"
             ]
             # POST itself must reclaim the expired association before checking
@@ -134,35 +133,26 @@ class LifecycleTests(OCRHTTPTestCase):
             self.assertEqual(status, 202)
             renewed = json.loads(body)["operation_id"]
             self.assertNotEqual(renewed, replay["operation_id"])
-            self.assertNotIn(replay["operation_id"], server.JOBS)
+            self.assertNotIn(replay["operation_id"], self.httpd.runtime.jobs)
         self.esperar_terminal(renewed)
 
-    def test_delayed_worker_cannot_restore_removed_job(self):
+    def test_retention_never_removes_an_active_job(self):
         for phase, fail in (("accepted", False), ("running", False), ("running", True)):
             with self.subTest(phase=phase, fail=fail):
                 key = phase + str(fail)
-                with self.controlled_worker(fail=fail) as (
-                    start,
-                    entered,
-                    release,
-                    engine,
-                ):
+                with self.controlled_worker(fail=fail) as (start, entered, release, engine):
                     operation = json.loads(self.post_job(key=key)[2])["operation_id"]
                     if phase == "running":
                         start.set()
                         self.assertTrue(entered.wait(5))
-                    with patch.object(server, "time", wraps=server.time) as clock:
-                        clock.time.return_value = server.JOBS[operation][
-                            "expires_at_epoch"
-                        ]
-                        self.assertEqual(self.get_job(operation)[0], 404)
-                    self.assertNotIn(key, server.IDEMPOTENCY)
-                if phase == "accepted":
-                    engine.assert_not_called()
-                self.assertNotIn(operation, server.JOBS)
-                self.assertEqual(
-                    self.get_job(operation, "/artifacts/archive-pdf")[0], 404
-                )
+                    with server.LOCK:
+                        self.httpd.runtime.jobs[operation]["expires_at_epoch"] = 0
+                    self.assertEqual(self.get_job(operation)[0], 200)
+                    self.assertIn(key, self.httpd.runtime.idempotency)
+                result = json.loads(self.get_job(operation)[2])
+                self.assertEqual(result["status"], "failed" if fail else "completed")
+                engine.assert_called_once()
+                self.assertGreater(self.httpd.runtime.jobs[operation]["expires_at_epoch"], 0)
 
 
 if __name__ == "__main__":

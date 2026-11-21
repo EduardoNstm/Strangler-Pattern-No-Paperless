@@ -22,7 +22,6 @@ import sys
 import threading
 import time
 import uuid
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import httpx
@@ -59,7 +58,7 @@ def options(task_id: str, mime_type: str = "application/pdf") -> str:
 def main() -> None:
     token = secrets.token_urlsafe(24)
     ocr_mock.TOKEN = token
-    httpd = ThreadingHTTPServer(("127.0.0.1", 0), ocr_mock.OCRMockHandler)
+    httpd = ocr_mock.ThreadingHTTPServer(("127.0.0.1", 0), ocr_mock.OCRMockHandler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{httpd.server_address[1]}"
     document = ocr_mock.PDF_ARTIFACT
