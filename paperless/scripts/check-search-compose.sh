@@ -19,6 +19,7 @@ done
 
 env_args=()
 check_images=false
+mode_args=()
 while (( $# )); do
   case "$1" in
     --env-file)
@@ -26,8 +27,9 @@ while (( $# )); do
       env_args+=(--env-file "$(cd -- "$(dirname -- "$2")" && pwd)/$(basename -- "$2")")
       shift 2 ;;
     --check-images) check_images=true; shift ;;
+    --build|--prebuilt|--tls) mode_args+=("$1"); shift ;;
     -h|--help)
-      printf '%s\n' 'Usage: bash scripts/check-search-compose.sh --env-file .env.ocr-poc --env-file .env.search-integration [--check-images]'
+      printf '%s\n' 'Usage: bash scripts/check-search-compose.sh --env-file .env.ocr-poc --env-file .env.search-integration [--build|--prebuilt] [--tls] [--check-images]'
       printf '%s\n' 'Validates configuration only. --check-images additionally inspects local Docker images.'
       exit 0 ;;
     *) fail 'Unknown argument. Use --help.' ;;
@@ -36,4 +38,4 @@ done
 (( ${#env_args[@]} )) || fail 'Pass --env-file explicitly for reproducible interpolation.'
 cd -- "$root"
 
-exec "$python_command" "$root/scripts/check_search_compose.py" "$check_images" "${env_args[@]}"
+exec "$python_command" "$root/scripts/check_search_compose.py" "$check_images" "${env_args[@]}" "${mode_args[@]}"

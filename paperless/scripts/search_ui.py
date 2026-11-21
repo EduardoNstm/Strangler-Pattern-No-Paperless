@@ -138,7 +138,11 @@ def main(argv=None):
     parser.add_argument("--paperless-image", required=True)
     parser.add_argument("--ocr-image", required=True)
     parser.add_argument("--ocr-kind", choices=("mock", "real"), default="mock")
-    parser.add_argument("--search-image", default="search-service:search-01")
+    parser.add_argument(
+        "--search-image",
+        required=True,
+        help="Current SEARCH image tagged with a full revision or digest",
+    )
     parser.add_argument("--backend-image", default="opensearchproject/opensearch:3.2.0")
     parser.add_argument(
         "--modes",
@@ -181,7 +185,6 @@ def main(argv=None):
     }
     started = time.monotonic()
     status, built, up, compose, config = 2, False, False, [], None
-    secrets = []
     with tempfile.TemporaryDirectory(prefix=project + "-") as temporary:
         work = Path(temporary)
         try:
@@ -250,6 +253,9 @@ def main(argv=None):
                 OCR_ENGINE_LANGUAGE="por+eng",
             )
             empty = work / "empty.env"
+            environment["SEARCH_SERVICE_CREDENTIALS"] = environment[
+                "E2E_SERVICE_CREDENTIALS"
+            ]
             empty.touch()
             override = infra.override_config(project, args, image)
             # Serve precisely the compiled frontend in this checkout; no Angular
@@ -278,7 +284,8 @@ def main(argv=None):
             environment["PAPERLESS_SEARCH_MODE"] = "legacy"
             config = json.loads(
                 infra.checked(
-                    [*compose, "config", "--format", "json"], env=environment
+                    [*compose, "config", "--format", "json"],
+                    env=environment,
                 ),
             )
             infra.audit_config(config, project)
@@ -351,14 +358,6 @@ def main(argv=None):
                         "test03-" + uuid.uuid4().hex
                     )
                     environment["SEARCH_UI_PASSWORD_" + suffix] = uuid.uuid4().hex
-                secrets = [
-                    value
-                    for key, value in environment.items()
-                    if any(
-                        part in key
-                        for part in ("TOKEN", "PASSWORD", "SECRET", "DBPASS")
-                    )
-                ]
                 up = True
                 services = (
                     ["db", "broker", "ocr-mock", "paperless"]
@@ -391,7 +390,8 @@ def main(argv=None):
                 with sync_playwright() as playwright:
                     browser = playwright.chromium.launch()
                     context = browser.new_context(
-                        base_url=environment["SEARCH_UI_BASE_URL"], locale="en-US"
+                        base_url=environment["SEARCH_UI_BASE_URL"],
+                        locale="en-US",
                     )
                     try:
                         page = context.new_page()
@@ -404,14 +404,14 @@ def main(argv=None):
                         )
                         if page.request.get("/api/documents/").status != 200:
                             raise infra.RunnerError(
-                                "UI_AUTHENTICATED_API_PREREQUISITE_FAILED"
+                                "UI_AUTHENTICATED_API_PREREQUISITE_FAILED",
                             )
                         summary["angular_version"] = page.locator(
-                            "pngx-root"
+                            "pngx-root",
                         ).get_attribute("ng-version")
                     except BrowserError:
                         raise infra.RunnerError(
-                            "UI_FRONTEND_AUTH_PREREQUISITE_FAILED"
+                            "UI_FRONTEND_AUTH_PREREQUISITE_FAILED",
                         ) from None
                     finally:
                         context.close()
@@ -420,6 +420,7 @@ def main(argv=None):
                 mode_dir.mkdir()
                 environment["SEARCH_UI_REPORTS"] = str(mode_dir)
                 junit = mode_dir / "junit.xml"
+                raw_junit = work / (mode + "-raw-junit.xml")
                 print(f"[{mode}] Running Playwright browser scenarios", flush=True)
                 result = infra.run(
                     [
@@ -430,27 +431,40 @@ def main(argv=None):
                         str(ROOT / "tests/ui/pytest.ini"),
                         "-q",
                         "--tb=no",
-                        f"--junitxml={junit}",
+                        f"--junitxml={raw_junit}",
                         str(ROOT / "tests/ui"),
                     ],
                     env=environment,
                     timeout=args.timeout * len(manifest),
                 )
-                output = result.stdout + result.stderr
-                for secret in secrets:
-                    output = output.replace(secret, "[REDACTED]")
-                (mode_dir / "console.log").write_text(output, encoding="utf-8")
+                (mode_dir / "console.log").write_text(
+                    "pytest_exit=" + str(result.returncode) + "\n", encoding="utf-8",
+                )
                 print(
                     f"[{mode}] pytest exit={result.returncode}; browser report saved",
                     flush=True,
                 )
-                if not junit.is_file():
+                if not raw_junit.is_file():
                     raise infra.RunnerError("UI_JUNIT_MISSING")
-                xml = junit.read_text(encoding="utf-8")
-                for secret in secrets:
-                    xml = xml.replace(secret, "[REDACTED]")
-                junit.write_text(xml, encoding="utf-8")
-                actual = outcomes(junit)
+                actual = outcomes(raw_junit)
+                raw_junit.unlink()
+                safe_xml = ET.Element("testsuite")
+                for case in actual:
+                    item = ET.SubElement(
+                        safe_xml,
+                        "testcase",
+                        name=case["name"],
+                        classname=case["class"] or "ui",
+                    )
+                    if case["status"] != "passed":
+                        ET.SubElement(
+                            item,
+                            "skipped" if case["status"] == "blocked" else "failure",
+                            message="Details withheld to protect document and credential data",
+                        )
+                ET.ElementTree(safe_xml).write(
+                    junit, encoding="utf-8", xml_declaration=True,
+                )
                 if len(actual) != len(manifest) or {
                     case["name"] for case in actual
                 } != {case.rsplit("::", 1)[-1] for case in manifest}:

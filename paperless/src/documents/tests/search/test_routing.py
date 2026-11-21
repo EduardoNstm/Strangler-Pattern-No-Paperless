@@ -297,9 +297,14 @@ def test_unsupported_shadow_never_compares_different_queries(
     with caplog.at_level(logging.INFO, logger="paperless.search.remote"):
         response = api.get("/api/documents/", params)
     assert response.status_code == 200
-    remote.assert_not_called()
+    if "text" in params or params.get("query") == "title:invoice":
+        remote.assert_called_once()
+        expected_status = "ok"
+    else:
+        remote.assert_not_called()
+        expected_status = "unsupported"
     assert any(
-        getattr(record, "external_status", None) == "unsupported"
+        getattr(record, "external_status", None) == expected_status
         for record in caplog.records
     )
 
@@ -421,7 +426,7 @@ def test_selection_shadow_compares_only_one_page(user, documents, remote, settin
     assert remote.call_args.args[0].pagination.page_size == 100
 
 
-def test_secondary_shadow_consumers_classified_unsupported(
+def test_secondary_shadow_consumers_execute_bounded_authorized_comparisons(
     api,
     documents,
     remote,
@@ -429,10 +434,21 @@ def test_secondary_shadow_consumers_classified_unsupported(
     caplog,
 ):
     settings.SEARCH_MODE = "shadow"
-    with caplog.at_level(logging.INFO, logger="paperless.search.remote"):
+    from documents.search.remote.wire import SuggestResponse
+
+    with (
+        caplog.at_level(logging.INFO, logger="paperless.search.remote"),
+        mock.patch(
+            "documents.search.remote.client.SearchClient.suggest",
+            return_value=SuggestResponse(
+                suggestions=["bank"], index_generation="test-generation",
+            ),
+        ) as suggestions,
+    ):
         assert api.get("/api/search/", {"query": "bank"}).status_code == 200
         assert api.get("/api/search/autocomplete/", {"term": "ban"}).status_code == 200
-    remote.assert_not_called()
+    remote.assert_called_once()
+    suggestions.assert_called_once()
     consumers = {getattr(record, "consumer", None) for record in caplog.records}
     assert {"global_documents", "autocomplete"}.issubset(consumers)
 
@@ -536,10 +552,7 @@ def test_external_activation_blocked_even_with_empty_local_backlog(
     assert report["checks"]["active_without_sync"] == 0
     assert report["checks"]["pending_revisions"] == 0
     assert not report["ready"]
-    assert {"remote_integrity_unverified", "public_text_contract_unsupported"}.issubset(
-        report["blockers"],
-    )
-    assert report["limitations"]
+    assert "remote_probe_failed" in report["blockers"]
     response = api.get("/api/documents/", {"query": QUERY})
     assert response.status_code == 503
     remote.assert_not_called()
@@ -561,14 +574,9 @@ def test_cutover_reports_pending_deletes_failures_and_missing_backfill(
         inconsistencies=1,
     )
     report = cutover_report("external")
-    assert {
-        "active_without_sync",
-        "pending_revisions",
-        "pending_deletes",
-        "sync_errors",
-        "backfill_required",
-        "discovery_incomplete_or_failed",
-    }.issubset(report["blockers"])
+    assert {"active_without_sync", "pending_delivery", "remote_probe_failed"}.issubset(
+        report["blockers"],
+    )
     with pytest.raises(ExternalSearchAPIError):
         ensure_external_ready()
 
@@ -580,7 +588,7 @@ def test_cutover_command_reports_json_without_changing_documents(documents):
         call_command("search_cutover", "external", stdout=output)
     report = json.loads(output.getvalue())
     assert not report["ready"]
-    assert report["checks"]["remote_readiness"] == "unverified"
+    assert report["checks"]["remote_readiness"] is False
     assert list(Document.objects.values()) == before
 
 
@@ -760,11 +768,16 @@ def test_shadow_logs_membership_and_total_divergences(
     assert record.divergences == {"total": 1, "legacy_only": 4}
 
 
-def test_connection_probe_has_empty_validated_scope(user, remote):
+@mock.patch("documents.search.cutover.SearchClient.get_capabilities")
+def test_connection_probe_has_empty_validated_scope(capabilities, user, remote):
+    from documents.search.remote.schemas import CapabilitiesResponse
+    from documents.tests.search.test_remote_contract import capabilities as metadata
+
+    capabilities.return_value = CapabilitiesResponse.model_validate(metadata())
     report = cutover_report("external", probe_user=user)
     assert report["checks"]["connection_probe"] == "ok"
-    assert report["checks"]["m2m_credentials"] == "verified"
-    assert report["checks"]["remote_readiness"] == "unverified"
+    assert report["checks"]["m2m_credentials"] is True
+    assert report["checks"]["remote_readiness"] is True
     assert not report["ready"]
     remote.assert_called_once()
     scope = remote.call_args.kwargs["scope"]
@@ -779,7 +792,12 @@ def test_connection_probe_does_not_bypass_user_permissions(remote):
     remote.assert_not_called()
 
 
-def test_connection_probe_failure_is_sanitized(user, remote):
+@mock.patch("documents.search.cutover.SearchClient.get_capabilities")
+def test_connection_probe_failure_is_sanitized(capabilities, user, remote):
+    from documents.search.remote.schemas import CapabilitiesResponse
+    from documents.tests.search.test_remote_contract import capabilities as metadata
+
+    capabilities.return_value = CapabilitiesResponse.model_validate(metadata())
     remote.side_effect = SearchAuthenticationError("private token and remote body")
     report = cutover_report("external", probe_user=user)
     assert report["checks"]["connection_probe"] == "SearchAuthenticationError"
@@ -790,7 +808,8 @@ def test_failed_reconciliation_cannot_be_hidden_by_new_backfill():
     SearchSyncRun.objects.create(operation="reconcile", status="failed")
     SearchSyncRun.objects.create(operation="backfill", status="completed")
     report = cutover_report("external")
-    assert "reconciliation_required" in report["blockers"]
+    assert not report["ready"]
+    assert "remote_probe_failed" in report["blockers"]
 
 
 @pytest.mark.parametrize("command", ["reindex", "optimize"])

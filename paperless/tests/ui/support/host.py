@@ -91,7 +91,7 @@ def from_environment():
         raise infrastructure.RunnerError("UI_PROJECT_MISMATCH")
     config = json.loads(
         infrastructure.checked(
-            [*compose, "config", "--format", "json"], env=os.environ
+            [*compose, "config", "--format", "json"], env=os.environ,
         ),
     )
     infrastructure.audit_config(config, project)
@@ -100,14 +100,14 @@ def from_environment():
     if not identifiers:
         raise infrastructure.RunnerError("UI_CONTAINERS_MISSING")
     containers = json.loads(
-        infrastructure.checked(["docker", "inspect", *identifiers], env=os.environ)
+        infrastructure.checked(["docker", "inspect", *identifiers], env=os.environ),
     )
     for container in containers:
         if container["Config"]["Labels"].get("com.docker.compose.project") != project:
             raise infrastructure.RunnerError("UI_CONTAINER_OWNERSHIP_MISMATCH")
         for mount in container.get("Mounts", []):
             if mount["Type"] == "volume" and not mount["Name"].startswith(
-                project + "-"
+                project + "-",
             ):
                 raise infrastructure.RunnerError("UI_SHARED_MOUNT_REFUSED")
     return compose

@@ -652,12 +652,41 @@ def retrieve_similar_nodes(
     document: Document,
     top_k: int = 5,
     document_ids: Iterable[int | str] | None = None,
+    user=None,
 ) -> list["NodeWithScore"]:
     """Run the vector-store retrieval once and return the raw scored nodes,
     permission-filtered by document_ids and with the source document excluded.
     Callers derive both RAG text context and taxonomy candidates from this
     single retrieval instead of querying the vector store twice per request.
     """
+    from documents.search.routing import uses_external_search
+
+    if uses_external_search():
+        from documents.search.remote.ai import retrieval_actor
+        from documents.search.remote.ai import retrieve_nodes
+
+        candidates = Document.objects.exclude(
+            pk=document.root_document_id or document.pk,
+        )
+        if document_ids is not None:
+            candidates = candidates.filter(pk__in=document_ids)
+        actor = retrieval_actor(user, document)
+        # Authorize the source separately before using its OCR as a query.
+        from documents.search.remote.authorization import (
+            SearchAuthorizationScopeResolver,
+        )
+        from documents.search.remote.exceptions import SearchScopeViolationError
+
+        scope = SearchAuthorizationScopeResolver().resolve(actor)
+        if (document.root_document_id or document.pk) not in scope.allowed_document_ids:
+            raise SearchScopeViolationError("AI similarity origin is not authorized.")
+        return retrieve_nodes(
+            "",
+            actor,
+            documents=candidates,
+            limit=top_k,
+            source_document_id=document.root_document_id or document.pk,
+        )
     allowed_document_ids = normalize_document_ids(document_ids)
     if allowed_document_ids is not None and not allowed_document_ids:
         return []

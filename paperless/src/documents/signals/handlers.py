@@ -4,6 +4,7 @@ import datetime
 import logging
 import shutil
 import traceback as _tb
+from copy import copy
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
@@ -23,6 +24,7 @@ from django.db import DatabaseError
 from django.db import close_old_connections
 from django.db import connections
 from django.db import models
+from django.db import transaction
 from django.db.models import Q
 from django.dispatch import receiver
 from django.utils import timezone
@@ -344,6 +346,13 @@ def set_storage_path(
 
 # see empty_trash in documents/tasks.py for signal handling
 def cleanup_document_deletion(sender, instance, **kwargs) -> None:
+    # Django clears the instance PK after emitting post_delete. Preserve the
+    # paths, and leave canonical files intact if the database later rolls back.
+    snapshot = copy(instance)
+    transaction.on_commit(lambda: _cleanup_committed_document(snapshot), robust=True)
+
+
+def _cleanup_committed_document(instance) -> None:
     with FileLock(settings.MEDIA_LOCK):
         if settings.EMPTY_TRASH_DIR:
             # Find a non-conflicting filename in case a document with the same
@@ -814,14 +823,26 @@ def cleanup_user_deletion(sender, instance: User | Group, **kwargs) -> None:
 
 
 def add_to_index(sender, document, **kwargs) -> None:
-    from documents.search import get_backend
+    document_id = document.root_document_id or document.pk
 
-    # A newly consumed version is not searchable on its own, its content
-    # becomes the effective_content of the root document
-    if document.root_document_id:
-        document = document.root_document
+    def index_committed_document():
+        from documents.search import get_backend
+        from documents.search.legacy import legacy_writes_enabled
+        from documents.search.legacy import mark_legacy_stale
+        from documents.search.remote.mapper import get_search_document
 
-    get_backend().add_or_update(document)
+        if not legacy_writes_enabled():
+            return
+        current = get_search_document(document_id)
+        if current is None:
+            return
+        try:
+            get_backend().add_or_update(current)
+        except Exception:
+            mark_legacy_stale()
+            logger.warning("Legacy indexing failed category=IndexWriteError")
+
+    transaction.on_commit(index_committed_document, robust=True)
 
 
 def run_workflows_added(
@@ -1336,9 +1357,18 @@ def task_failure_handler(
 
         result_data: dict = {
             "error_type": type(exception).__name__ if exception else "Unknown",
-            "error_message": str(exception) if exception else "Unknown error",
+            "error_message": str(exception)
+            if exception and not settings.SAFE_LOGS_ONLY
+            else type(exception).__name__,
         }
-        if traceback:
+        if settings.SAFE_LOGS_ONLY:
+            causes = []
+            cause = exception
+            while cause is not None and len(causes) < 8:
+                causes.append(type(cause).__name__)
+                cause = cause.__cause__ or cause.__context__
+            result_data["cause_types"] = causes
+        if traceback and not settings.SAFE_LOGS_ONLY:
             # billiard/celery pass a pre-formatted string instead of a real
             # traceback object when the worker process itself died (e.g.
             # WorkerLostError from a SIGILL) since there's no live traceback
@@ -1449,7 +1479,12 @@ def add_or_update_document_in_llm_index(sender, document, **kwargs):
     if ai_config.llm_index_enabled:
         from documents.tasks import update_document_in_llm_index
 
-        update_document_in_llm_index.apply_async(kwargs={"document": document})
+        transaction.on_commit(
+            lambda: update_document_in_llm_index.apply_async(
+                kwargs={"document": document},
+            ),
+            robust=True,
+        )
 
 
 @receiver(models.signals.post_delete, sender=Document)
@@ -1465,4 +1500,9 @@ def delete_document_from_llm_index(
     if ai_config.llm_index_enabled:
         from documents.tasks import remove_document_from_llm_index
 
-        remove_document_from_llm_index.apply_async(kwargs={"document": instance})
+        transaction.on_commit(
+            lambda: remove_document_from_llm_index.apply_async(
+                kwargs={"document": instance},
+            ),
+            robust=True,
+        )

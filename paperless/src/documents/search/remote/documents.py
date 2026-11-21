@@ -1,23 +1,16 @@
-"""Public document search adaptation and externally paginated results.
-
-SEARCH currently accepts analyzed OR text over title/content. Paperless simple
-search requires infix AND matching and advanced search has a richer grammar and
-field set. Only explicit ISO created-date queries can currently be translated
-without changing their meaning. Keep this capability boundary explicit until
-SEARCH implements the remaining public modes.
-"""
+"""Public query translation, authorized external execution and pagination."""
 
 from __future__ import annotations
 
 import logging
-import re
 from dataclasses import dataclass
+from dataclasses import replace
 from datetime import UTC
-from datetime import date
 from datetime import datetime
-from datetime import time
+from datetime import timedelta
 from html import escape
 from math import ceil
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Literal
@@ -25,11 +18,14 @@ from typing import Literal
 from django.core.paginator import InvalidPage
 from django.core.paginator import Paginator
 from django_filters.rest_framework import DjangoFilterBackend
+from pydantic import ValidationError as PayloadValidationError
 from rest_framework.exceptions import APIException
 from rest_framework.exceptions import NotFound
 from rest_framework.exceptions import ValidationError
+from rest_framework.filters import SearchFilter
 
 from documents.filters import PermittedObjectsFilter
+from documents.search._errors import SearchQueryError
 from documents.search.remote.authorization import SearchAuthorizationScopeResolver
 from documents.search.remote.authorization import validate_search_response
 from documents.search.remote.exceptions import SearchAuthenticationError
@@ -50,6 +46,8 @@ from documents.search.remote.schemas import SearchFilters
 from documents.search.remote.schemas import SearchPagination
 from documents.search.remote.schemas import SearchQuery
 from documents.search.remote.schemas import SearchSort
+from documents.search.remote.translator import public_query_ast
+from documents.search.remote.wire import TextPredicate
 from paperless.views import StandardPagination
 
 if TYPE_CHECKING:
@@ -82,16 +80,13 @@ DOCUMENT_TEXT_FILTERS = (
     "content__iexact",
     "search",
 )
-_DATE = r"\d{4}-\d{2}-\d{2}"
-_CREATED_QUERY = re.compile(
-    rf"created:(?:({_DATE})|\[({_DATE})\s+(?:TO|to)\s+({_DATE})\])",
-)
 _SORT_FIELDS: dict[
     str,
     Literal["relevance", "document_id", "created_at", "modified_at"],
 ] = {
     "score": "relevance",
     "id": "document_id",
+    "title": "title",
     "created": "created_at",
     "modified": "modified_at",
 }
@@ -140,37 +135,6 @@ def search_api_error(error: SearchServiceError) -> ExternalSearchAPIError:
     )
 
 
-def _created_filters(raw: str) -> SearchFilters:
-    if len(raw) > 4096:
-        raise ValidationError({"query": ["Search query exceeds 4096 characters."]})
-    match = _CREATED_QUERY.fullmatch(raw.strip())
-    if match is None:
-        raise ValidationError(
-            {
-                "query": [
-                    (
-                        "SEARCH does not support the public advanced text syntax. "
-                        "Supported queries are created:YYYY-MM-DD and "
-                        "created:[YYYY-MM-DD TO YYYY-MM-DD]."
-                    ),
-                ],
-            },
-            code="unsupported_search_mode",
-        )
-    exact, lower, upper = match.groups()
-    try:
-        start = date.fromisoformat(exact or lower)
-        end = date.fromisoformat(exact or upper)
-    except ValueError:
-        raise ValidationError({"query": ["Invalid created date."]}) from None
-    if start > end:
-        raise ValidationError({"query": ["Invalid created date range."]})
-    return SearchFilters(
-        created_at_from=datetime.combine(start, time.min, UTC),
-        created_at_to=datetime.combine(end, time(23, 59, 59, 999000), UTC),
-    )
-
-
 def unsupported_document_search(
     feature: str,
     *,
@@ -183,28 +147,121 @@ def unsupported_document_search(
 
 
 def validate_document_text_filters(params: Mapping[str, Any]) -> None:
-    """Retain explicit failures for persisted substring and DRF text filters."""
+    """Validate literals without applying document text predicates in SQL."""
     for name in DOCUMENT_TEXT_FILTERS:
         value = params.get(name)
-        if value is not None and str(value).strip():
-            unsupported_document_search(name, code="unsupported_search_filter")
+        if value is not None and (
+            not isinstance(value, str)
+            or len(value) > 4096
+            or any(0xD800 <= ord(c) <= 0xDFFF for c in value)
+        ):
+            raise ValidationError(
+                {name: ["Invalid text filter; maximum length is 4096."]},
+            )
 
 
-def translate_document_query(params: Mapping[str, Any]) -> SearchFilters:
+def translate_document_query(params: Mapping[str, Any]) -> SearchQuery:
+    validate_document_text_filters(params)
+    query = _translate_document_query(params)
+    predicates = []
+    for name in DOCUMENT_TEXT_FILTERS:
+        value = (params.get(name) or "").strip()
+        if not value or name == "search":
+            continue
+        predicates.append(
+            TextPredicate(
+                fields=["title", "content"] if name == "title_content" else ["content"],
+                lookup="icontains"
+                if name == "title_content"
+                else name.split("__", 1)[1],
+                value=value,
+            ),
+        )
+    terms = SearchFilter().get_search_terms(SimpleNamespace(query_params=params))
+    if len(terms) + len(predicates) > 32:
+        raise ValidationError(
+            {"search": ["At most 32 literal predicates are supported."]},
+        )
+    predicates.extend(
+        TextPredicate(fields=["title", "correspondent", "content"], value=term)
+        for term in terms
+    )
+    return query.model_copy(
+        update={"filters": query.filters.model_copy(update={"text": predicates})},
+    )
+
+
+def _translate_document_query(params: Mapping[str, Any]) -> SearchQuery:
     active = [name for name in DOCUMENT_SEARCH_PARAMS if name in params]
-    if len(active) != 1:
+    if len(active) > 1:
         raise ValidationError(
             {
                 "detail": "Specify only one of text, title_search, query, or more_like_id.",
             },
         )
+    if not active:
+        return SearchQuery(
+            query="",
+            mode="advanced",
+            ast={"version": 1, "root": {"op": "exists", "field": "document_id"}},
+        )
     mode = active[0]
-    if mode != "query":
-        unsupported_document_search(mode)
+    if mode == "more_like_id":
+        # The caller routes this separately to /similar after authorizing the origin.
+        return translate_document_query({})
     raw = params[mode]
     if not isinstance(raw, str):
         raise ValidationError({mode: ["Search query must be a string."]})
-    return _created_filters(raw)
+    if len(raw) > 4096:
+        raise ValidationError({mode: ["Search query exceeds 4096 characters."]})
+    try:
+        if mode == "query":
+            ast = public_query_ast(raw)
+            filters = SearchFilters()
+            root = ast.root
+            if root.op == "range" and root.field == "created":
+                lower, upper = root.gte or root.gt, root.lte or root.lt
+                first = (
+                    datetime.fromisoformat(lower).replace(tzinfo=UTC) if lower else None
+                )
+                last = (
+                    datetime.fromisoformat(upper).replace(tzinfo=UTC) if upper else None
+                )
+                if first and root.gt:
+                    first += timedelta(days=1)
+                if last:
+                    last += timedelta(days=0 if root.lt else 1, milliseconds=-1)
+                filters = SearchFilters(created_at_from=first, created_at_to=last)
+            return SearchQuery(query="", mode="advanced", ast=ast, filters=filters)
+        if not raw.strip():
+            return SearchQuery(
+                query="",
+                mode="advanced",
+                ast={
+                    "version": 1,
+                    "root": {
+                        "op": "AND",
+                        "children": [
+                            {"op": "exists", "field": "document_id"},
+                            {
+                                "op": "NOT",
+                                "child": {"op": "exists", "field": "document_id"},
+                            },
+                        ],
+                    },
+                },
+            )
+        return SearchQuery(query=raw, mode="simple" if mode == "text" else "title")
+    except SearchQueryError as error:
+        raise ValidationError({mode: [str(error)]}) from None
+    except (PayloadValidationError, ValueError):
+        raise ValidationError(
+            {
+                mode: [
+                    "The search query exceeds the SEARCH contract or uses an unsupported operation.",
+                ],
+            },
+        ) from None
 
 
 def document_search_sort(request: Request) -> SearchSort:
@@ -214,7 +271,11 @@ def document_search_sort(request: Request) -> SearchSort:
     field = _SORT_FIELDS.get(ordering.removeprefix("-"))
     if field is None:
         raise ValidationError(
-            {"ordering": ["SEARCH supports score, id, created and modified ordering."]},
+            {
+                "ordering": [
+                    "SEARCH supports score, id, title, created and modified ordering.",
+                ],
+            },
             code="unsupported_search_ordering",
         )
     return SearchSort(
@@ -228,6 +289,8 @@ class DocumentSearchPlan:
     query: SearchQuery
     documents: QuerySet[Document]
     last_page: bool
+    similar_document_id: int | None = None
+    relational_order: bool = False
 
 
 def build_document_search(
@@ -235,7 +298,19 @@ def build_document_search(
     view: UnifiedSearchViewSet,
     paginator: ExternalSearchPagination,
 ) -> DocumentSearchPlan:
-    sort = document_search_sort(request)
+    relational_order = False
+    try:
+        sort = document_search_sort(request)
+    except ValidationError:
+        ordering = request.query_params.get("ordering", "")
+        fields = [field.removeprefix("-") for field in ordering.split(",")]
+        if not all(
+            field in view.ordering_fields or field.startswith("custom_field_")
+            for field in fields
+        ):
+            raise
+        relational_order = True
+        sort = SearchSort(field="document_id", direction="asc")
     pagination, last_page = paginator.search_pagination(request)
     backend = DjangoFilterBackend()
     filterset = backend.get_filterset(request, view.get_queryset(), view)
@@ -244,13 +319,22 @@ def build_document_search(
         filterset.queryset,
         view,
     )
-    return build_filtered_document_search(
+    if relational_order:
+        from documents.filters import DocumentsOrderingFilter
+
+        filterset.queryset = DocumentsOrderingFilter().filter_queryset(
+            request,
+            filterset.queryset,
+            view,
+        )
+    plan = build_filtered_document_search(
         request.query_params,
         filterset,
         sort=sort,
         pagination=pagination,
         last_page=last_page,
     )
+    return replace(plan, relational_order=relational_order)
 
 
 def build_filtered_document_search(
@@ -262,8 +346,17 @@ def build_filtered_document_search(
     last_page: bool = False,
 ) -> DocumentSearchPlan:
     """Share public query translation and relational predicates with selection."""
-    filters = translate_document_query(params)
-    validate_document_text_filters(params)
+    query = translate_document_query(params)
+    filters = query.filters
+    # These predicates are evaluated by SEARCH, never by effective_content SQL.
+    data = filterset.data.copy()
+    for name in DOCUMENT_TEXT_FILTERS:
+        data.pop(name, None)
+    filterset = type(filterset)(
+        data=data,
+        queryset=filterset.queryset,
+        request=filterset.request,
+    )
     if not filterset.is_valid():
         raise ValidationError(filterset.errors)
     documents = filterset.qs
@@ -294,16 +387,24 @@ def build_filtered_document_search(
     # Remaining predicates, including OR-tag filters, exclusions and custom fields,
     # are represented exactly by the allowlist.
     filters = SearchFilters(**{**filters.model_dump(), **translated})
-    assert filters.created_at_from is not None
-    assert filters.created_at_to is not None
-    documents = documents.filter(
-        created__gte=filters.created_at_from.date(),
-        created__lte=filters.created_at_to.date(),
-    )
+    if filters.created_at_from:
+        documents = documents.filter(created__gte=filters.created_at_from.date())
+    if filters.created_at_to:
+        documents = documents.filter(created__lte=filters.created_at_to.date())
     return DocumentSearchPlan(
-        query=SearchQuery(query="", filters=filters, sort=sort, pagination=pagination),
+        query=SearchQuery(
+            **{
+                **query.model_dump(),
+                "filters": filters,
+                "sort": sort,
+                "pagination": pagination,
+            },
+        ),
         documents=documents,
         last_page=last_page,
+        similar_document_id=int(params["more_like_id"])
+        if "more_like_id" in params
+        else None,
     )
 
 
@@ -369,16 +470,101 @@ def execute_document_search(
     request_id: str | None = None,
 ) -> DocumentSearchPage:
     scope = SearchAuthorizationScopeResolver().resolve(user, documents=plan.documents)
+    sent_scope = scope
+    if plan.similar_document_id is not None:
+        origin_scope = SearchAuthorizationScopeResolver().resolve(user)
+        if plan.similar_document_id not in origin_scope.allowed_document_ids:
+            raise SearchScopeViolationError("Similarity origin is not authorized.")
+        from documents.search.remote.schemas import SearchAuthorizationScope
+
+        # SEARCH excludes the origin from candidates. Add only that authorized
+        # origin; all remaining relational filters still bind the candidate scope.
+        sent_scope = SearchAuthorizationScope(
+            user_id=scope.user_id,
+            allowed_document_ids=tuple(
+                sorted({*scope.allowed_document_ids, plan.similar_document_id}),
+            ),
+        )
 
     def execute(query: SearchQuery) -> SearchResponse:
         correlation = {"request_id": request_id} if request_id is not None else {}
-        response = client.search_documents(query, scope=scope, **correlation)
+        response = (
+            client.similar_documents(
+                plan.similar_document_id,
+                pagination=query.pagination,
+                filters=query.filters,
+                scope=sent_scope,
+                **correlation,
+            )
+            if plan.similar_document_id is not None
+            else client.search_documents(query, scope=scope, **correlation)
+        )
         if (
             response.pagination.page != query.pagination.page
             or response.pagination.page_size != query.pagination.page_size
         ):
             raise SearchResponseError("Search pagination does not match the request.")
+        if (
+            plan.similar_document_id is not None
+            and plan.similar_document_id
+            not in SearchAuthorizationScopeResolver().resolve(user).allowed_document_ids
+        ):
+            raise SearchScopeViolationError("Similarity origin authorization changed.")
         return validate_search_response(user, scope, response, documents=plan.documents)
+
+    if plan.relational_order:
+        from documents.search.remote.schemas import SearchResponse
+        from documents.search.remote.schemas import SearchResultPagination
+
+        first_query = plan.query.model_copy(
+            update={"pagination": SearchPagination(page=1, page_size=100)},
+        )
+        first = execute(first_query)
+        total = first.pagination.total
+        if total > MAX_RESULT_WINDOW:
+            raise ValidationError(
+                {
+                    "ordering": [
+                        "This metadata ordering exceeds the SEARCH result window.",
+                    ],
+                },
+            )
+        hits = {hit.document_id: hit for hit in first.results}
+        for number in range(2, ceil(total / 100) + 1):
+            batch = execute(
+                first_query.model_copy(
+                    update={"pagination": SearchPagination(page=number, page_size=100)},
+                ),
+            )
+            if batch.pagination.total != total or set(hits).intersection(
+                hit.document_id for hit in batch.results
+            ):
+                raise SearchResponseError(
+                    "Search results changed during metadata ordering.",
+                )
+            hits.update((hit.document_id, hit) for hit in batch.results)
+        ordered = list(plan.documents.filter(pk__in=hits).values_list("pk", flat=True))
+        if len(ordered) != total or len(set(ordered)) != total:
+            raise SearchResponseError(
+                "Search documents changed during metadata ordering.",
+            )
+        size = plan.query.pagination.page_size
+        page = (
+            max(1, ceil(total / size)) if plan.last_page else plan.query.pagination.page
+        )
+        if page > max(1, ceil(total / size)):
+            raise NotFound("Invalid page.")
+        response = SearchResponse(
+            index_generation=first.index_generation,
+            results=[hits[pk] for pk in ordered[(page - 1) * size : page * size]],
+            pagination=SearchResultPagination(page=page, page_size=size, total=total),
+        )
+        validate_search_response(user, scope, response, documents=plan.documents)
+        return DocumentSearchPage(
+            response=response,
+            scope=scope,
+            all_ids=ordered if include_all_ids else None,
+        )
 
     query = plan.query
     response = execute(query)

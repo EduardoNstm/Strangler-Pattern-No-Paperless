@@ -64,10 +64,10 @@ def test_global_search_entities_and_document_link(page, corpus):
 def test_large_card_highlights_unicode_and_sanitization(page):
     page.locator('label[for="displayModeLarge"]').click()
     page.locator("pngx-filter-editor").get_by_role(
-        "button", name="Title & content", exact=True
+        "button", name="Title & content", exact=True,
     ).click()
     page.locator("pngx-filter-editor").get_by_role(
-        "button", name="Advanced search", exact=True
+        "button", name="Advanced search", exact=True,
     ).click()
     payload = search(page, "jabuticabaocr")
     assert payload["count"] == 1
@@ -90,7 +90,7 @@ def test_large_card_highlights_unicode_and_sanitization(page):
 
 
 def test_backend_mode_uses_real_engine_and_shadow_official_response(
-    page, corpus, runtime
+    page, corpus, runtime,
 ):
     request_id = str(uuid.uuid4())
     page.set_extra_http_headers({"X-Request-ID": request_id})

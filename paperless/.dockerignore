@@ -8,6 +8,7 @@
 ./src-ui/dist
 # Keep the compiled frontend already supplied by the official runtime image.
 src/documents/static/frontend/
+static/
 # IDE folders
 .idea/
 .vscode/

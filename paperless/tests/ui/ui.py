@@ -52,7 +52,7 @@ def search(page, term):
                 term in values
                 for values in parse_qs(urlsplit(response.url).query).values()
             )
-        )
+        ),
     ) as pending:
         field.fill(term)
         # Title/content searches already submit after the application's debounce.
@@ -67,7 +67,7 @@ def search(page, term):
         list,
     )
     expect(
-        page.locator('pngx-document-list [role="status"].spinner-border')
+        page.locator('pngx-document-list [role="status"].spinner-border'),
     ).to_have_count(0)
     return payload
 
@@ -97,7 +97,7 @@ def expect_documents(page, documents):
 
 def filter_by(page, title, value):
     dropdown = page.locator(
-        f'pngx-filter-editor pngx-filterable-dropdown[title="{title}"]'
+        f'pngx-filter-editor pngx-filterable-dropdown[title="{title}"]',
     )
     dropdown.get_by_role("button", name=title, exact=True).click()
     dropdown.get_by_placeholder(

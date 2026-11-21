@@ -99,7 +99,7 @@ def services_available():
 
 
 @contextmanager
-def authenticated_client():
+def authenticated_client(*, before_probe=None):
     from django.contrib.auth import get_user_model
     from django.db import connections
 
@@ -121,6 +121,8 @@ def authenticated_client():
             == {"documents.add_document", "documents.view_document"},
             "UNEXPECTED_TEST_PERMISSIONS",
         )
+        if before_probe is not None:
+            before_probe(user)
         with httpx.Client(
             base_url="http://127.0.0.1:8000",
             auth=(username, os.environ["OCR_E2E_PASSWORD"]),

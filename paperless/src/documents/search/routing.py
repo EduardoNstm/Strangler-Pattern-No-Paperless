@@ -31,14 +31,21 @@ _routing = ContextVar("search_routing", default=False)
 
 def search_mode() -> str:
     """The old flag is an alias only while the explicit mode is unset."""
-    mode = settings.SEARCH_MODE
+    from documents.models import SearchRuntimeState
+
+    runtime = SearchRuntimeState.objects.filter(pk=1).first()
+    mode = runtime.mode if runtime else settings.SEARCH_MODE
     if mode is None:
         return "external" if settings.SEARCH_EXTERNAL_QUERY_ENABLED else "legacy"
     if mode not in {"legacy", "shadow", "external"}:
         raise ImproperlyConfigured(
             "PAPERLESS_SEARCH_MODE must be legacy, shadow or external.",
         )
-    if settings.SEARCH_EXTERNAL_QUERY_ENABLED and mode != "external":
+    if (
+        runtime is None
+        and settings.SEARCH_EXTERNAL_QUERY_ENABLED
+        and mode != "external"
+    ):
         raise ImproperlyConfigured("Conflicting SEARCH mode and deprecated query flag.")
     return mode
 
@@ -100,8 +107,18 @@ class SearchRoutingService:
 
         mode = search_mode()
         if mode == "external":
-            ensure_external_ready()
-            return external()
+            from documents.search.remote.config import query_generation
+
+            generation = ensure_external_ready()
+            generation_token = query_generation.set(generation)
+            try:
+                return external()
+            except SearchServiceError as error:
+                from documents.search.remote.documents import search_api_error
+
+                raise search_api_error(error) from None
+            finally:
+                query_generation.reset(generation_token)
         ensure_legacy_ready()
         nested = _routing.get()
         token = _routing.set(True)
@@ -155,6 +172,14 @@ class SearchRoutingService:
             )
         duration_ms = round((monotonic() - start) * 1000, 2)
         divergence_count = sum(differences.values())
+        from paperless.telemetry import operational_event
+
+        operational_event(
+            "paperless.search_shadow",
+            status,
+            duration_ms=duration_ms,
+            divergence_count=divergence_count,
+        )
         logger.info(
             "Search shadow comparison mode=shadow consumer=%s legacy_status=ok external_status=%s duration_ms=%s divergence_count=%s category=%s request_id=%s error_category=%s extent=page_and_reported_total",
             consumer,

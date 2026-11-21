@@ -1,0 +1,8 @@
+# Compose >= 2.24.4. No source checkout is needed in this mode.
+services:
+  paperless:
+    image: ${PAPERLESS_INTEGRATION_IMAGE:?Set the prebuilt Paperless image containing this backend and OCR ACL}
+    build: !reset null
+  ocr-mock:
+    image: ${OCR_SERVICE_IMAGE:?Set the current prebuilt OCR image with persistent job storage}
+    build: !reset null

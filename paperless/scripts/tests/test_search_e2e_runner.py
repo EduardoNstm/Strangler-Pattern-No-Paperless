@@ -28,15 +28,22 @@ def capabilities():
         "operations": [
             "GET /health/live",
             "GET /health/ready",
+            "GET /internal/v1/capabilities",
             "PUT /internal/v1/index/documents/{document_id}",
             "DELETE /internal/v1/index/documents/{document_id}",
             "POST /internal/v1/search",
         ],
         "upsert_fields": sorted(runner.PAYLOAD_FIELDS),
-        "upsert_required": ["document_id", "version", "title", "content", "created"],
+        "upsert_required": sorted(runner.PAYLOAD_FIELDS),
         "upsert_extra_forbidden": True,
-        "receipt_fields": ["document_id", "version"],
-        "delete_parameters": ["version"],
+        "receipt_fields": [
+            "document_id",
+            "source_version",
+            "status",
+            "payload_checksum",
+            "index_generation",
+        ],
+        "delete_parameters": ["source_version"],
     }
 
 
@@ -84,25 +91,23 @@ class SearchE2ERunnerTests(unittest.TestCase):
         self.assertIn("SEARCH_OPERATIONS_MISSING", issues[0])
         self.assertIn("POST /internal/v1/search", issues[0])
 
-    def test_current_search_payload_receipt_and_delete_mismatch_are_distinct(self):
+    def test_legacy_search_payload_receipt_and_delete_mismatch_are_distinct(self):
         contract = capabilities()
         contract.update(
             upsert_fields=[
+                "document_id",
+                "version",
                 "title",
                 "content",
-                "created_at",
-                "modified_at",
-                "source_version",
+                "created",
+                "modified",
+                "correspondent",
+                "document_type",
+                "tags",
             ],
-            upsert_required=[
-                "title",
-                "content",
-                "created_at",
-                "modified_at",
-                "source_version",
-            ],
-            receipt_fields=["document_id", "status"],
-            delete_parameters=["source_version"],
+            upsert_required=["document_id", "version", "title", "content", "created"],
+            receipt_fields=["document_id", "version"],
+            delete_parameters=["version"],
         )
         self.assertEqual(
             [issue.split(":")[0] for issue in runner.contract_blockers(contract)],
@@ -289,6 +294,8 @@ class SearchE2ERunnerTests(unittest.TestCase):
         ):
             status = runner.main(
                 [
+                    "--search-image",
+                    "search-test:git-" + "a" * 40,
                     "--paperless-image",
                     "paperless-test:local",
                     "--ocr-image",
@@ -307,6 +314,8 @@ class SearchE2ERunnerTests(unittest.TestCase):
         ):
             status = runner.main(
                 [
+                    "--search-image",
+                    "search-test:git-" + "a" * 40,
                     "--paperless-image",
                     "p:local",
                     "--ocr-image",

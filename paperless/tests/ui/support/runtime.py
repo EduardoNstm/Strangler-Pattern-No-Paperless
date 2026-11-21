@@ -153,6 +153,8 @@ def prepare():
     if settings.SEARCH_MODE != "legacy":
         common.administrative_sync("backfill")
         common.sync_all()
+    if settings.SEARCH_MODE == "external":
+        common.activate_external(users[0])
     common.poll(
         lambda: _search_ready(users[0], len(documents)),
         "UI_REAL_QUERY_PREREQUISITE_FAILED",

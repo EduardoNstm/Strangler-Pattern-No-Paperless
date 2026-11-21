@@ -27,6 +27,7 @@ from documents.tasks import sync_document_to_search
 from paperless.network import PinnedHostHTTPTransport
 from paperless_testing.factories import DocumentFactory
 from paperless_testing.factories import TagFactory
+from paperless_testing.search_contract import completed_http_response
 
 pytestmark = pytest.mark.django_db
 
@@ -60,7 +61,11 @@ def remote(httpx_mock):
     def receive(request):
         document_id = int(request.url.path.rsplit("/", 1)[1])
         payload = json.loads(request.content) if request.method == "PUT" else None
-        version = payload["version"] if payload else int(request.url.params["version"])
+        version = (
+            payload["source_version"]
+            if payload
+            else int(request.url.params["source_version"])
+        )
         previous = records.get(document_id)
         if previous and previous["version"] > version:
             return httpx.Response(409)
@@ -69,10 +74,7 @@ def remote(httpx_mock):
             "operation": request.method,
             "payload": payload,
         }
-        return httpx.Response(
-            200,
-            json={"document_id": document_id, "version": version},
-        )
+        return completed_http_response(request)
 
     httpx_mock.add_callback(receive, is_reusable=True)
     return records
@@ -94,7 +96,7 @@ def test_soft_delete_records_once_and_publishes_after_commit(
             assert state.last_synced_version == 0
             publisher.assert_not_called()
             assert httpx_mock.get_requests() == []
-    assert len(callbacks) == 1
+    assert len(callbacks) == 2
     publisher.assert_called_once_with(args=(document.pk,), retry=False)
     assert Document.deleted_objects.filter(pk=document.pk).exists()
 
@@ -270,7 +272,9 @@ def test_restore_uses_new_revision_and_current_metadata(method, remote, admin_cl
     assert state.source_version == deleted_version + 1
     assert state.desired_operation == "UPSERT"
     sync_document_to_search(document.pk)
-    assert remote[document.pk]["payload"]["tags"] == ["restored tag"]
+    assert remote[document.pk]["payload"]["tag_ids"] == list(
+        document.tags.values_list("pk", flat=True),
+    )
     assert remote[document.pk]["payload"]["content"] == "OCR"
     document = Document.objects.get(pk=document.pk)
     document.title = "after restoration"
@@ -444,7 +448,7 @@ def test_delete_transient_http_errors_retry_and_remain_pending(status, httpx_moc
     requests = httpx_mock.get_requests()
     assert len(requests) == 6
     assert all(
-        request.method == "DELETE" and request.url.params["version"] == "2"
+        request.method == "DELETE" and request.url.params["source_version"] == "2"
         for request in requests
     )
     state = SearchSyncState.objects.get(pk=document.pk)
@@ -514,7 +518,7 @@ def test_delete_requires_valid_completed_confirmation(receipt, httpx_mock):
         is_reusable=True,
     )
     result = sync_document_to_search.apply(args=(document.pk,))
-    assert result.failed() == (receipt == "accepted")
+    assert result.successful()
     state = SearchSyncState.objects.get(pk=document.pk)
     assert state.last_synced_version == 0
     assert state.last_synced_at is None
@@ -593,6 +597,9 @@ def test_search_outage_does_not_block_trash_cleanup_and_can_recover(
     assert state.last_synced_version == 0
     assert state.last_error == "SearchUnavailableError"
     httpx_mock.add_response(status_code=204)
+    from django.core.management import call_command
+
+    call_command("search_retry", document.pk, expected_version=2)
     sync_document_to_search(document.pk)
     assert SearchSyncState.objects.get(pk=document.pk).last_synced_version == 2
 
@@ -642,7 +649,11 @@ def test_inflight_old_operation_cannot_overwrite_newer_state(stale, httpx_mock):
         # Worker snapshot locks and deletion/restore transactions ended before HTTP.
         assert not connection.in_atomic_block
         payload = json.loads(request.content) if request.method == "PUT" else None
-        version = payload["version"] if payload else int(request.url.params["version"])
+        version = (
+            payload["source_version"]
+            if payload
+            else int(request.url.params["source_version"])
+        )
         if not interleaved:
             interleaved = True
             if stale == "upsert":
@@ -656,10 +667,7 @@ def test_inflight_old_operation_cannot_overwrite_newer_state(stale, httpx_mock):
         if records and records["version"] > version:
             return httpx.Response(409)
         records.update(version=version, operation=request.method)
-        return httpx.Response(
-            200,
-            json={"document_id": document.pk, "version": version},
-        )
+        return completed_http_response(request)
 
     httpx_mock.add_callback(receive, is_reusable=True)
     sync_document_to_search(document.pk)
@@ -681,7 +689,7 @@ def test_delete_success_does_not_acknowledge_pending_restore(httpx_mock):
 
     def receive(request):
         document.restore(strict=False)
-        return httpx.Response(200, json={"document_id": document.pk, "version": 2})
+        return completed_http_response(request)
 
     httpx_mock.add_callback(receive)
     sync_document_to_search(document.pk)
@@ -697,7 +705,10 @@ def test_delete_migration_preserves_tombstones_on_reverse_and_reapply():
     executor = MigrationExecutor(connection)
     try:
         executor.migrate([("documents", "0028_searchsyncstate")])
-        assert SearchSyncState.objects.get(pk=9876).desired_operation == "DELETE"
+        historical = executor.loader.project_state(
+            [("documents", "0028_searchsyncstate")],
+        ).apps.get_model("documents", "SearchSyncState")
+        assert historical.objects.get(pk=9876).desired_operation == "DELETE"
     finally:
         executor = MigrationExecutor(connection)
         executor.migrate(executor.loader.graph.leaf_nodes())

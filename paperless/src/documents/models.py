@@ -594,7 +594,7 @@ class SearchSyncState(models.Model):
         UPSERT = "UPSERT", "Upsert"
         DELETE = "DELETE", "Delete"
 
-    document_id = models.PositiveIntegerField(primary_key=True)
+    document_id = models.PositiveBigIntegerField(primary_key=True)
     source_version = models.PositiveBigIntegerField(default=1)
     desired_operation = models.CharField(
         max_length=16,
@@ -604,9 +604,19 @@ class SearchSyncState(models.Model):
     payload_hash = models.CharField(max_length=64)
     last_synced_version = models.PositiveBigIntegerField(default=0)
     last_synced_at = models.DateTimeField(null=True, blank=True)
+    last_synced_generation = models.CharField(max_length=128, blank=True, default="")
     updated_at = models.DateTimeField(auto_now=True)
     last_attempt_at = models.DateTimeField(null=True, blank=True)
     last_error = models.CharField(max_length=100, blank=True, default="")
+    # Delivery bookkeeping belongs to the revision, never to a Celery message.
+    attempt_count = models.PositiveIntegerField(default=0)
+    retry_count = models.PositiveIntegerField(default=0)
+    publish_attempt_count = models.PositiveIntegerField(default=0)
+    last_published_at = models.DateTimeField(null=True, blank=True)
+    next_retry_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    blocked_reason = models.CharField(max_length=100, blank=True, default="")
+    delivery_token = models.UUIDField(null=True, blank=True)
+    delivery_lease_until = models.DateTimeField(null=True, blank=True)
 
     def __str__(self) -> str:
         return f"{self.document_id} v{self.source_version} {self.desired_operation}"
@@ -635,8 +645,8 @@ class SearchSyncRun(models.Model):
         choices=Status.choices,
         default=Status.RUNNING,
     )
-    cursor = models.PositiveIntegerField(default=0)
-    upper_bound = models.PositiveIntegerField(default=0)
+    cursor = models.PositiveBigIntegerField(default=0)
+    upper_bound = models.PositiveBigIntegerField(default=0)
     examined = models.PositiveBigIntegerField(default=0)
     enqueued = models.PositiveBigIntegerField(default=0)
     deletes_enqueued = models.PositiveBigIntegerField(default=0)
@@ -651,6 +661,71 @@ class SearchSyncRun(models.Model):
 
     def __str__(self) -> str:
         return f"{self.pk} {self.operation} {self.status} cursor={self.cursor}"
+
+
+class SearchIndexAudit(models.Model):
+    """Resumable remote proof, separate from local discovery/publication."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    generation = models.CharField(max_length=128)
+    phase = models.CharField(max_length=16, default="inventory")
+    cursor = models.TextField(null=True, blank=True)
+    last_document_id = models.PositiveBigIntegerField(default=0)
+    discrepancies = models.JSONField(default=dict)
+    repairs = models.PositiveIntegerField(default=0)
+    dry_run = models.BooleanField(default=False)
+    watermark = models.DateTimeField(null=True)
+    started_at = models.DateTimeField(default=timezone.now)
+    verified_at = models.DateTimeField(null=True)
+    error = models.CharField(max_length=100, blank=True, default="")
+
+    def __str__(self):
+        return f"{self.pk} {self.phase}"
+
+
+class SearchAuditEntry(models.Model):
+    audit = models.ForeignKey(
+        SearchIndexAudit,
+        on_delete=models.CASCADE,
+        related_name="entries",
+    )
+    document_id = models.PositiveBigIntegerField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["audit", "document_id"],
+                name="search_audit_document_unique",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.audit_id} {self.document_id}"
+
+
+class SearchRebuildRun(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    generation = models.CharField(max_length=128)
+    source_generation = models.CharField(max_length=128)
+    cursor = models.PositiveBigIntegerField(default=0)
+    status = models.CharField(max_length=16, default="backfill")
+    manifest_checksum = models.CharField(max_length=64, blank=True, default="")
+
+    def __str__(self):
+        return f"{self.pk} {self.status}"
+
+
+class SearchRuntimeState(models.Model):
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    mode = models.CharField(max_length=16, default="legacy")
+    generation = models.CharField(max_length=128, blank=True, default="")
+    consumers_verified_at = models.DateTimeField(null=True)
+    consumers_generation = models.CharField(max_length=128, blank=True, default="")
+    activated_at = models.DateTimeField(null=True)
+    activated_generation = models.CharField(max_length=128, blank=True, default="")
+
+    def __str__(self):
+        return self.mode
 
 
 class SearchSyncLease(models.Model):

@@ -1,10 +1,5 @@
-"""Typed DTOs for the internal HTTP integration.
+"""Strict producer DTOs with a Django-bound authorization scope."""
 
-Queries follow SEARCH's contracts.py (SEARCH-02 through SEARCH-05). Indexing
-retains PAPERLESS-01's receipt contract and is independent of query authorization.
-"""
-
-from datetime import date
 from typing import Annotated
 from typing import Literal
 from typing import Self
@@ -16,11 +11,17 @@ from pydantic import Field
 from pydantic import field_validator
 from pydantic import model_validator
 
+from documents.search.remote.ast import AdvancedQuery
 from documents.search.remote.exceptions import SearchScopeTooLargeError
+from documents.search.remote.wire import PublicSearchMetadata
+from documents.search.remote.wire import SearchFeatures
+from documents.search.remote.wire import TextPredicate
 
-DocumentId = Annotated[int, Field(gt=0)]
+DocumentId = Annotated[int, Field(gt=0, le=2**63 - 1)]
 SearchDocumentId = Annotated[int, Field(gt=0, le=2**63 - 1)]
-Version = Annotated[int, Field(ge=1)]
+Version = Annotated[int, Field(ge=1, le=2**63 - 1)]
+PayloadChecksum = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+IndexGeneration = Annotated[str, Field(min_length=1, max_length=128)]
 
 # SEARCH uses one OpenSearch terms clause with the default index.max_terms_count.
 # https://docs.opensearch.org/latest/query-dsl/term/terms/
@@ -45,18 +46,32 @@ class ContractModel(BaseModel):
 
 
 class DocumentPayload(ContractModel):
-    document_id: DocumentId
-    version: Version
-    title: str
+    title: str = Field(min_length=1, pattern=r"\S")
     content: str
-    created: date
-    modified: AwareDatetime | None = None
-    correspondent: str | None = None
-    document_type: str | None = None
-    tags: list[str] = Field(default_factory=list)
+    created_at: AwareDatetime
+    modified_at: AwareDatetime
+    correspondent_id: DocumentId | None
+    document_type_id: DocumentId | None
+    tag_ids: list[DocumentId]
+    owner_id: DocumentId | None
+    source_version: Version
+    public_metadata: PublicSearchMetadata | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+    )
+
+    @field_validator("title", "content")
+    @classmethod
+    def validate_unicode(cls, value: str) -> str:
+        if any(0xD800 <= ord(char) <= 0xDFFF for char in value):
+            raise ValueError("Text must contain Unicode scalar values.")
+        return value
 
 
 class SearchFilters(ContractModel):
+    text: list[TextPredicate] = Field(
+        default_factory=list, max_length=32, exclude_if=lambda v: not v,
+    )
     correspondent_ids: list[SearchDocumentId] = Field(default_factory=list)
     document_type_ids: list[SearchDocumentId] = Field(default_factory=list)
     tag_ids: list[SearchDocumentId] = Field(default_factory=list)
@@ -89,14 +104,49 @@ class SearchPagination(ContractModel):
 class SearchQuery(ContractModel):
     """Query criteria. The backend supplies authorization separately."""
 
+    strategy: Literal["lexical", "semantic", "hybrid"] = Field(
+        default="lexical",
+        exclude_if=lambda value: value == "lexical",
+    )
+    include_metadata: bool = Field(default=False, exclude_if=lambda value: not value)
     query: str = Field(max_length=4096)
+    mode: Literal["lexical", "simple", "title", "advanced"] = Field(
+        default="lexical",
+        exclude_if=lambda value: value == "lexical",
+    )
+    ast: AdvancedQuery | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+    )
     filters: SearchFilters = Field(default_factory=SearchFilters)
     sort: SearchSort = Field(default_factory=SearchSort)
     pagination: SearchPagination = Field(default_factory=SearchPagination)
 
     @model_validator(mode="after")
     def validate_query(self) -> Self:
-        if not self.query.strip() and not any(self.filters.model_dump().values()):
+        if self.strategy != "lexical" and (
+            self.mode != "lexical"
+            or not self.query.strip()
+            or self.sort.field != "relevance"
+            or self.sort.direction != "desc"
+        ):
+            raise ValueError(
+                "Vector strategies require lexical text and descending relevance.",
+            )
+        if self.mode == "advanced":
+            if self.ast is None or self.query:
+                raise ValueError(
+                    "Advanced mode requires ast and an empty query string.",
+                )
+        elif self.ast is not None:
+            raise ValueError("ast is only valid in advanced mode.")
+        if self.mode in {"simple", "title"} and len(self.query.split()) > 32:
+            raise ValueError("Simple/title queries exceed the term limit.")
+        if (
+            self.mode != "advanced"
+            and not self.query.strip()
+            and not any(self.filters.model_dump().values())
+        ):
             raise ValueError("A textual query or metadata filter is required.")
         if self.pagination.page * self.pagination.page_size > 10_000:
             raise ValueError("The requested page exceeds the SEARCH result window.")
@@ -148,6 +198,14 @@ class SearchHighlight(ContractModel):
 
 
 class SearchHit(ContractModel):
+    source_version: Version | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+    )
+    indexed_at: AwareDatetime | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+    )
     document_id: SearchDocumentId
     score: float | None = None
     snippet: str | None = None
@@ -158,21 +216,66 @@ class SearchResultPagination(SearchPagination):
     page: int = Field(ge=1)
     page_size: int = Field(ge=1, le=100)
     total: int = Field(ge=0)
+    total_relation: Literal["eq", "gte"] = Field(
+        default="eq",
+        exclude_if=lambda value: value == "eq",
+    )
 
 
 class SearchResponse(ContractModel):
+    index_generation: IndexGeneration | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+    )
     results: list[SearchHit]
     pagination: SearchResultPagination
 
 
-class DocumentReceipt(ContractModel):
+class DocumentRevision(ContractModel):
     document_id: DocumentId
-    version: Version | None = None
+    source_version: Version
 
 
-class IndexResult(ContractModel):
-    document_id: DocumentId
-    version: Version | None
-    status: Literal["completed", "accepted"]
+class DocumentReceipt(DocumentRevision):
+    status: Literal["completed"]
+    payload_checksum: PayloadChecksum
+    index_generation: IndexGeneration
+
+
+class IndexResult(DocumentRevision):
+    status: Literal["completed"]
     status_code: int
     request_id: str | None
+    payload_checksum: PayloadChecksum | None = None
+    index_generation: IndexGeneration | None = None
+
+    @model_validator(mode="after")
+    def validate_confirmation(self) -> Self:
+        if self.status_code == 200:
+            if self.payload_checksum is None or self.index_generation is None:
+                raise ValueError("A PUT confirmation requires checksum and generation.")
+        elif (
+            self.status_code != 204
+            or self.payload_checksum is not None
+            or self.index_generation is not None
+        ):
+            raise ValueError("Invalid indexing confirmation.")
+        return self
+
+
+class ImplementedCapabilities(ContractModel):
+    synchronous_indexing: bool
+    persistent_tombstones: bool
+    monotonic_source_versions: bool
+    idempotent_replay: bool
+    payload_checksum: bool
+    authorization_before_pagination: bool
+
+
+class CapabilitiesResponse(ContractModel):
+    contract_version: Literal["1.0"]
+    schema_version: Annotated[int, Field(gt=0)]
+    index_generation: IndexGeneration
+    checksum_algorithm: Literal["sha256-canonical-json-v1"]
+    capabilities: ImplementedCapabilities
+    search_features: SearchFeatures | None = None

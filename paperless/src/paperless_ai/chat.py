@@ -99,6 +99,7 @@ def stream_chat_with_documents(
     *,
     unrestricted: bool = False,
     output_language: str | None = None,
+    user=None,
 ):
     try:
         yield from _stream_chat_with_documents(
@@ -106,9 +107,10 @@ def stream_chat_with_documents(
             documents,
             unrestricted=unrestricted,
             output_language=output_language,
+            user=user,
         )
     except Exception as e:
-        logger.exception("Failed to stream document chat response: %s", e)
+        logger.warning("Chat response failed category=%s", type(e).__name__)
         yield CHAT_ERROR_MESSAGE
 
 
@@ -118,7 +120,13 @@ def _stream_chat_with_documents(
     *,
     unrestricted: bool = False,
     output_language: str | None = None,
+    user=None,
 ):
+    from documents.search.routing import uses_external_search
+
+    if uses_external_search():
+        yield from _stream_external_chat(query_str, documents, user, output_language)
+        return
     if not documents.exists():
         yield CHAT_NO_CONTENT_MESSAGE
         return
@@ -186,7 +194,7 @@ def _stream_chat_with_documents(
             streaming=True,
         )
 
-        logger.debug("Document chat query: %s", query_str)
+        logger.debug("Document chat synthesis started")
         # Release the pooled DB connection for the slow streaming LLM response
         # so it is not pinned for the whole stream; see paperless_ai.db and
         # #12976.
@@ -198,3 +206,66 @@ def _stream_chat_with_documents(
 
             if references:
                 yield _format_chat_metadata_trailer(references)
+
+
+def _stream_external_chat(query_str, documents, user, output_language):
+    from llama_index.core.base.base_retriever import BaseRetriever
+    from llama_index.core.prompts import PromptTemplate
+    from llama_index.core.query_engine import RetrieverQueryEngine
+    from llama_index.core.response_synthesizers import get_response_synthesizer
+
+    from documents.search.cutover import ensure_external_ready
+    from documents.search.remote.ai import retrieve_nodes
+    from documents.search.remote.authorization import SearchAuthorizationScopeResolver
+    from documents.search.remote.exceptions import SearchScopeViolationError
+
+    ensure_external_ready()
+    initial = SearchAuthorizationScopeResolver().resolve(user, documents=documents)
+
+    class RemoteRetriever(BaseRetriever):
+        def _retrieve(self, query_bundle):
+            return retrieve_nodes(
+                query_bundle.query_str,
+                user,
+                documents=documents,
+                limit=CHAT_RETRIEVER_TOP_K,
+            )
+
+    retriever = RemoteRetriever()
+    nodes = retriever.retrieve(query_str)
+    if not nodes:
+        yield CHAT_NO_CONTENT_MESSAGE
+        return
+    config, client = AIConfig(), AIClient()
+    references = _get_document_references(documents, nodes)
+    synthesizer = get_response_synthesizer(
+        llm=client.llm,
+        prompt_helper=get_rag_prompt_helper(
+            chunk_size=config.llm_embedding_chunk_size,
+            context_size=config.llm_context_size,
+        ),
+        text_qa_template=PromptTemplate(template=_build_chat_prompt(output_language)),
+        refine_template=PromptTemplate(template=_build_refine_prompt(output_language)),
+        streaming=True,
+    )
+    engine = RetrieverQueryEngine.from_args(
+        retriever=retriever,
+        llm=client.llm,
+        response_synthesizer=synthesizer,
+        streaming=True,
+    )
+    response = engine.query(query_str)
+    for chunk in response.response_gen:
+        current = SearchAuthorizationScopeResolver().resolve(user, documents=documents)
+        if set(initial.allowed_document_ids) != set(current.allowed_document_ids):
+            raise SearchScopeViolationError(
+                "Chat authorization changed during streaming.",
+            )
+        yield chunk
+    if references:
+        current = SearchAuthorizationScopeResolver().resolve(user, documents=documents)
+        if set(initial.allowed_document_ids) != set(current.allowed_document_ids):
+            raise SearchScopeViolationError(
+                "Chat authorization changed before references were serialized.",
+            )
+        yield _format_chat_metadata_trailer(references)

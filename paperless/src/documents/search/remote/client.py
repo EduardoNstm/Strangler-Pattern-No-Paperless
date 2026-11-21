@@ -16,6 +16,7 @@ import httpx
 from pydantic import ValidationError
 from pydantic_core import PydanticSerializationError
 
+from documents.search.remote.checksum import search_payload_hash
 from documents.search.remote.config import SearchServiceConfig
 from documents.search.remote.exceptions import ExternalIndexingDisabledError
 from documents.search.remote.exceptions import SearchAuthenticationError
@@ -34,9 +35,11 @@ from documents.search.remote.exceptions import SearchTimeoutError
 from documents.search.remote.exceptions import SearchUnavailableError
 from documents.search.remote.exceptions import SearchVersionConflictError
 from documents.search.remote.schemas import MAX_SEARCH_REQUEST_BYTES
+from documents.search.remote.schemas import CapabilitiesResponse
 from documents.search.remote.schemas import ContractModel
 from documents.search.remote.schemas import DocumentPayload
 from documents.search.remote.schemas import DocumentReceipt
+from documents.search.remote.schemas import DocumentRevision
 from documents.search.remote.schemas import IndexResult
 from documents.search.remote.schemas import SearchAuthorizationScope
 from documents.search.remote.schemas import SearchQuery
@@ -103,6 +106,7 @@ class SearchClient:
         )
         self._session: httpx.Client | None = None
         self._pid = os.getpid()
+        self._capabilities: CapabilitiesResponse | None = None
 
     def __enter__(self) -> Self:
         return self
@@ -147,6 +151,20 @@ class SearchClient:
     def _require_indexing(self) -> None:
         if not self.config.external_indexing_enabled:
             raise ExternalIndexingDisabledError("External search indexing is disabled.")
+        if self._capabilities is not None:
+            features = self._capabilities.capabilities
+            if not all(
+                (
+                    features.synchronous_indexing,
+                    features.persistent_tombstones,
+                    features.monotonic_source_versions,
+                    features.idempotent_replay,
+                    features.payload_checksum,
+                ),
+            ):
+                raise SearchContractError(
+                    "Search Service indexing capabilities are incompatible.",
+                )
 
     @staticmethod
     def _serialize(payload: ContractModel, model: type[ContractModel]) -> bytes:
@@ -211,6 +229,10 @@ class SearchClient:
             if normalized is None:
                 raise SearchContractError("Request ID must be a UUID.")
             headers["X-Request-ID"] = normalized
+        from paperless.telemetry import traceparent
+
+        if traceparent():
+            headers["traceparent"] = traceparent()
         start = monotonic()
         status_code = None
         category = "response"
@@ -261,7 +283,7 @@ class SearchClient:
                         )
             except httpx.TimeoutException:
                 raise SearchTimeoutError("Search Service request timed out.") from None
-            except httpx.NetworkError:
+            except (httpx.NetworkError, httpx.RemoteProtocolError):
                 raise SearchConnectionError(
                     "Search Service connection failed.",
                 ) from None
@@ -301,14 +323,15 @@ class SearchClient:
         self,
         response: httpx.Response,
         document_id: int,
-        version: int | None,
-        allowed_statuses: tuple[int, ...],
+        source_version: int,
+        payload: DocumentPayload | None = None,
     ) -> IndexResult:
-        if response.status_code not in allowed_statuses:
+        if response.status_code != (200 if payload is not None else 204):
             raise self._response_error(
                 response,
                 "Unexpected Search Service indexing status.",
             )
+        receipt = None
         if response.status_code == 204:
             if response.content:
                 raise self._response_error(
@@ -316,16 +339,30 @@ class SearchClient:
                     "Expected an empty Search Service response.",
                 )
         else:
+            assert payload is not None
             receipt = self._parse(response, DocumentReceipt)
-            if receipt.document_id != document_id or receipt.version != version:
+            expected_generation = self.config.index_generation
+            if self._capabilities is not None:
+                expected_generation = self._capabilities.index_generation
+            if (
+                receipt.document_id != document_id
+                or receipt.source_version != source_version
+                or receipt.payload_checksum != search_payload_hash(document_id, payload)
+                or (
+                    expected_generation is not None
+                    and receipt.index_generation != expected_generation
+                )
+            ):
                 raise self._response_error(
                     response,
                     "Search Service receipt does not match request.",
                 )
         return IndexResult(
             document_id=document_id,
-            version=version,
-            status="accepted" if response.status_code == 202 else "completed",
+            source_version=source_version,
+            status="completed",
+            payload_checksum=receipt.payload_checksum if receipt is not None else None,
+            index_generation=receipt.index_generation if receipt is not None else None,
             status_code=response.status_code,
             request_id=_request_id(
                 response.headers.get("X-Request-ID"),
@@ -335,46 +372,96 @@ class SearchClient:
 
     def upsert_document(
         self,
+        document_id: int,
         payload: DocumentPayload,
         *,
         request_id: str | None = None,
     ) -> IndexResult:
         self._require_indexing()
         content = self._serialize(payload, DocumentPayload)
+        # Snapshot nested mutable fields before sending HTTP or validating a receipt.
+        payload = DocumentPayload.model_validate_json(content)
+        try:
+            revision = DocumentRevision(
+                document_id=document_id,
+                source_version=payload.source_version,
+            )
+        except ValidationError:
+            raise SearchContractError(
+                "Invalid document ID or source version.",
+            ) from None
         response = self._request(
             "upsert",
             "PUT",
-            f"internal/v1/index/documents/{payload.document_id}",
+            f"internal/v1/index/documents/{revision.document_id}",
             content=content,
             request_id=request_id,
         )
         return self._index_result(
             response,
-            payload.document_id,
-            payload.version,
-            (200, 201, 202, 204),
+            document_id,
+            payload.source_version,
+            payload,
         )
 
     def delete_document(
         self,
         document_id: int,
         *,
-        version: int | None = None,
+        source_version: int,
         request_id: str | None = None,
     ) -> IndexResult:
         self._require_indexing()
         try:
-            receipt = DocumentReceipt(document_id=document_id, version=version)
+            revision = DocumentRevision(
+                document_id=document_id,
+                source_version=source_version,
+            )
         except ValidationError:
-            raise SearchContractError("Invalid document ID or version.") from None
+            raise SearchContractError(
+                "Invalid document ID or source version.",
+            ) from None
         response = self._request(
             "delete",
             "DELETE",
-            f"internal/v1/index/documents/{receipt.document_id}",
-            params={"version": version} if version is not None else None,
+            f"internal/v1/index/documents/{revision.document_id}",
+            params={"source_version": source_version},
             request_id=request_id,
         )
-        return self._index_result(response, document_id, version, (200, 202, 204))
+        return self._index_result(response, document_id, source_version)
+
+    def get_capabilities(
+        self,
+        *,
+        include_search_features: bool = False,
+        request_id: str | None = None,
+    ) -> CapabilitiesResponse:
+        # An explicit read also binds subsequent PUT receipts to this generation.
+        response = self._request(
+            "capabilities",
+            "GET",
+            "internal/v1/capabilities",
+            params={"include_search_features": "true"}
+            if include_search_features
+            else None,
+            request_id=request_id,
+        )
+        if response.status_code != 200:
+            raise self._response_error(
+                response,
+                "Unexpected Search Service capabilities status.",
+            )
+        capabilities = self._parse(response, CapabilitiesResponse)
+        if (
+            self.config.index_generation is not None
+            and capabilities.index_generation != self.config.index_generation
+        ):
+            raise self._response_error(
+                response,
+                "Search Service index generation changed.",
+            )
+        self._capabilities = capabilities
+        return capabilities
 
     def search_documents(
         self,
@@ -401,6 +488,8 @@ class SearchClient:
                 **SearchQuery.model_validate(query).model_dump(),
                 authorization_scope=scope,
             )
+            if self.config.index_generation:
+                request = request.model_copy(update={"include_metadata": True})
         except ValidationError:
             raise SearchContractError(
                 "Invalid Search Service query.",
@@ -424,6 +513,14 @@ class SearchClient:
                 "Unexpected Search Service query status.",
             )
         result = self._parse(response, SearchResponse)
+        if (
+            self.config.index_generation is not None
+            and result.index_generation != self.config.index_generation
+        ):
+            raise self._response_error(
+                response,
+                "Search generation changed during the query.",
+            )
         authorized = set(scope.allowed_document_ids)
         result_ids = [hit.document_id for hit in result.results]
         pagination = request.pagination
@@ -432,7 +529,8 @@ class SearchClient:
             result.pagination.total - (pagination.page - 1) * pagination.page_size,
         )
         if (
-            result.pagination.page != pagination.page
+            (result.pagination.total_relation != "eq" and query.strategy != "hybrid")
+            or result.pagination.page != pagination.page
             or result.pagination.page_size != pagination.page_size
             or len(result.results) != min(pagination.page_size, remaining)
             or result.pagination.total > len(authorized)
@@ -449,3 +547,208 @@ class SearchClient:
                 ),
             )
         return result
+
+    def _operation(
+        self,
+        operation,
+        method,
+        path,
+        *,
+        payload=None,
+        params=None,
+        response_model=None,
+        request_id=None,
+    ):
+        response = self._request(
+            operation,
+            method,
+            path,
+            content=payload.model_dump_json().encode("utf-8")
+            if payload is not None
+            else None,
+            params=params,
+            request_id=request_id,
+        )
+        if response.status_code != (200 if response_model else 204):
+            raise self._response_error(response, "Unexpected SEARCH operation status.")
+        if response_model is None:
+            return None
+        try:
+            return response_model.model_validate_json(response.content)
+        except ValidationError:
+            raise self._response_error(
+                response,
+                "Incompatible SEARCH operation response.",
+            ) from None
+
+    def suggest(self, query, *, scope, limit=10, request_id=None):
+        from documents.search.remote.wire import SuggestRequest
+        from documents.search.remote.wire import SuggestResponse
+
+        payload = SuggestRequest(
+            query=query,
+            limit=limit,
+            authorization_scope=self._wire_scope(scope),
+        )
+        result = self._operation(
+            "suggest",
+            "POST",
+            "internal/v1/suggest",
+            payload=payload,
+            response_model=SuggestResponse,
+            request_id=request_id,
+        )
+        if (
+            self.config.index_generation
+            and result.index_generation != self.config.index_generation
+        ):
+            raise SearchResponseError("Suggestion generation changed.")
+        return result
+
+    @staticmethod
+    def _wire_scope(scope):
+        if not isinstance(scope, SearchAuthorizationScope):
+            raise SearchScopeContractError(
+                "An explicit search authorization scope is required.",
+            )
+        scope = SearchAuthorizationScope.model_validate(scope)
+        return {"allowed_document_ids": list(scope.allowed_document_ids)}
+
+    def similar_documents(
+        self,
+        document_id,
+        *,
+        scope,
+        pagination=None,
+        request_id=None,
+        filters=None,
+    ):
+        from documents.search.remote.wire import SimilarRequest
+
+        if document_id not in scope.allowed_document_ids:
+            raise SearchScopeViolationError("Similarity origin is not authorized.")
+        payload = SimilarRequest(
+            document_id=document_id,
+            authorization_scope=self._wire_scope(scope),
+            **({"pagination": pagination.model_dump()} if pagination else {}),
+            **({"filters": filters.model_dump()} if filters else {}),
+        )
+        result = self._operation(
+            "similar",
+            "POST",
+            "internal/v1/similar",
+            payload=payload,
+            response_model=SearchResponse,
+            request_id=request_id,
+        )
+        if (
+            self.config.index_generation
+            and result.index_generation != self.config.index_generation
+        ):
+            raise SearchResponseError("Similarity generation changed.")
+        return result
+
+    def inventory(self, *, cursor=None, page_size=100, index_generation=None):
+        from documents.search.remote.wire import InventoryRequest
+        from documents.search.remote.wire import InventoryResponse
+
+        params = InventoryRequest(
+            cursor=cursor,
+            page_size=page_size,
+            include_deleted=True,
+            index_generation=index_generation,
+        ).model_dump(exclude_none=True)
+        params["include_deleted"] = "true"
+        return self._operation(
+            "inventory",
+            "GET",
+            "internal/v1/index/inventory",
+            params=params,
+            response_model=InventoryResponse,
+        )
+
+    def prepare_rebuild(self, active_generation):
+        from documents.search.remote.wire import PrepareRebuildRequest
+        from documents.search.remote.wire import RebuildResponse
+
+        return self._operation(
+            "rebuild_prepare",
+            "POST",
+            "internal/v1/index/rebuilds",
+            payload=PrepareRebuildRequest(expected_active_generation=active_generation),
+            response_model=RebuildResponse,
+        )
+
+    def backfill_rebuild(self, generation, document_id, source_version, document):
+        from documents.search.remote.wire import BackfillRevision
+
+        payload = BackfillRevision(
+            document_id=document_id,
+            source_version=source_version,
+            document=document.model_dump() if document else None,
+        )
+        self._operation(
+            "rebuild_backfill",
+            "PUT",
+            f"internal/v1/index/rebuilds/{self._generation(generation)}/documents",
+            payload=payload,
+        )
+
+    @staticmethod
+    def _generation(value):
+        from pydantic import TypeAdapter
+
+        from documents.search.remote.wire import IndexGeneration
+
+        return TypeAdapter(IndexGeneration).validate_python(value)
+
+    def verify_rebuild(self, generation):
+        from documents.search.remote.wire import RebuildResponse
+
+        return self._operation(
+            "rebuild_verify",
+            "POST",
+            f"internal/v1/index/rebuilds/{self._generation(generation)}/verify",
+            response_model=RebuildResponse,
+        )
+
+    def activate_rebuild(self, generation, *, active_generation, manifest_checksum):
+        from documents.search.remote.wire import ActivateRebuildRequest
+        from documents.search.remote.wire import RebuildResponse
+
+        return self._operation(
+            "rebuild_activate",
+            "POST",
+            f"internal/v1/index/rebuilds/{self._generation(generation)}/activate",
+            payload=ActivateRebuildRequest(
+                expected_active_generation=active_generation,
+                manifest_checksum=manifest_checksum,
+            ),
+            response_model=RebuildResponse,
+        )
+
+    def rebuild_status(self):
+        from documents.search.remote.wire import RebuildLockResponse
+
+        return self._operation(
+            "rebuild_status",
+            "GET",
+            "internal/v1/index/rebuilds/status",
+            response_model=RebuildLockResponse,
+        )
+
+    def recover_rebuild(self, *, operation_id, active_generation):
+        from documents.search.remote.wire import RebuildLockResponse
+        from documents.search.remote.wire import RecoverRebuildRequest
+
+        return self._operation(
+            "rebuild_recover",
+            "POST",
+            "internal/v1/index/rebuilds/recover",
+            payload=RecoverRebuildRequest(
+                operation_id=operation_id,
+                expected_active_generation=active_generation,
+                failed_administrator_fenced=True,
+            ),
+            response_model=RebuildLockResponse,
+        )

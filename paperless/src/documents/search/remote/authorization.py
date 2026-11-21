@@ -98,6 +98,7 @@ def validate_search_response(
     response: SearchResponse,
     *,
     documents: QuerySet[Document] | None = None,
+    allow_lower_bound: bool = False,
 ) -> SearchResponse:
     """Reject the entire response when access changed, including off-page IDs.
 
@@ -127,7 +128,8 @@ def validate_search_response(
     pagination = response.pagination
     remaining = max(0, pagination.total - (pagination.page - 1) * pagination.page_size)
     if (
-        not authorized.issubset(current.allowed_document_ids)
+        (response.pagination.total_relation != "eq" and not allow_lower_bound)
+        or authorized != set(current.allowed_document_ids)
         or not set(result_ids).issubset(authorized)
         or len(result_ids) != len(set(result_ids))
         or response.pagination.total > len(authorized)
@@ -150,4 +152,9 @@ def search_documents_for_user(
     """Integration entry point for PAPERLESS-06, independent of public views."""
     scope = SearchAuthorizationScopeResolver().resolve(user)
     response = client.search_documents(query, scope=scope, request_id=request_id)
-    return validate_search_response(user, scope, response)
+    return validate_search_response(
+        user,
+        scope,
+        response,
+        allow_lower_bound=query.strategy == "hybrid",
+    )

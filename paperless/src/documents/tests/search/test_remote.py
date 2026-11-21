@@ -41,6 +41,7 @@ from documents.search.remote.exceptions import SearchVersionConflictError
 from documents.search.remote.schemas import SearchFilters
 from paperless.network import PinnedHostHTTPTransport
 from paperless.network import create_pinned_httpx_client
+from paperless_testing.search_contract import completed_receipt
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -80,14 +81,15 @@ def client(
 @pytest.fixture
 def document() -> DocumentPayload:
     return DocumentPayload(
-        document_id=51,
-        version=3,
+        source_version=3,
         title="Relatório",
         content="sensitive OCR text",
-        created=dt.date(2026, 6, 7),
-        modified=dt.datetime(2026, 11, 17, 9, 30, tzinfo=dt.UTC),
-        correspondent=None,
-        tags=["busca", "arquitetura"],
+        created_at=dt.datetime(2026, 6, 7, tzinfo=dt.UTC),
+        modified_at=dt.datetime(2026, 11, 17, 9, 30, tzinfo=dt.UTC),
+        correspondent_id=None,
+        document_type_id=None,
+        owner_id=42,
+        tag_ids=[2, 9],
     )
 
 
@@ -228,9 +230,9 @@ print('initialized')
             SearchClient(SearchServiceConfig()) as instance,
         ):
             with pytest.raises(ExternalIndexingDisabledError):
-                instance.upsert_document(document)
+                instance.upsert_document(51, document)
             with pytest.raises(ExternalIndexingDisabledError):
-                instance.delete_document(51)
+                instance.delete_document(51, source_version=3)
             session.assert_not_called()
 
     def test_query_requires_credential_even_with_writes_disabled(
@@ -266,35 +268,36 @@ class TestUpsert:
         payload: object,
     ) -> None:
         with pytest.raises(SearchContractError):
-            client.upsert_document(payload)
+            client.upsert_document(51, payload)
         assert httpx_mock.get_requests() == []
 
+    @pytest.mark.parametrize("status", [201, 202, 204, 205])
     def test_unexpected_success_status(
-        self,
-        client: SearchClient,
-        document: DocumentPayload,
-        httpx_mock: HTTPXMock,
-    ) -> None:
-        httpx_mock.add_response(status_code=205)
-        with pytest.raises(SearchResponseError) as failure:
-            client.upsert_document(document)
-        assert failure.value.status_code == 205
-
-    @pytest.mark.parametrize("status", [200, 201, 202, 204])
-    def test_contract(
         self,
         client: SearchClient,
         document: DocumentPayload,
         httpx_mock: HTTPXMock,
         status: int,
     ) -> None:
-        body = b"" if status == 204 else b'{"document_id":51,"version":3}'
+        httpx_mock.add_response(status_code=status)
+        with pytest.raises(SearchResponseError) as failure:
+            client.upsert_document(51, document)
+        assert failure.value.status_code == status
+
+    def test_contract(
+        self,
+        client: SearchClient,
+        document: DocumentPayload,
+        httpx_mock: HTTPXMock,
+    ) -> None:
+        status = 200
+        body = json.dumps(completed_receipt(51, document)).encode()
         httpx_mock.add_response(
             status_code=status,
             content=body,
             headers={"X-Request-ID": REQUEST_ID},
         )
-        result = client.upsert_document(document, request_id=REQUEST_ID)
+        result = client.upsert_document(51, document, request_id=REQUEST_ID)
         request = httpx_mock.get_request()
         assert request.method == "PUT"
         assert (
@@ -306,19 +309,19 @@ class TestUpsert:
         assert request.headers["Content-Type"] == "application/json"
         assert "Cookie" not in request.headers
         assert json.loads(request.content) == {
-            "document_id": 51,
-            "version": 3,
+            "source_version": 3,
             "title": "Relatório",
             "content": "sensitive OCR text",
-            "created": "2026-06-07",
-            "modified": "2026-11-17T09:30:00Z",
-            "correspondent": None,
-            "document_type": None,
-            "tags": ["busca", "arquitetura"],
+            "created_at": "2026-06-07T00:00:00Z",
+            "modified_at": "2026-11-17T09:30:00Z",
+            "correspondent_id": None,
+            "document_type_id": None,
+            "tag_ids": [2, 9],
+            "owner_id": 42,
         }
         assert result.document_id == 51
-        assert result.version == 3
-        assert result.status == ("accepted" if status == 202 else "completed")
+        assert result.source_version == 3
+        assert result.status == "completed"
         assert result.status_code == status
         assert result.request_id == REQUEST_ID
 
@@ -342,7 +345,7 @@ class TestUpsert:
     ) -> None:
         httpx_mock.add_response(content=body)
         with pytest.raises(SearchResponseError):
-            client.upsert_document(document)
+            client.upsert_document(51, document)
 
     def test_serialization_failure_sends_nothing(
         self,
@@ -352,40 +355,28 @@ class TestUpsert:
     ) -> None:
         invalid = document.model_copy(update={"content": object()})
         with pytest.raises(SearchContractError):
-            client.upsert_document(invalid)
+            client.upsert_document(51, invalid)
         assert httpx_mock.get_requests() == []
 
     def test_naive_datetime_is_rejected(self, document: DocumentPayload) -> None:
         with pytest.raises(ValidationError):
             DocumentPayload(
-                **{**document.model_dump(), "modified": dt.datetime(2026, 1, 1)},
+                **{**document.model_dump(), "modified_at": dt.datetime(2026, 1, 1)},
             )
 
 
 class TestDelete:
-    @pytest.mark.parametrize("status", [200, 202, 204])
-    @pytest.mark.parametrize("version", [None, 3])
-    def test_contract(
-        self,
-        client: SearchClient,
-        httpx_mock: HTTPXMock,
-        status: int,
-        version: int | None,
-    ) -> None:
-        body = (
-            b""
-            if status == 204
-            else json.dumps({"document_id": 51, "version": version}).encode()
-        )
-        httpx_mock.add_response(status_code=status, content=body)
-        result = client.delete_document(51, version=version)
+    def test_contract(self, client: SearchClient, httpx_mock: HTTPXMock) -> None:
+        httpx_mock.add_response(status_code=204)
+        result = client.delete_document(51, source_version=3)
         request = httpx_mock.get_request()
         assert request.method == "DELETE"
         assert request.url.path == "/prefix/internal/v1/index/documents/51"
         assert request.headers["Authorization"] == "Bearer test-service-token"
         assert request.content == b""
-        assert dict(request.url.params) == ({"version": "3"} if version else {})
-        assert result.status == ("accepted" if status == 202 else "completed")
+        assert dict(request.url.params) == {"source_version": "3"}
+        assert result.source_version == 3
+        assert result.status == "completed"
 
     def test_repeated_delete_uses_remote_result(
         self,
@@ -394,21 +385,21 @@ class TestDelete:
     ) -> None:
         httpx_mock.add_response(status_code=204)
         httpx_mock.add_response(status_code=404)
-        assert client.delete_document(51).status == "completed"
+        assert client.delete_document(51, source_version=3).status == "completed"
         with pytest.raises(SearchNotFoundError) as failure:
-            client.delete_document(51)
+            client.delete_document(51, source_version=3)
         assert failure.value.status_code == 404
         assert not failure.value.retryable
 
     @pytest.mark.parametrize("document_id", [0, -1, True, "../51"])
     def test_invalid_id(self, client: SearchClient, document_id: object) -> None:
         with pytest.raises(SearchContractError):
-            client.delete_document(document_id)
+            client.delete_document(document_id, source_version=3)
 
-    @pytest.mark.parametrize("version", [0, -1, True, "3"])
+    @pytest.mark.parametrize("version", [None, 0, -1, True, "3", 2**63])
     def test_invalid_version(self, client: SearchClient, version: object) -> None:
         with pytest.raises(SearchContractError):
-            client.delete_document(51, version=version)
+            client.delete_document(51, source_version=version)
 
     def test_no_content_response_with_body_is_rejected(
         self,
@@ -417,7 +408,7 @@ class TestDelete:
     ) -> None:
         httpx_mock.add_response(status_code=204, content=b"unexpected")
         with pytest.raises(SearchResponseError):
-            client.delete_document(51)
+            client.delete_document(51, source_version=3)
 
 
 class TestSearch:
@@ -566,7 +557,7 @@ class TestSearch:
             == 2
         )
         with pytest.raises(ExternalIndexingDisabledError):
-            client.delete_document(51)
+            client.delete_document(51, source_version=3)
 
 
 class TestResilience:
@@ -586,12 +577,12 @@ class TestResilience:
             headers={"X-Request-ID": REQUEST_ID},
         )
         if status == 204:
-            assert client.delete_document(51).request_id is None
+            assert client.delete_document(51, source_version=3).request_id is None
         else:
             with pytest.raises(
                 (SearchAuthenticationError, SearchResponseError),
             ) as failure:
-                client.delete_document(51)
+                client.delete_document(51, source_version=3)
             assert failure.value.request_id is None
         assert REQUEST_ID not in caplog.text
 
@@ -635,8 +626,8 @@ class TestResilience:
             },
         )
         calls = {
-            "upsert": lambda: client.upsert_document(document),
-            "delete": lambda: client.delete_document(51),
+            "upsert": lambda: client.upsert_document(51, document),
+            "delete": lambda: client.delete_document(51, source_version=3),
             "search": lambda: client.search_documents(
                 query,
                 scope=search_scope(52, 51),
@@ -658,7 +649,7 @@ class TestResilience:
             (httpx.ConnectTimeout, SearchTimeoutError, True),
             (httpx.ReadTimeout, SearchTimeoutError, True),
             (httpx.PoolTimeout, SearchTimeoutError, True),
-            (httpx.RemoteProtocolError, SearchRemoteError, False),
+            (httpx.RemoteProtocolError, SearchConnectionError, True),
         ],
     )
     def test_transport_errors(
@@ -673,7 +664,7 @@ class TestResilience:
     ) -> None:
         httpx_mock.add_exception(transport_error("sensitive provider detail"))
         with pytest.raises(error_type) as failure:
-            client.upsert_document(document)
+            client.upsert_document(51, document)
         assert failure.value.retryable is retryable
         assert "sensitive" not in str(failure.value)
         assert failure.value.__suppress_context__
@@ -705,7 +696,7 @@ class TestResilience:
             headers={"X-Request-ID": "test-service-token"},
         )
         with pytest.raises(SearchAuthenticationError) as failure:
-            client.upsert_document(document)
+            client.upsert_document(51, document)
         output = caplog.text + str(failure.value) + repr(document) + str(document)
         assert "test-service-token" not in output
         assert "sensitive OCR text" not in output
@@ -719,7 +710,11 @@ class TestResilience:
         httpx_mock: HTTPXMock,
     ) -> None:
         with pytest.raises(SearchContractError):
-            client.delete_document(51, request_id="invalid\r\nHeader: value")
+            client.delete_document(
+                51,
+                source_version=3,
+                request_id="invalid\r\nHeader: value",
+            )
         assert httpx_mock.get_requests() == []
 
 
@@ -735,9 +730,9 @@ class TestLifecycle:
             "documents.search.remote.client.create_pinned_httpx_client",
             wraps=create_pinned_httpx_client,
         ) as factory:
-            client.delete_document(51)
+            client.delete_document(51, source_version=3)
             session = client._session
-            client.delete_document(52)
+            client.delete_document(52, source_version=3)
         factory.assert_called_once()
         assert session is client._session
         assert session.timeout.connect == 5.0
@@ -755,10 +750,10 @@ class TestLifecycle:
     ) -> None:
         httpx_mock.add_response(status_code=204)
         httpx_mock.add_response(status_code=204)
-        client.delete_document(51)
+        client.delete_document(51, source_version=3)
         parent_session = client._session
         with mock.patch("documents.search.remote.client.os.getpid", return_value=-1):
-            client.delete_document(52)
+            client.delete_document(52, source_version=3)
         assert parent_session.is_closed
         assert client._session is not parent_session
 
@@ -766,4 +761,8 @@ class TestLifecycle:
 def test_search_response_uses_search02_contract() -> None:
     result = SearchResponse.model_validate_json(json.dumps(search_page()))
     assert json.loads(result.model_dump_json()) == search_page()
-    assert set(type(result).model_fields) == {"results", "pagination"}
+    assert set(type(result).model_fields) == {
+        "results",
+        "pagination",
+        "index_generation",
+    }

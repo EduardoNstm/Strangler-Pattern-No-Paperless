@@ -51,7 +51,7 @@ def test_upload_processing_search_delete_restore(page, runtime, clean_mutations)
     )
     assert task["status"].upper() == "SUCCESS", "UPLOAD_CONSUMER_FAILED"
     document_id = (task.get("result_data") or {}).get("document_id") or task.get(
-        "related_document"
+        "related_document",
     )
     assert document_id, "UPLOAD_PROCESSING_TIMEOUT"
     runtime("synchronize", id=int(document_id))
@@ -98,7 +98,7 @@ def test_upload_processing_search_delete_restore(page, runtime, clean_mutations)
     with page.expect_response(
         lambda response: (
             "/api/trash/" in response.url and response.request.method == "POST"
-        )
+        ),
     ) as pending:
         row.get_by_role("button", name="Restore", exact=True).click()
     assert pending.value.status == 200

@@ -151,18 +151,21 @@ def inspect_http():
                 "PUT",
                 "/internal/v1/index/documents/1",
                 {
-                    "document_id": 1,
-                    "version": 1,
+                    "source_version": 1,
                     "title": "test01probe",
                     "content": "",
-                    "created": "2026-06-15",
-                    "modified": "2026-06-15T00:00:00Z",
-                    "correspondent": None,
-                    "document_type": None,
-                    "tags": [],
+                    "created_at": "2026-06-15T00:00:00Z",
+                    "modified_at": "2026-06-15T00:00:00Z",
+                    "correspondent_id": None,
+                    "document_type_id": None,
+                    "tag_ids": [],
+                    "owner_id": None,
                 },
             ),
-            "acl_delete": request("DELETE", "/internal/v1/index/documents/1?version=1"),
+            "acl_delete": request(
+                "DELETE",
+                "/internal/v1/index/documents/1?source_version=1",
+            ),
         }
     finally:
         process.terminate()

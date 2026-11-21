@@ -92,9 +92,10 @@ def idempotency_and_stale_event(client, user):
     old_payload = document_to_search_payload(document, state.source_version)
     with SearchClient() as remote:
         for _ in range(2):
-            result = remote.upsert_document(old_payload)
+            result = remote.upsert_document(document.pk, old_payload)
             rt.check(
-                result.status == "completed" and result.version == state.source_version,
+                result.status == "completed"
+                and result.source_version == state.source_version,
                 "IDEMPOTENT_UPSERT_NOT_CONFIRMED",
             )
     # Replay through the real registered task and broker, never eager apply().
@@ -119,7 +120,7 @@ def idempotency_and_stale_event(client, user):
     with SearchClient() as remote:
         rejected = False
         try:
-            remote.upsert_document(old_payload)
+            remote.upsert_document(document.pk, old_payload)
         except SearchVersionConflictError:
             rejected = True
         rt.check(rejected, "OLD_UPSERT_ACCEPTED_AFTER_UPDATE")
@@ -131,10 +132,10 @@ def idempotency_and_stale_event(client, user):
     )
     with SearchClient() as remote:
         for _ in range(2):
-            remote.delete_document(document.pk, version=tombstone.source_version)
+            remote.delete_document(document.pk, source_version=tombstone.source_version)
         rejected = False
         try:
-            remote.upsert_document(old_payload)
+            remote.upsert_document(document.pk, old_payload)
         except SearchVersionConflictError:
             rejected = True
         rt.check(rejected, "STALE_EVENT_RESURRECTED_DELETION")

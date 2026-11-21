@@ -1,49 +1,76 @@
-# The team's OCR Compose is a standalone base with a service named paperless.
-# From the repository root:
-# docker compose --env-file .env.ocr-poc --env-file .env.search-integration \
-#   -f docker/compose/docker-compose.ocr-poc-integration.yml \
-#   -f docker/compose/docker-compose.search-integration.yml config --quiet
-# Use the same arguments for build, up, restart and down.
-# All relative paths resolve from docker/compose, the first -f directory.
-# SEARCH-01 is a health-only scaffold. Backend persistence and service-side M2M
-# configuration depend on the real SEARCH-03/07 image and configuration contract.
+# First file: docker-compose.ocr-poc-integration.yml. Relative paths resolve
+# from that file's docker/compose directory, including OCR_REPO/SEARCH_REPO.
+# HTTP is for this isolated development network. Add search-tls.yml for TLS/auth.
 services:
   paperless:
-    # The inherited build copies this checkout, including PAPERLESS-08, and
-    # installs the OCR ACL. Rebuild after changing the Paperless source revision.
+    depends_on:
+      search-service:
+        condition: service_healthy
     environment:
       PAPERLESS_SEARCH_SERVICE_URL: http://search-service:8000
-      PAPERLESS_SEARCH_SERVICE_TOKEN: ${PAPERLESS_SEARCH_SERVICE_TOKEN:-}
+      PAPERLESS_SEARCH_SERVICE_TOKEN: ${PAPERLESS_SEARCH_SERVICE_TOKEN:?Set a private SEARCH M2M token distinct from OCR}
       PAPERLESS_SEARCH_SERVICE_CONNECT_TIMEOUT: ${PAPERLESS_SEARCH_SERVICE_CONNECT_TIMEOUT:-5}
       PAPERLESS_SEARCH_SERVICE_TIMEOUT: ${PAPERLESS_SEARCH_SERVICE_TIMEOUT:-30}
+      PAPERLESS_SEARCH_RECONCILE_TASK_CRON: ${PAPERLESS_SEARCH_RECONCILE_TASK_CRON:-* * * * *}
+      PAPERLESS_SEARCH_TASK_WORKERS: ${PAPERLESS_SEARCH_TASK_WORKERS:-1}
+      PAPERLESS_SEARCH_SYNC_MAX_ATTEMPTS: ${PAPERLESS_SEARCH_SYNC_MAX_ATTEMPTS:-6}
+      PAPERLESS_SEARCH_SYNC_BATCH_SIZE: ${PAPERLESS_SEARCH_SYNC_BATCH_SIZE:-100}
+      PAPERLESS_SEARCH_SYNC_DELIVERY_LEASE_SECONDS: ${PAPERLESS_SEARCH_SYNC_DELIVERY_LEASE_SECONDS:-120}
+      PAPERLESS_SEARCH_EXPECTED_GENERATION: ${PAPERLESS_SEARCH_EXPECTED_GENERATION:-}
+      PAPERLESS_SEARCH_READINESS_TTL_SECONDS: ${PAPERLESS_SEARCH_READINESS_TTL_SECONDS:-60}
+      PAPERLESS_SEARCH_RECONCILIATION_MAX_AGE_SECONDS: ${PAPERLESS_SEARCH_RECONCILIATION_MAX_AGE_SECONDS:-900}
+      PAPERLESS_SEARCH_AI_STRATEGY: ${PAPERLESS_SEARCH_AI_STRATEGY:-lexical}
+      PAPERLESS_SEARCH_LANGUAGE: ${PAPERLESS_SEARCH_LANGUAGE:-pt}
+      PAPERLESS_SEARCH_INTERNAL_USER_ID: ${PAPERLESS_SEARCH_INTERNAL_USER_ID:-0}
+      # Query cutover still requires Paperless reconciliation gates.
       PAPERLESS_SEARCH_MODE: ${PAPERLESS_SEARCH_MODE:-legacy}
-      PAPERLESS_SEARCH_EXTERNAL_INDEXING_ENABLED: ${PAPERLESS_SEARCH_EXTERNAL_INDEXING_ENABLED:-false}
+      PAPERLESS_SEARCH_EXTERNAL_INDEXING_ENABLED: ${PAPERLESS_SEARCH_EXTERNAL_INDEXING_ENABLED:-true}
       PAPERLESS_SEARCH_LEGACY_INDEX_WRITES_ENABLED: ${PAPERLESS_SEARCH_LEGACY_INDEX_WRITES_ENABLED:-true}
       PAPERLESS_SEARCH_SHADOW_COMPARISON_ENABLED: ${PAPERLESS_SEARCH_SHADOW_COMPARISON_ENABLED:-true}
       PAPERLESS_SEARCH_SHADOW_SAMPLE_RATE: ${PAPERLESS_SEARCH_SHADOW_SAMPLE_RATE:-0.1}
       PAPERLESS_SEARCH_SHADOW_TIMEOUT: ${PAPERLESS_SEARCH_SHADOW_TIMEOUT:-0.5}
       PAPERLESS_SEARCH_SHADOW_CONNECT_TIMEOUT: ${PAPERLESS_SEARCH_SHADOW_CONNECT_TIMEOUT:-0.2}
-    # Startup dependencies stay defined by the OCR base.
 
   search-service:
-    image: ${SEARCH_SERVICE_IMAGE:-search-service:search-01}
-    pull_policy: missing
+    image: ${SEARCH_SERVICE_IMAGE:?Set SEARCH_SERVICE_IMAGE to a revision-tagged image or digest}
+    command: ["python", "/operational/search_bootstrap.py"]
+    volumes:
+      - ../search_bootstrap.py:/operational/search_bootstrap.py:ro
     restart: unless-stopped
+    depends_on:
+      search-backend:
+        condition: service_healthy
     environment:
       SEARCH_HOST: 0.0.0.0
       SEARCH_PORT: "8000"
-      SEARCH_ENVIRONMENT: ${SEARCH_ENVIRONMENT:-development}
+      SEARCH_ENVIRONMENT: ${SEARCH_ENVIRONMENT:-production}
       SEARCH_LOG_LEVEL: ${SEARCH_LOG_LEVEL:-INFO}
+      SEARCH_OPENSEARCH_URL: http://search-backend:9200
+      SEARCH_OPENSEARCH_INDEX: ${SEARCH_OPENSEARCH_INDEX:-search-documents-v1}
+      SEARCH_PUBLIC_SEARCH_LANGUAGE: ${PAPERLESS_SEARCH_LANGUAGE:-pt}
+      SEARCH_MIGRATE_SCHEMA: ${SEARCH_MIGRATE_SCHEMA:-true}
+      SEARCH_OPENSEARCH_TIMEOUT_SECONDS: ${SEARCH_OPENSEARCH_TIMEOUT_SECONDS:-10}
+      SEARCH_OPENSEARCH_MAX_RETRIES: ${SEARCH_OPENSEARCH_MAX_RETRIES:-2}
+      SEARCH_READINESS_TIMEOUT_SECONDS: ${SEARCH_READINESS_TIMEOUT_SECONDS:-2}
+      SEARCH_SERVICE_CREDENTIALS: ${SEARCH_SERVICE_CREDENTIALS:?Set the private JSON M2M registry matching the Paperless SEARCH token}
+      OTEL_SDK_DISABLED: "true"
       PYTHONUNBUFFERED: "1"
-    expose:
-      - "8000"
+    cpus: ${SEARCH_CPUS:-1.0}
+    mem_limit: ${SEARCH_MEMORY_LIMIT:-512m}
+    pids_limit: 128
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=64m,uid=10001,gid=10001,mode=0700
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     healthcheck:
-      # Python and urllib are present in the inspected SEARCH image.
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3).close()"]
       interval: 10s
       timeout: 5s
-      start_period: 15s
-      retries: 6
+      start_period: 30s
+      retries: 12
     networks:
       - ocr-poc-integration
     logging:
@@ -52,7 +79,34 @@ services:
         max-size: "10m"
         max-file: "3"
 
-networks:
-  # Shared with Paperless, Celery and OCR in the existing base.
-  ocr-poc-integration:
-    internal: true
+  search-backend:
+    # Version used by the current SEARCH runtime's integration suite.
+    image: ${OPENSEARCH_IMAGE:-opensearchproject/opensearch:3.2.0@sha256:23297b8d8545e129dd58c254ed08d786dc552410ba772983ad2af31048d2f04b}
+    restart: unless-stopped
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      OPENSEARCH_JAVA_OPTS: ${OPENSEARCH_JAVA_OPTS:--Xms512m -Xmx512m}
+    cpus: ${OPENSEARCH_CPUS:-2.0}
+    mem_limit: ${OPENSEARCH_MEMORY_LIMIT:-2g}
+    memswap_limit: ${OPENSEARCH_MEMORY_LIMIT:-2g}
+    pids_limit: 512
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    volumes:
+      - paperless-search-index:/usr/share/opensearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail --silent --show-error 'http://search-backend:9200/_cluster/health?wait_for_status=yellow&timeout=3s' >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 18
+    networks:
+      - ocr-poc-integration
+
+volumes:
+  paperless-search-index:
+    name: ${PAPERLESS_OCR_POC_VOLUME_NAMESPACE:-paperless-ocr-poc-integration-v2}-search-index

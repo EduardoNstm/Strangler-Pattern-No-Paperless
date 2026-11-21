@@ -5,6 +5,7 @@ CASES = {
     "legacy": ("authentication", "legacy_and_backfill_seed"),
     "shadow": ("backfill", "shadow_comparison", "shadow_failure", "shadow_divergence"),
     "external": (
+        "activate_external",
         "upload_text_pdf",
         "ocr_image_pdf",
         "title_and_nonmatch",
@@ -20,5 +21,7 @@ CASES = {
         "http_error",
         "search_restart",
         "worker_restart",
+        "concurrent_uploads",
+        "legacy_search_benchmark",
     ),
 }

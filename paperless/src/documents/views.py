@@ -12,6 +12,7 @@ from datetime import datetime
 from datetime import timedelta
 from http import HTTPStatus
 from pathlib import Path
+from shutil import disk_usage
 from time import mktime
 from time import sleep
 from typing import TYPE_CHECKING
@@ -1329,9 +1330,9 @@ class DocumentViewSet(
             response_data["content"] = content_doc.content
         response = Response(response_data)
 
-        from documents.search import get_backend
+        from documents.signals.handlers import add_to_index
 
-        get_backend().add_or_update(refreshed_doc)
+        add_to_index(self.__class__, refreshed_doc)
 
         document_updated.send(
             sender=self.__class__,
@@ -1360,11 +1361,13 @@ class DocumentViewSet(
         return Response({"results": serializer.data, "selection_data": selection_data})
 
     def destroy(self, request, *args, **kwargs):
-        from documents.search import get_backend
+        from documents.search.legacy import remove_from_index_after_commit
 
-        get_backend().remove(self.get_object().pk)
+        document_id = self.get_object().pk
         try:
-            return super().destroy(request, *args, **kwargs)
+            response = super().destroy(request, *args, **kwargs)
+            remove_from_index_after_commit([document_id])
+            return response
         except Exception as e:
             if "Data too long for column" in str(e):
                 logger.warning(
@@ -1919,9 +1922,9 @@ class DocumentViewSet(
                 doc.modified = timezone.now()
                 doc.save(update_fields=["modified"])
 
-                from documents.search import get_backend
+                from documents.signals.handlers import add_to_index
 
-                get_backend().add_or_update(doc)
+                add_to_index(self.__class__, doc)
 
                 notes = serializer.to_representation(doc).get("notes")
 
@@ -1963,9 +1966,9 @@ class DocumentViewSet(
             doc.modified = timezone.now()
             doc.save(update_fields=["modified"])
 
-            from documents.search import get_backend
+            from documents.signals.handlers import add_to_index
 
-            get_backend().add_or_update(doc)
+            add_to_index(self.__class__, doc)
 
             notes = serializer.to_representation(doc).get("notes")
 
@@ -2289,15 +2292,15 @@ class DocumentViewSet(
                 "Cannot delete the root/original version. Delete the document instead.",
             )
 
-        from documents.search import get_backend
+        from documents.search.legacy import remove_from_index_after_commit
+        from documents.signals.handlers import add_to_index
 
-        _backend = get_backend()
-        _backend.remove(version_doc.pk)
         version_doc_id = version_doc.id
         version_doc.delete()
+        remove_from_index_after_commit([version_doc_id])
         root_doc.modified = timezone.now()
         Document.objects.filter(pk=root_doc.pk).update(modified=root_doc.modified)
-        _backend.add_or_update(root_doc)
+        add_to_index(self.__class__, root_doc)
         if settings.AUDIT_LOG_ENABLED:
             actor = (
                 request.user if request.user and request.user.is_authenticated else None
@@ -2466,6 +2469,7 @@ class ChatStreamingView(GenericAPIView[Any]):
                 documents=documents,
                 unrestricted=unrestricted,
                 output_language=output_language,
+                user=request.user,
             ),
             content_type="text/event-stream",
         )
@@ -2602,18 +2606,24 @@ class UnifiedSearchViewSet(DocumentViewSet):
             context = BulkPermissionMixin.get_serializer_context(self)
             context["documents"] = documents
             serializer = self.get_serializer(
-                document_search_hits(response),
+                document_search_hits(response)
+                if self._is_search_request()
+                else [documents[pk] for pk in ids],
                 many=True,
                 context=context,
             )
             public_response = self.get_paginated_response(serializer.data)
-            public_response.data["corrected_query"] = None
+            if self._is_search_request():
+                public_response.data["corrected_query"] = None
             if include_selection:
                 public_response.data["selection_data"] = (
                     self._get_selection_data_for_queryset(
                         plan.documents.filter(pk__in=result.all_ids),
                     )
                 )
+            validate_search_response(
+                request.user, result.scope, response, documents=plan.documents,
+            )
             return public_response
         except SearchServiceError as error:
             raise search_api_error(error) from None
@@ -2621,10 +2631,21 @@ class UnifiedSearchViewSet(DocumentViewSet):
     def list(self, request, *args, **kwargs):
         from documents.search.remote.documents import DOCUMENT_TEXT_FILTERS
         from documents.search.routing import SearchRoutingService
+        from documents.search.routing import uses_external_search
         from documents.search.shadow import compare_document_response
         from documents.search.shadow import unsupported_comparison
 
         if not self._is_search_request():
+            if uses_external_search():
+                return SearchRoutingService().execute(
+                    consumer="document_list",
+                    legacy=lambda: super(UnifiedSearchViewSet, self).list(request),
+                    external=lambda: self._list_external_search(request),
+                    shadow=lambda response, request_id: compare_document_response(
+                        request, self, response, request_id,
+                    ),
+                    request_id=request.headers.get("X-Request-ID"),
+                )
             if any(request.query_params.get(name) for name in DOCUMENT_TEXT_FILTERS):
                 return SearchRoutingService().execute(
                     consumer="document_text_filters",
@@ -3938,15 +3959,17 @@ class SearchAutoCompleteView(GenericAPIView[Any]):
             limit = 10
 
         from documents.search import get_backend
-        from documents.search.remote.documents import unsupported_document_search
+        from documents.search.remote.consumers import autocomplete
         from documents.search.routing import SearchRoutingService
-        from documents.search.shadow import unsupported_comparison
+        from documents.search.shadow import compare_autocomplete
 
         return SearchRoutingService().execute(
             consumer="autocomplete",
             legacy=lambda: Response(get_backend().autocomplete(term, limit, user)),
-            external=lambda: unsupported_document_search("autocomplete"),
-            shadow=unsupported_comparison,
+            external=lambda: Response(autocomplete(user, term, limit)),
+            shadow=lambda response, request_id: compare_autocomplete(
+                user, term, limit, response, request_id,
+            ),
             request_id=request.headers.get("X-Request-ID"),
         )
 
@@ -4024,11 +4047,25 @@ class GlobalSearchView(PassUserMixin):
                 ),
             )
             if db_only:
+                from documents.search.routing import uses_external_search
+
+                if uses_external_search():
+                    from documents.search.cutover import ensure_external_ready
+
+                    ensure_external_ready()
+                    raise ValidationError(
+                        {
+                            "db_only": [
+                                "The SEARCH contract cannot preserve whole-title substring filtering.",
+                            ],
+                        },
+                        code="unsupported_search_filter",
+                    )
                 docs = all_docs.filter(title__icontains=query)[:OBJECT_LIMIT]
             else:
-                from documents.search.remote.documents import translate_document_query
+                from documents.search.remote.consumers import global_documents
                 from documents.search.routing import SearchRoutingService
-                from documents.search.shadow import unsupported_comparison
+                from documents.search.shadow import compare_global_documents
 
                 def legacy_documents():
                     user = None if request.user.is_superuser else request.user
@@ -4048,8 +4085,12 @@ class GlobalSearchView(PassUserMixin):
                 docs = SearchRoutingService().execute(
                     consumer="global_documents",
                     legacy=legacy_documents,
-                    external=lambda: translate_document_query({"text": query}),
-                    shadow=unsupported_comparison,
+                    external=lambda: global_documents(
+                        request.user, query, OBJECT_LIMIT,
+                    ),
+                    shadow=lambda result, request_id: compare_global_documents(
+                        request.user, query, result, OBJECT_LIMIT, request_id,
+                    ),
                     request_id=request.headers.get("X-Request-ID"),
                 )
         saved_views = (
@@ -5607,7 +5648,7 @@ class SystemStatusView(PassUserMixin):
             )
             db_error = "Error connecting to database, check logs for more detail."
 
-        media_stats = os.statvfs(settings.MEDIA_ROOT)
+        media_stats = disk_usage(settings.MEDIA_ROOT)
 
         redis_url = settings._CHANNELS_REDIS_URL
         redis_url_parsed = urlparse(redis_url)
@@ -5661,20 +5702,27 @@ class SystemStatusView(PassUserMixin):
 
         index_error = None
         try:
-            from documents.search import get_backend
+            from documents.search.routing import uses_external_search
 
-            get_backend()  # triggers open/rebuild; raises on error
+            if uses_external_search():
+                from documents.search.status import check_external_search_index
+
+                check_external_search_index()
+                # Local Tantivy mtimes do not describe the remote index.
+                index_last_modified = None
+            else:
+                from documents.search import get_backend
+
+                get_backend()  # triggers open/rebuild; raises on error
+                index_dir = settings.INDEX_DIR
+                mtimes = [p.stat().st_mtime for p in index_dir.iterdir() if p.is_file()]
+                index_last_modified = (
+                    make_aware(datetime.fromtimestamp(max(mtimes))) if mtimes else None
+                )
             index_status = "OK"
-            # Use the most-recently modified file in the index directory as a proxy
-            # for last index write time (Tantivy has no single last_modified() call).
-            index_dir = settings.INDEX_DIR
-            mtimes = [p.stat().st_mtime for p in index_dir.iterdir() if p.is_file()]
-            index_last_modified = (
-                make_aware(datetime.fromtimestamp(max(mtimes))) if mtimes else None
-            )
         except Exception as e:
             index_status = "ERROR"
-            index_error = "Error opening index, check logs for more detail."
+            index_error = "Error checking search index, check logs for more detail."
             logger.exception(
                 f"System status detected a possible problem while opening the index: {e}",
             )
@@ -5786,8 +5834,8 @@ class SystemStatusView(PassUserMixin):
                 "server_os": platform.platform(),
                 "install_type": install_type,
                 "storage": {
-                    "total": media_stats.f_frsize * media_stats.f_blocks,
-                    "available": media_stats.f_frsize * media_stats.f_bavail,
+                    "total": media_stats.total,
+                    "available": media_stats.free,
                 },
                 "database": {
                     "type": db_conn.vendor,
@@ -5884,10 +5932,10 @@ class TrashView(ListModelMixin, PassUserMixin):
             for doc in restored:
                 doc.restore(strict=False)
             if restored:
-                from documents.search import get_backend
+                from documents.signals.handlers import add_to_index
 
-                with get_backend().batch_update() as batch:
-                    batch.add_or_update_ids([doc.pk for doc in restored])
+                for doc in restored:
+                    add_to_index(self.__class__, doc)
         elif action == "empty":
             if doc_ids is None:
                 doc_ids = [doc.id for doc in docs]

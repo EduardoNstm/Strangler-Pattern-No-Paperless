@@ -6,30 +6,38 @@ import logging
 from contextlib import contextmanager
 from contextvars import ContextVar
 from functools import partial
-from hashlib import sha256
 from typing import TYPE_CHECKING
 
 from django.conf import settings
+from django.core.cache import cache
 from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
 
 from documents.models import Document
 from documents.models import SearchSyncState
+from documents.search.remote.checksum import search_payload_hash
 from documents.search.remote.mapper import document_to_search_payload
 from documents.search.remote.mapper import get_search_document
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from documents.search.remote.schemas import DocumentPayload
-
 logger = logging.getLogger("paperless.search.remote")
 _pending: ContextVar[set[int] | None] = ContextVar("search_sync_pending", default=None)
 
 
-def search_payload_hash(payload: DocumentPayload) -> str:
-    return sha256(payload.model_dump_json(exclude={"version"}).encode()).hexdigest()
+def delivery_reset() -> dict[str, object]:
+    """New intent/admin retry invalidates any previous worker's ownership."""
+    return {
+        "attempt_count": 0,
+        "retry_count": 0,
+        "next_retry_at": None,
+        "blocked_reason": "",
+        "delivery_token": None,
+        "delivery_lease_until": None,
+        "last_error": "",
+    }
 
 
 @contextmanager
@@ -70,6 +78,12 @@ def publish_document_search_sync(
 
     if not settings.SEARCH_EXTERNAL_INDEXING_ENABLED:
         return False
+    current = SearchSyncState.objects.filter(
+        document_id=document_id,
+        source_version=version,
+    )
+    if not current.update(publish_attempt_count=F("publish_attempt_count") + 1):
+        return False
     try:
         options = {"kwargs": {"replay": True}} if replay else {}
         sync_document_to_search.apply_async(
@@ -90,10 +104,15 @@ def publish_document_search_sync(
             type(error).__name__,
         )
         return False
+    current.update(last_published_at=timezone.now())
     return True
 
 
 def schedule_document_search_sync(document_id: int, *, publish: bool = True) -> None:
+    if not settings.SEARCH_LEGACY_INDEX_WRITES_ENABLED:
+        from documents.search.legacy import mark_legacy_stale
+
+        mark_legacy_stale()
     if not settings.SEARCH_EXTERNAL_INDEXING_ENABLED:
         return
     pending = _pending.get()
@@ -107,6 +126,15 @@ def schedule_document_search_sync(document_id: int, *, publish: bool = True) -> 
             .values_list("root_document_id", flat=True)
             .first()
         ) or document_id
+        if (
+            root_id != document_id
+            and SearchSyncState.objects.filter(
+                document_id=document_id,
+            ).exists()
+        ):
+            # An existing logical document can become an internal version.
+            # Retain the old ID's tombstone to retire its independent result.
+            schedule_document_search_deletion(document_id, publish=publish)
         # Serialize creation of the unique state row and payload snapshots with
         # the same root-row lock used by the worker, before reading metadata.
         root = (
@@ -123,8 +151,8 @@ def schedule_document_search_sync(document_id: int, *, publish: bool = True) -> 
         document = get_search_document(root_id)
         if document is None:
             return
-        payload = document_to_search_payload(document, version=1)
-        fingerprint = search_payload_hash(payload)
+        payload = document_to_search_payload(document, source_version=1)
+        fingerprint = search_payload_hash(root_id, payload)
         state, created = SearchSyncState.objects.select_for_update().get_or_create(
             document_id=root_id,
             defaults={"payload_hash": fingerprint},
@@ -140,9 +168,10 @@ def schedule_document_search_sync(document_id: int, *, publish: bool = True) -> 
                 desired_operation=SearchSyncState.Operation.UPSERT,
                 payload_hash=fingerprint,
                 updated_at=timezone.now(),
-                last_error="",
+                **delivery_reset(),
             )
             state.refresh_from_db()
+        transaction.on_commit(lambda: cache.delete("search-external-readiness"))
         if publish:
             transaction.on_commit(
                 partial(publish_document_search_sync, root_id, state.source_version),
@@ -159,6 +188,10 @@ def schedule_document_search_deletion(
     Repeated soft/hard deletion hooks reuse the same revision. Only a later
     UPSERT (for example a restore) makes another DELETE revision necessary.
     """
+    if not settings.SEARCH_LEGACY_INDEX_WRITES_ENABLED:
+        from documents.search.legacy import mark_legacy_stale
+
+        mark_legacy_stale()
     if not settings.SEARCH_EXTERNAL_INDEXING_ENABLED:
         return
     with transaction.atomic():
@@ -180,16 +213,18 @@ def schedule_document_search_deletion(
             state.source_version += 1
             state.desired_operation = SearchSyncState.Operation.DELETE
             state.payload_hash = ""
-            state.last_error = ""
+            for field, value in delivery_reset().items():
+                setattr(state, field, value)
             state.save(
                 update_fields=[
                     "source_version",
                     "desired_operation",
                     "payload_hash",
-                    "last_error",
                     "updated_at",
+                    *delivery_reset(),
                 ],
             )
+        transaction.on_commit(lambda: cache.delete("search-external-readiness"))
         if publish:
             transaction.on_commit(
                 partial(
