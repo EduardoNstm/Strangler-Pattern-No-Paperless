@@ -1,5 +1,10 @@
 # Integração OCR isolada
 
+A composição atual com SEARCH/OpenSearch, build/prebuilt, TLS/M2M e o teste
+de persistência após recriação estão em
+[SERVICE-COMPOSITION.md](SERVICE-COMPOSITION.md). O roteiro abaixo continua
+disponível para a composição somente OCR.
+
 Execute os comandos abaixo na raiz do Paperless, com Docker Compose que suporte
 `additional_contexts` (2.17+). Use sempre `--env-file`; o `.env` pessoal não é
 necessário. O backend vem deste checkout e o frontend compilado vem da imagem
@@ -94,7 +99,10 @@ Os prazos iniciais são 120 s por processo do motor, 300 s totais da ACL, 10 s p
 requisição e duas retentativas, com retenção de 600 s. Não representam metas de
 desempenho: o motor executa várias etapas e a ACL também envia, consulta e baixa
 artefatos. O limite inicial de 10 MiB é o mesmo no serviço e na ACL. O OCR tem
-`/tmp` em tmpfs de 512 MiB, configurável, e não monta volumes do Paperless.
+`/tmp` em tmpfs de 512 MiB, configurável, e um volume privado em `/var/lib/ocr`
+para jobs persistentes; não monta volumes do Paperless. O serviço aplica os
+limites configurados de fila, concorrência, retenção, upload, artefatos, texto,
+pixels e prazos, além dos limites de recursos Docker.
 
 Saúde e elegibilidade não comprovam processamento E2E. A TEST-01 fornece dois
 alvos separados. Execute sobre um Compose de testes **já iniciado** com o motor

@@ -1,0 +1,107 @@
+# Standalone, disposable acceptance stack. No OCR checkout or service is needed.
+services:
+  db:
+    image: postgres:16-alpine@sha256:cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685
+    environment:
+      POSTGRES_DB: paperless
+      POSTGRES_USER: paperless
+      POSTGRES_PASSWORD: delivery-test-only
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U paperless -d paperless"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    networks: [delivery]
+  broker:
+    image: redis:7-alpine@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    networks: [delivery]
+  search-backend:
+    image: opensearchproject/opensearch:3.2.0@sha256:23297b8d8545e129dd58c254ed08d786dc552410ba772983ad2af31048d2f04b
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=3s'"]
+      interval: 3s
+      timeout: 5s
+      retries: 60
+    networks: [delivery]
+  search-service:
+    image: ${SEARCH_SERVICE_IMAGE:?Set a revision-tagged SEARCH image implementing contract 1.0}
+    depends_on:
+      search-backend:
+        condition: service_healthy
+    environment:
+      SEARCH_HOST: 0.0.0.0
+      SEARCH_PORT: "8000"
+      SEARCH_ENVIRONMENT: production
+      SEARCH_OPENSEARCH_URL: http://search-backend:9200
+      SEARCH_OPENSEARCH_INDEX: delivery-tests
+      SEARCH_SERVICE_CREDENTIALS: '{"paperless":{"token":"delivery-test-0123456789abcdef0123456789abcdef0123456789abcdef","permissions":["search:read","search:index","search:delete"]}}'
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready', timeout=3).close()"]
+      interval: 3s
+      timeout: 5s
+      retries: 60
+    networks: [delivery]
+  tests:
+    image: ${PAPERLESS_SEARCH_DELIVERY_TEST_IMAGE:-paperless-search-delivery-tests:local}
+    build:
+      context: ../..
+      dockerfile: docker/Dockerfile.search-delivery-tests
+      args:
+        PAPERLESS_TEST_BASE_IMAGE: ${PAPERLESS_TEST_BASE_IMAGE:-ghcr.io/paperless-ngx/paperless-ngx@sha256:cb91bfb468e63025a9d10c01b54c33665113668eee61b490db96de19b860b9c4}
+    depends_on:
+      db:
+        condition: service_healthy
+      broker:
+        condition: service_healthy
+      search-service:
+        condition: service_healthy
+    environment:
+      PYTHONPATH: /suite/src
+      PYTHONPYCACHEPREFIX: /tmp/paperless-pycache
+      DJANGO_SETTINGS_MODULE: paperless_testing.search_delivery_settings
+      SEARCH_DELIVERY_LIVE: "1"
+      SEARCH_INGESTION_REGRESSIONS: ${SEARCH_INGESTION_REGRESSIONS:-0}
+      SEARCH_FILESYSTEM_REGRESSIONS: ${SEARCH_FILESYSTEM_REGRESSIONS:-0}
+      PAPERLESS_SAFE_LOGS_ONLY: "true"
+      SEARCH_DELIVERY_OPENSEARCH_URL: http://search-backend:9200
+      SEARCH_DELIVERY_INDEX: delivery-tests
+      PAPERLESS_DBENGINE: postgresql
+      PAPERLESS_DBHOST: db
+      PAPERLESS_DBNAME: paperless
+      PAPERLESS_DBUSER: paperless
+      PAPERLESS_DBPASS: delivery-test-only
+      PAPERLESS_REDIS: redis://broker:6379/0
+      PAPERLESS_SEARCH_EXTERNAL_INDEXING_ENABLED: "true"
+      PAPERLESS_SEARCH_SERVICE_URL: http://search-service:8000
+      PAPERLESS_SEARCH_SERVICE_TOKEN: delivery-test-0123456789abcdef0123456789abcdef0123456789abcdef
+      PAPERLESS_SECRET_KEY: delivery-test-only
+      PAPERLESS_DISABLE_DBHANDLER: "true"
+      PAPERLESS_CACHE_BACKEND: django.core.cache.backends.locmem.LocMemCache
+      PAPERLESS_CHANNELS_BACKEND: channels.layers.InMemoryChannelLayer
+      PAPERLESS_DATA_DIR: /tmp/paperless/data
+      PAPERLESS_MEDIA_ROOT: /tmp/paperless/media
+      PAPERLESS_LOGGING_DIR: /tmp/paperless/log
+      PAPERLESS_CONSUMPTION_DIR: /tmp/paperless/consume
+    # Source mounts also support --no-build against an existing test runtime.
+    volumes:
+      - ../../src:/suite/src:ro
+      - ../../scripts:/suite/scripts:ro
+      - ../../pyproject.toml:/suite/pyproject.toml:ro
+      - ../../tmp/search-delivery:/reports
+    working_dir: /suite
+    entrypoint: ["python", "scripts/search_delivery_test_entrypoint.py"]
+    command: ["-o", "addopts=", "-o", "cache_dir=/tmp/pytest-cache", "--randomly-seed=0", "src/documents/tests/search/test_remote_delivery_live.py", "-k", "${SEARCH_DELIVERY_TEST_FILTER:-test_}", "--junitxml=/reports/junit.xml", "-q"]
+    networks: [delivery]
+networks:
+  delivery:
+    internal: true

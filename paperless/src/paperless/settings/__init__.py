@@ -90,6 +90,61 @@ ADVANCED_FUZZY_SEARCH_THRESHOLD: float | None = get_float_from_env(
     "PAPERLESS_ADVANCED_FUZZY_SEARCH_THRESHOLD",
 )
 
+# The internal Search Service ACL is opt-in for writes. Connections and credential
+# validation are deferred until a client is constructed in the consuming process.
+SEARCH_EXTERNAL_INDEXING_ENABLED = get_bool_from_env(
+    "PAPERLESS_SEARCH_EXTERNAL_INDEXING_ENABLED",
+    "false",
+)
+# Main document search only. Unsupported public search modes fail explicitly.
+SEARCH_EXTERNAL_QUERY_ENABLED = get_bool_from_env(
+    "PAPERLESS_SEARCH_EXTERNAL_QUERY_ENABLED",
+    "false",
+)
+# The previous query flag is a deprecated alias when SEARCH_MODE is unset.
+SEARCH_MODE = os.getenv("PAPERLESS_SEARCH_MODE")
+if SEARCH_MODE is not None and SEARCH_MODE not in {"legacy", "shadow", "external"}:
+    raise ValueError("PAPERLESS_SEARCH_MODE must be legacy, shadow or external.")
+if SEARCH_EXTERNAL_QUERY_ENABLED and SEARCH_MODE not in {None, "external"}:
+    raise ValueError("Conflicting SEARCH mode and deprecated query flag.")
+SEARCH_LEGACY_INDEX_WRITES_ENABLED = get_bool_from_env(
+    "PAPERLESS_SEARCH_LEGACY_INDEX_WRITES_ENABLED",
+    "true",
+)
+SEARCH_SHADOW_COMPARISON_ENABLED = get_bool_from_env(
+    "PAPERLESS_SEARCH_SHADOW_COMPARISON_ENABLED",
+    "true",
+)
+SEARCH_SHADOW_SAMPLE_RATE = get_float_from_env(
+    "PAPERLESS_SEARCH_SHADOW_SAMPLE_RATE",
+    0.1,
+)
+SEARCH_SHADOW_TIMEOUT = get_float_from_env("PAPERLESS_SEARCH_SHADOW_TIMEOUT", 0.5)
+SEARCH_SHADOW_CONNECT_TIMEOUT = get_float_from_env(
+    "PAPERLESS_SEARCH_SHADOW_CONNECT_TIMEOUT",
+    0.2,
+)
+if not 0 <= SEARCH_SHADOW_SAMPLE_RATE <= 1:
+    raise ValueError("PAPERLESS_SEARCH_SHADOW_SAMPLE_RATE must be between 0 and 1.")
+if not 0 < SEARCH_SHADOW_TIMEOUT <= 2 or not 0 < SEARCH_SHADOW_CONNECT_TIMEOUT <= 2:
+    raise ValueError("SEARCH shadow timeouts must be positive and at most 2 seconds.")
+SEARCH_SERVICE_URL = os.getenv("PAPERLESS_SEARCH_SERVICE_URL", "")
+SEARCH_SERVICE_TOKEN = os.getenv("PAPERLESS_SEARCH_SERVICE_TOKEN", "")
+SEARCH_SERVICE_TIMEOUT = get_float_from_env("PAPERLESS_SEARCH_SERVICE_TIMEOUT", 30.0)
+SEARCH_SERVICE_CONNECT_TIMEOUT = get_float_from_env(
+    "PAPERLESS_SEARCH_SERVICE_CONNECT_TIMEOUT",
+    5.0,
+)
+SEARCH_SYNC_BATCH_SIZE = get_int_from_env("PAPERLESS_SEARCH_SYNC_BATCH_SIZE", 100)
+SEARCH_SYNC_MAX_BATCH_SIZE = get_int_from_env(
+    "PAPERLESS_SEARCH_SYNC_MAX_BATCH_SIZE",
+    1000,
+)
+SEARCH_SYNC_DELIVERY_LEASE_SECONDS = get_int_from_env(
+    "PAPERLESS_SEARCH_SYNC_DELIVERY_LEASE_SECONDS",
+    120,
+)
+
 MODEL_FILE = get_path_from_env(
     "PAPERLESS_MODEL_FILE",
     DATA_DIR / "classification_model.pickle",
@@ -688,6 +743,20 @@ CELERY_RESULT_SERIALIZER = "signed-pickle"
 CELERY_RESULT_EXPIRES = 3600
 CELERY_TIMEZONE = TIME_ZONE
 
+# General workers consume only celery; the SEARCH worker consumes only this
+# queue. Delivery and discovery must not occupy ingestion/admin worker slots.
+CELERY_TASK_DEFAULT_QUEUE = "celery"
+CELERY_TASK_QUEUES = {
+    "celery": {},
+    "search_index_events": {},
+}
+CELERY_TASK_ROUTES = {
+    "documents.tasks.sync_document_to_search": {"queue": "search_index_events"},
+    "documents.tasks.reconcile_search_index": {"queue": "search_index_events"},
+    "documents.tasks.recover_search_index": {"queue": "search_index_events"},
+    "documents.tasks.audit_search_index": {"queue": "search_index_events"},
+}
+
 CELERY_WORKER_HIJACK_ROOT_LOGGER = False
 CELERY_WORKER_CONCURRENCY: Final[int] = get_int_from_env("PAPERLESS_TASK_WORKERS", 1)
 TASK_WORKERS = CELERY_WORKER_CONCURRENCY
@@ -724,6 +793,14 @@ CELERY_ACCEPT_CONTENT = ["application/json", "application/x-signed-pickle"]
 
 # https://docs.celeryq.dev/en/stable/userguide/configuration.html#beat-schedule
 CELERY_BEAT_SCHEDULE = parse_beat_schedule()
+if SEARCH_EXTERNAL_INDEXING_ENABLED:
+    # Independent of the optional full-inventory cron: pending committed intent
+    # must always recover in an integrated deployment.
+    CELERY_BEAT_SCHEDULE["Recover pending external search"] = {
+        "task": "documents.tasks.recover_search_index",
+        "schedule": 30.0,
+        "options": {"queue": "search_index_events", "expires": 30.0},
+    }
 
 # https://docs.celeryq.dev/en/stable/userguide/configuration.html#beat-schedule-filename
 CELERY_BEAT_SCHEDULE_FILENAME = str(DATA_DIR / "celerybeat-schedule.db")
@@ -1269,3 +1346,33 @@ LLM_ALLOW_INTERNAL_ENDPOINTS = get_bool_from_env(
     "true",
 )
 LLM_EXTRA_PARAMS = _get_llm_extra_params()
+
+SEARCH_SYNC_MAX_ATTEMPTS = int(os.getenv("PAPERLESS_SEARCH_SYNC_MAX_ATTEMPTS", "6"))
+SEARCH_READINESS_TTL_SECONDS = int(
+    os.getenv("PAPERLESS_SEARCH_READINESS_TTL_SECONDS", "60"),
+)
+SEARCH_RECONCILIATION_MAX_AGE_SECONDS = int(
+    os.getenv("PAPERLESS_SEARCH_RECONCILIATION_MAX_AGE_SECONDS", "900"),
+)
+if SEARCH_SYNC_MAX_ATTEMPTS < 1:
+    raise ValueError("PAPERLESS_SEARCH_SYNC_MAX_ATTEMPTS must be positive")
+
+SEARCH_EXPECTED_GENERATION = os.getenv("PAPERLESS_SEARCH_EXPECTED_GENERATION", "")
+
+OCR_SHADOW_MODE = get_bool_from_env("PAPERLESS_OCR_SHADOW_MODE", "false")
+OCR_SHADOW_SAMPLE_RATE = float(os.getenv("PAPERLESS_OCR_SHADOW_SAMPLE_RATE", "0.1"))
+OCR_SHADOW_TIMEOUT = float(os.getenv("PAPERLESS_OCR_SHADOW_TIMEOUT", "30"))
+OCR_SHADOW_MAX_BYTES = int(os.getenv("PAPERLESS_OCR_SHADOW_MAX_BYTES", "10485760"))
+OCR_ERROR_POLICY = os.getenv("PAPERLESS_OCR_ERROR_POLICY", "error")
+if OCR_ERROR_POLICY not in {"error", "legacy_fallback"}:
+    raise ValueError("PAPERLESS_OCR_ERROR_POLICY must be error or legacy_fallback")
+if not 0 <= OCR_SHADOW_SAMPLE_RATE <= 1 or not 0 < OCR_SHADOW_TIMEOUT <= 60:
+    raise ValueError("Invalid OCR shadow rate or deadline")
+
+TELEMETRY_OTLP_ENDPOINT = os.getenv("PAPERLESS_TELEMETRY_OTLP_ENDPOINT", "")
+METRICS_TOKEN = os.getenv("PAPERLESS_METRICS_TOKEN", "")
+SAFE_LOGS_ONLY = get_bool_from_env("PAPERLESS_SAFE_LOGS_ONLY", "false")
+MIDDLEWARE.insert(0, "paperless.telemetry.TelemetryMiddleware")
+
+SEARCH_AI_STRATEGY = os.getenv("PAPERLESS_SEARCH_AI_STRATEGY", "lexical")
+SEARCH_INTERNAL_USER_ID = get_int_from_env("PAPERLESS_SEARCH_INTERNAL_USER_ID")

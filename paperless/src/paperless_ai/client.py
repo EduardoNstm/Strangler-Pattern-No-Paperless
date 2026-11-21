@@ -140,7 +140,7 @@ class AIClient:
                     format=DocumentClassifierSchema.model_json_schema(),
                     think=False,
                 )
-            logger.debug("LLM query result: %s", result)
+            logger.debug("LLM response received")
             parsed = DocumentClassifierSchema(**json.loads(result.message.content))
             return model_to_classification_suggestions(
                 parsed,
@@ -167,7 +167,7 @@ class AIClient:
                 result,
                 error_on_no_tool_call=True,
             )
-        logger.debug("LLM query result: %s", tool_calls)
+        logger.debug("LLM tool response received")
         parsed = DocumentClassifierSchema(**tool_calls[0].tool_kwargs)
         return model_to_classification_suggestions(
             parsed,

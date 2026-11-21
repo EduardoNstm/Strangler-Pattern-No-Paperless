@@ -1,5 +1,7 @@
-ARG PAPERLESS_BASE_IMAGE=ghcr.io/paperless-ngx/paperless-ngx:3.3.1
+ARG PAPERLESS_BASE_IMAGE=ghcr.io/paperless-ngx/paperless-ngx@sha256:cb91bfb468e63025a9d10c01b54c33665113668eee61b490db96de19b860b9c4
 FROM ${PAPERLESS_BASE_IMAGE}
+ARG PAPERLESS_REVISION=unknown
+LABEL org.opencontainers.image.revision=${PAPERLESS_REVISION}
 
 # Startup checks and the legacy route still require the configured languages.
 # Install them at build time: the integration network has no external egress.
@@ -9,14 +11,31 @@ RUN apt-get update \
 
 # The prebuilt image supplies the runtime and compiled frontend; backend Python
 # modules are replaced with this checkout for isolated integration validation.
+# Remove obsolete Python modules/migrations from the runtime artifact while
+# retaining exactly its immutable, compiled frontend.
+RUN mv /usr/src/paperless/src/documents/static/frontend /opt/paperless-frontend \
+    && rm -rf /usr/src/paperless/src \
+    && mkdir -p /usr/src/paperless/src/documents/static \
+    && mv /opt/paperless-frontend /usr/src/paperless/src/documents/static/frontend
 COPY --chown=1000:1000 src/ /usr/src/paperless/src/
+COPY docker/rootfs/etc/s6-overlay/s6-rc.d/svc-worker/run /etc/s6-overlay/s6-rc.d/svc-worker/run
+COPY docker/rootfs/etc/s6-overlay/s6-rc.d/svc-search-worker/ /etc/s6-overlay/s6-rc.d/svc-search-worker/
+COPY docker/rootfs/etc/s6-overlay/s6-rc.d/user/contents.d/svc-search-worker /etc/s6-overlay/s6-rc.d/user/contents.d/svc-search-worker
+COPY docker/rootfs/etc/s6-overlay/s6-rc.d/svc-ocr-shadow-worker/ /etc/s6-overlay/s6-rc.d/svc-ocr-shadow-worker/
+COPY docker/rootfs/etc/s6-overlay/s6-rc.d/user/contents.d/svc-ocr-shadow-worker /etc/s6-overlay/s6-rc.d/user/contents.d/svc-ocr-shadow-worker
+RUN chmod +x /etc/s6-overlay/s6-rc.d/svc-ocr-shadow-worker/run /etc/s6-overlay/s6-rc.d/svc-worker/run /etc/s6-overlay/s6-rc.d/svc-search-worker/run
 
 # The ACL distribution is supplied as a separate Docker build context from
 # the independent OCR checkout; Paperless source remains the integration host.
 COPY --from=ocr_acl /pyproject.toml /tmp/paperless-ocr-acl/pyproject.toml
-COPY --from=ocr_acl /src/paperless_ocr_acl/*.py /tmp/paperless-ocr-acl/src/paperless_ocr_acl/
+# Explicit paths avoid scanning unrelated Windows-protected test caches when
+# BuildKit resolves a wildcard in the named context.
+COPY --from=ocr_acl /src/paperless_ocr_acl/__init__.py /src/paperless_ocr_acl/parser.py /src/paperless_ocr_acl/client.py /src/paperless_ocr_acl/comparison.py /src/paperless_ocr_acl/errors.py /src/paperless_ocr_acl/circuit.py /tmp/paperless-ocr-acl/src/paperless_ocr_acl/
 RUN python3 -m pip install --no-cache-dir --no-deps /tmp/paperless-ocr-acl \
     && rm -rf /tmp/paperless-ocr-acl
+
+# Check dependencies without initializing Django or contacting runtime services.
+RUN python3 -c "import httpx; from importlib.metadata import version; version('paperless-ocr-acl')"
 
 # Fail on an incompatible base instead of upgrading its Django/Celery/HTTPX.
 RUN python3 - <<'PY'

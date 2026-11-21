@@ -1,30 +1,8 @@
 # syntax=docker/dockerfile:1
 # https://github.com/moby/buildkit/blob/master/frontend/dockerfile/docs/reference.md
 
-# Stage: compile-frontend
-# Purpose: Compiles the frontend
-# Notes:
-#  - Does PNPM stuff with Typescript and such
-FROM --platform=$BUILDPLATFORM docker.io/node:24-trixie-slim AS compile-frontend
-
-COPY ./src-ui /src/src-ui
-
-WORKDIR /src/src-ui
-RUN set -eux \
-  && corepack enable \
-  && pnpm install
-
-ARG PNGX_TAG_VERSION=
-# Add the tag to the environment file if its a tagged dev build
-RUN set -eux && \
-case "${PNGX_TAG_VERSION}" in \
-  dev|beta|fix*|feature*) \
-    sed -i -E "s/tag: '([a-z\.]+)'/tag: '${PNGX_TAG_VERSION}'/g" /src/src-ui/src/environments/environment.prod.ts \
-    ;; \
-esac
-
-RUN set -eux \
-  && ./node_modules/.bin/ng build --configuration production
+# Immutable official frontend artifact (Paperless 3.3.1). Backend stays local.
+FROM ghcr.io/paperless-ngx/paperless-ngx@sha256:cb91bfb468e63025a9d10c01b54c33665113668eee61b490db96de19b860b9c4 AS compile-frontend
 
 # Stage: s6-overlay-base
 # Purpose: Installs s6-overlay and rootfs
@@ -80,6 +58,7 @@ RUN set -eux \
 
 # Copy our service defs and filesystem
 COPY ./docker/rootfs /
+RUN chmod +x /etc/s6-overlay/s6-rc.d/svc-search-worker/run /etc/s6-overlay/s6-rc.d/svc-ocr-shadow-worker/run
 
 # Stage: main-app
 # Purpose: The final image
@@ -216,7 +195,7 @@ RUN set -eux \
 COPY --chown=1000:1000 ./src ./
 
 # copy frontend
-COPY --from=compile-frontend --chown=1000:1000 /src/src/documents/static/frontend/ ./documents/static/frontend/
+COPY --from=compile-frontend --chown=1000:1000 /usr/src/paperless/src/documents/static/frontend/ ./documents/static/frontend/
 
 # add users, setup scripts
 # Mount the compiled frontend to expected location

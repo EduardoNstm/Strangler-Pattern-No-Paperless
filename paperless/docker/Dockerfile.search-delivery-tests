@@ -1,0 +1,17 @@
+ARG PAPERLESS_TEST_BASE_IMAGE=ghcr.io/paperless-ngx/paperless-ngx@sha256:cb91bfb468e63025a9d10c01b54c33665113668eee61b490db96de19b860b9c4
+FROM ${PAPERLESS_TEST_BASE_IMAGE}
+USER root
+WORKDIR /suite
+COPY pyproject.toml /suite/pyproject.toml
+RUN python3 - <<'PY'
+import subprocess
+import sys
+import tomllib
+with open('/suite/pyproject.toml', 'rb') as source:
+    dependencies = tomllib.load(source)['dependency-groups']['testing']
+subprocess.check_call([sys.executable, '-m', 'pip', 'install', '--no-cache-dir',
+                       *dependencies, 'jsonschema'])
+PY
+COPY src/ /suite/src/
+ENV PYTHONPATH=/suite/src
+ENTRYPOINT ["python3", "-m", "pytest"]

@@ -1,1 +1,5 @@
 scripts/test-ocr-integration.sh text eol=lf
+scripts/check-search-compose.sh text eol=lf
+scripts/test-search-integration.sh text eol=lf
+src/documents/tests/search/fixtures/search-producer-contract-1.0.json text eol=lf
+docker/rootfs/etc/s6-overlay/s6-rc.d/*/run text eol=lf

@@ -343,7 +343,8 @@ class TestFileHandling(DirectoriesMixin, FileSystemAssertsMixin, TestCase):
 
         # Ensure file deletion after delete
         document.delete()
-        empty_trash([document.pk])
+        with self.captureOnCommitCallbacks(execute=True):
+            empty_trash([document.pk])
         self.assertIsNotFile(
             settings.ORIGINALS_DIR / "none" / "none.pdf",
         )
@@ -370,7 +371,8 @@ class TestFileHandling(DirectoriesMixin, FileSystemAssertsMixin, TestCase):
         # Ensure file was moved to trash after delete
         self.assertIsNotFile(Path(settings.EMPTY_TRASH_DIR) / "none" / "none.pdf")
         document.delete()
-        empty_trash([document.pk])
+        with self.captureOnCommitCallbacks(execute=True):
+            empty_trash([document.pk])
         self.assertIsNotFile(
             settings.ORIGINALS_DIR / "none" / "none.pdf",
         )
@@ -388,7 +390,8 @@ class TestFileHandling(DirectoriesMixin, FileSystemAssertsMixin, TestCase):
         create_source_path_directory(document.source_path)
         Path(document.source_path).touch()
         document.delete()
-        empty_trash([document.pk])
+        with self.captureOnCommitCallbacks(execute=True):
+            empty_trash([document.pk])
         self.assertIsFile(Path(settings.EMPTY_TRASH_DIR) / "none_01.pdf")
 
     @override_settings(FILENAME_FORMAT="{correspondent}/{correspondent}")
@@ -399,7 +402,8 @@ class TestFileHandling(DirectoriesMixin, FileSystemAssertsMixin, TestCase):
         document.save()
 
         document.delete()
-        empty_trash([document.pk])
+        with self.captureOnCommitCallbacks(execute=True):
+            empty_trash([document.pk])
 
     @override_settings(FILENAME_FORMAT="{correspondent}/{correspondent}")
     def test_directory_not_empty(self) -> None:
@@ -540,7 +544,8 @@ class TestFileHandling(DirectoriesMixin, FileSystemAssertsMixin, TestCase):
         self.assertIsDir(settings.ORIGINALS_DIR / "none" / "none")
 
         document.delete()
-        empty_trash([document.pk])
+        with self.captureOnCommitCallbacks(execute=True):
+            empty_trash([document.pk])
 
         self.assertIsNotFile(
             settings.ORIGINALS_DIR / "none" / "none" / "none.pdf",
@@ -643,7 +648,8 @@ class TestFileHandling(DirectoriesMixin, FileSystemAssertsMixin, TestCase):
         self.assertEqual(document2.filename, "qwe_01.pdf")
 
         document.delete()
-        empty_trash([document.pk])
+        with self.captureOnCommitCallbacks(execute=True):
+            empty_trash([document.pk])
 
         self.assertIsNotFile(document.source_path)
 
@@ -984,7 +990,8 @@ class TestFileHandlingWithArchive(DirectoriesMixin, FileSystemAssertsMixin, Test
         self.assertIsFile(doc.archive_path)
 
         doc.delete()
-        empty_trash([doc.pk])
+        with self.captureOnCommitCallbacks(execute=True):
+            empty_trash([doc.pk])
 
         self.assertIsNotFile(original)
         self.assertIsNotFile(archive)
@@ -1020,7 +1027,8 @@ class TestFileHandlingWithArchive(DirectoriesMixin, FileSystemAssertsMixin, Test
         self.assertIsFile(doc2.source_path)
 
         doc2.delete()
-        empty_trash([doc2.pk])
+        with self.captureOnCommitCallbacks(execute=True):
+            empty_trash([doc2.pk])
 
         self.assertIsFile(doc1.source_path)
         self.assertIsFile(doc1.archive_path)

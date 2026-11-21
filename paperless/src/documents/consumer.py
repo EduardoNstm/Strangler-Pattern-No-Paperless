@@ -1,7 +1,6 @@
 import datetime
 import logging
 import os
-import shutil
 import tempfile
 from enum import StrEnum
 from pathlib import Path
@@ -27,6 +26,7 @@ from documents.file_handling import create_source_path_directory
 from documents.file_handling import generate_filename
 from documents.file_handling import generate_unique_filename
 from documents.file_handling import validate_path_in_root
+from documents.file_install import FileInstall
 from documents.loggers import LoggingMixin
 from documents.models import Correspondent
 from documents.models import CustomField
@@ -46,6 +46,7 @@ from documents.plugins.base import NoSetupPluginMixin
 from documents.plugins.date_parsing import get_date_parser
 from documents.plugins.helpers import ProgressManager
 from documents.plugins.helpers import ProgressStatusOptions
+from documents.search.remote.sync import search_sync_transaction
 from documents.signals import document_consumption_finished
 from documents.signals import document_consumption_started
 from documents.signals import document_updated
@@ -468,7 +469,7 @@ class ConsumerPlugin(
                     mime_type,
                     self.filename,
                     self.working_copy,
-                    allow_remote=allow_remote,
+                    allow_remote=allow_remote and not settings.OCR_SHADOW_MODE,
                 )
             )
             if not parser_class:
@@ -480,11 +481,19 @@ class ConsumerPlugin(
             # Keep the legacy registry authoritative by default. The PoC ACL
             # may replace only the local Tesseract winner when explicitly
             # enabled and the ingestion policy permits remote processing.
-            parser_context = ParserContext(mailrule_id=self.input_doc.mailrule_id)
+            from paperless.telemetry import traceparent
+
+            parser_context = ParserContext(
+                mailrule_id=self.input_doc.mailrule_id,
+                traceparent=traceparent(),
+            )
             acl_enabled = (
                 os.getenv("PAPERLESS_OCR_ACL_ENABLED", "false").strip().lower()
             )
-            if acl_enabled in {"1", "true", "yes", "on"} and allow_remote:
+            shadow_eligible = False
+            if (
+                acl_enabled in {"1", "true", "yes", "on"} or settings.OCR_SHADOW_MODE
+            ) and allow_remote:
                 from paperless_ocr_acl.parser import route_to_acl_if_eligible
 
                 ocr_config = OcrConfig()
@@ -506,8 +515,20 @@ class ConsumerPlugin(
                         output_type=output_type,
                         task_id=self.task_id or None,
                         correlation_id=self.task_id or None,
+                        traceparent=traceparent(),
                     )
-                parser_class = routed_parser_class
+                if settings.OCR_SHADOW_MODE:
+                    shadow_eligible = routed_parser_class is not parser_class
+                elif routed_parser_class is not parser_class:
+                    if settings.OCR_ERROR_POLICY == "legacy_fallback":
+                        from documents.ocr_integration import resilient_parser
+
+                        parser_class = resilient_parser(
+                            routed_parser_class,
+                            parser_class,
+                        )
+                    else:
+                        parser_class = routed_parser_class
 
             if self.metadata.remote_ocr and not getattr(
                 parser_class,
@@ -634,7 +655,12 @@ class ConsumerPlugin(
                 # now that everything is done, we can start to store the document
                 # in the system. This will be a transaction and reasonably fast.
                 try:
-                    with transaction.atomic():
+                    with (
+                        FileInstall() as installation,
+                        transaction.atomic(durable=True),
+                        search_sync_transaction(),
+                    ):
+                        self._file_install = installation
                         # store the document.
                         if self.input_doc.root_document_id:
                             # If this is a new version of an existing document, we need
@@ -712,16 +738,6 @@ class ConsumerPlugin(
                             pk=document.pk,
                         )
 
-                        document_consumption_finished.send(
-                            sender=self.__class__,
-                            document=document,
-                            logging_group=self.logging_group,
-                            classifier=classifier,
-                            original_file=self.unmodified_original
-                            if self.unmodified_original
-                            else self.working_copy,
-                        )
-
                         # After everything is in the database, copy the files into
                         # place. If this fails, we'll also rollback the transaction.
                         with FileLock(settings.MEDIA_LOCK):
@@ -788,6 +804,21 @@ class ConsumerPlugin(
                                     document.archive_path,
                                 )
 
+                        installation.document = document
+                        if shadow_eligible:
+                            from documents.ocr_integration import schedule_shadow
+
+                            schedule_shadow(document.pk, ocr_config.language)
+                        document_consumption_finished.send(
+                            sender=self.__class__,
+                            document=document,
+                            logging_group=self.logging_group,
+                            classifier=classifier,
+                            original_file=self.unmodified_original
+                            if self.unmodified_original
+                            else self.working_copy,
+                        )
+
                         # Don't save with the lock active. Saving will cause the file
                         # renaming logic to acquire the lock as well.
                         # This triggers things like file renaming
@@ -800,28 +831,22 @@ class ConsumerPlugin(
                                 skip_ai_index=True,  # document_consumption_finished already enqueues the LLM update
                             )
 
-                        # Delete the file only if it was successfully consumed
-                        self.log.debug(
-                            f"Deleting original file {self.input_doc.original_file}",
-                        )
-                        self.input_doc.original_file.unlink()
-                        self.log.debug(f"Deleting working copy {self.working_copy}")
-                        self.working_copy.unlink()
-                        if self.unmodified_original is not None:  # pragma: no cover
-                            self.log.debug(
-                                f"Deleting unmodified original file {self.unmodified_original}",
-                            )
-                            self.unmodified_original.unlink()
-
-                        # https://github.com/jonaswinkler/paperless-ng/discussions/1037
-                        shadow_file = (
+                        # Cleanup runs only after the database commit. A failed
+                        # copy/save retains the input so ingestion can be retried.
+                        cleanup_paths = [
+                            self.input_doc.original_file,
+                            self.working_copy,
+                            self.unmodified_original,
                             Path(self.input_doc.original_file).parent
-                            / f"._{Path(self.input_doc.original_file).name}"
-                        )
+                            / f"._{Path(self.input_doc.original_file).name}",
+                        ]
 
-                        if Path(shadow_file).is_file():
-                            self.log.debug(f"Deleting shadow file {shadow_file}")
-                            Path(shadow_file).unlink()
+                        def cleanup_inputs():
+                            for path in cleanup_paths:
+                                if path is not None:
+                                    Path(path).unlink(missing_ok=True)
+
+                        transaction.on_commit(cleanup_inputs, robust=True)
 
                 except Exception as e:
                     self._fail(
@@ -1031,13 +1056,7 @@ class ConsumerPlugin(
             )
 
     def _write(self, source, target) -> None:
-        with (
-            Path(source).open("rb") as read_file,
-            Path(target).open("wb") as write_file,
-        ):
-            shutil.copyfileobj(read_file, write_file)
-
-        # Attempt to copy file's original stats, but it's ok if we can't
+        self._file_install.write(source, target)
         try:
             copy_basic_file_stats(source, target)
         except Exception:  # pragma: no cover
