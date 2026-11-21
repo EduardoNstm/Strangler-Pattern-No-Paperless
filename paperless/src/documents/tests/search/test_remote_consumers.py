@@ -118,15 +118,47 @@ def remote():
         yield client
 
 
+@pytest.fixture(autouse=True)
+def discovery():
+    from documents.search.remote.wire import SuggestResponse
+
+    def similar(document_id, *, scope, pagination=None, request_id=None, filters=None):
+        ids = [pk for pk in scope.allowed_document_ids if pk != document_id]
+        size = pagination.page_size
+        offset = (pagination.page - 1) * size
+        return SearchResponse(
+            results=[SearchHit(document_id=pk) for pk in ids[offset : offset + size]],
+            pagination=SearchResultPagination(
+                **pagination.model_dump(),
+                total=len(ids),
+            ),
+        )
+
+    with (
+        mock.patch(
+            "documents.search.remote.client.SearchClient.similar_documents",
+            side_effect=similar,
+        ),
+        mock.patch(
+            "documents.search.remote.client.SearchClient.suggest",
+            return_value=SuggestResponse(
+                suggestions=["bank"],
+                index_generation="test-generation",
+            ),
+        ),
+    ):
+        yield
+
+
 @pytest.mark.parametrize(
     "params",
     [{}, {"db_only": "false"}, {"db_only": "0"}, {"allowed_document_ids": "1,2"}],
 )
-def test_global_text_has_explicit_contract_failure(api, documents, remote, params):
+def test_global_text_uses_authorized_search(api, documents, remote, params):
     response = api.get("/api/search/", {"query": "bank", **params})
-    assert response.status_code == 400
-    assert response.data["text"][0].code == "unsupported_search_mode"
-    remote.assert_not_called()
+    assert response.status_code == 200
+    assert len(response.data["documents"]) == 3
+    remote.assert_called_once()
 
 
 def test_global_non_document_search_survives_without_document_permission(
@@ -151,7 +183,10 @@ def test_global_db_only_retains_metadata_search_limit_and_displayed_total(
     api,
     user,
     remote,
+    settings,
 ):
+    settings.SEARCH_MODE = "legacy"
+    settings.SEARCH_EXTERNAL_QUERY_ENABLED = False
     visible = DocumentFactory.create_batch(5, owner=user, title="bank statement")
     DocumentFactory(owner=UserFactory(), title="bank private")
     DocumentFactory(owner=user, title="receipt", content="bank")
@@ -168,7 +203,14 @@ def test_global_db_only_retains_metadata_search_limit_and_displayed_total(
     remote.assert_not_called()
 
 
-def test_global_empty_db_only_documents_preserves_other_entities(api, user, remote):
+def test_global_empty_db_only_documents_preserves_other_entities(
+    api,
+    user,
+    remote,
+    settings,
+):
+    settings.SEARCH_MODE = "legacy"
+    settings.SEARCH_EXTERNAL_QUERY_ENABLED = False
     DocumentFactory(owner=UserFactory(), title="bank private")
     TagFactory(name="bank tag", owner=user)
     response = api.get("/api/search/", {"query": "bank", "db_only": "true"})
@@ -243,7 +285,7 @@ def test_saved_view_supported_query_reuses_list_pagination_and_filters(
         (20, "query", "title:bank AND payment"),
     ],
 )
-def test_incompatible_saved_rules_remain_stored_and_fail_explicitly(
+def test_supported_saved_rules_remain_stored_and_execute_remotely(
     api,
     remote,
     rule,
@@ -260,11 +302,10 @@ def test_incompatible_saved_rules_remain_stored_and_fail_explicitly(
     )
     assert created.status_code == 201
     response = api.get("/api/documents/", {parameter: value})
-    assert response.status_code == 400
-    assert parameter in response.data
+    assert response.status_code == 200
     stored = api.get(f"/api/saved_views/{created.data['id']}/")
     assert stored.data["filter_rules"] == [{"rule_type": rule, "value": value}]
-    remote.assert_not_called()
+    assert remote.called
 
 
 def test_unknown_saved_rule_is_rejected_by_existing_serializer(api):
@@ -294,9 +335,17 @@ def test_substring_filters_cannot_bypass_external_mode(api, remote, name, with_q
     if with_query:
         params["query"] = QUERY
     response = api.get("/api/documents/", params)
-    assert response.status_code == 400
-    assert name in response.data
-    remote.assert_not_called()
+    assert response.status_code == 200
+    remote.assert_called_once()
+    predicate = remote.call_args.args[0].filters.text[0]
+    assert predicate.value == "ank"
+    assert predicate.fields == (
+        ["title", "content"]
+        if name == "title_content"
+        else ["title", "correspondent", "content"]
+        if name == "search"
+        else ["content"]
+    )
 
 
 @pytest.mark.parametrize(
@@ -315,9 +364,9 @@ def test_advanced_selection_uses_same_translation_errors(api, remote, query):
         {"all": True, "filters": {"query": query}},
         format="json",
     )
-    assert response.status_code == 400
-    assert "query" in response.data
-    remote.assert_not_called()
+    invalid = query == "created:invalid"
+    assert response.status_code == (400 if invalid else 200)
+    assert remote.called != invalid
 
 
 def test_bulk_selection_collects_every_page_with_filtered_authorization(user, remote):
@@ -499,8 +548,7 @@ def test_result_window_prevents_partial_bulk_operation(
         {"query": QUERY, "allowed_document_ids": [1]},
         {"query": QUERY, "created__year": "bad"},
         {"query": 123},
-        {"text": "bank"},
-        {"query": QUERY, "title_content": "bank"},
+        {"query": QUERY, "title_content": "bank" * 2000},
     ],
 )
 def test_invalid_selection_filters_fail_before_operation(api, remote, filters):
@@ -570,24 +618,25 @@ def test_similarity_checks_seed_permission_and_never_uses_legacy(
             {"all": True, "filters": {"more_like_id": doc.pk}},
             format="json",
         )
-    assert response.status_code == (400 if authorized else 403)
+    assert response.status_code == (200 if authorized else 403)
     remote.assert_not_called()
 
 
-def test_autocomplete_has_explicit_contract_failure(api, remote):
+def test_autocomplete_uses_authorized_search(api, remote, documents):
     response = api.get("/api/search/autocomplete/", {"term": "bank"})
-    assert response.status_code == 400
-    assert response.data["autocomplete"][0].code == "unsupported_search_mode"
+    assert response.status_code == 200
+    assert response.data == ["bank"]
     remote.assert_not_called()
 
 
-def test_ai_fulltext_dependency_is_explicitly_blocked(user, documents):
-    with pytest.raises(SearchSimilarityUnsupportedError):
-        _fulltext_similar_documents(documents[0], user, 3)
+def test_ai_fulltext_dependency_uses_search(user, documents):
+    similar = _fulltext_similar_documents(documents[0], user, 3)
+    assert len(similar) == 3
+    assert documents[0].pk not in [row["document_id"] for row in similar]
     with mock.patch("paperless_ai.ai_classifier.AIConfig") as config:
         config.return_value.llm_embedding_backend = ""
-        with pytest.raises(SearchSimilarityUnsupportedError):
-            get_taxonomy_context(documents[0], user)
+        _, context = get_taxonomy_context(documents[0], user)
+        assert isinstance(context, str)
 
 
 def test_ai_suggestions_reports_similarity_contract_error(api, documents):
@@ -615,7 +664,8 @@ def test_empty_legacy_content_filter_remains_a_noop(api, remote):
         {"content__icontains": " ", "title_content": ""},
     )
     assert response.status_code == 200
-    remote.assert_not_called()
+    remote.assert_called_once()
+    assert remote.call_args.args[0].ast.root.field == "document_id"
 
 
 def test_selection_does_not_silently_ignore_unknown_rules(user):

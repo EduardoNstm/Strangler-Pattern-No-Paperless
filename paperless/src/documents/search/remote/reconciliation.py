@@ -1,8 +1,4 @@
-"""Bounded discovery and durable scheduling through the existing SEARCH pipeline.
-
-The available contract has no remote inventory/revision inspection. A completed
-run means discovery and publication completed, never remote integrity verified.
-"""
+"""Local desired-state discovery; remote integrity is proved by audit.py."""
 
 from __future__ import annotations
 
@@ -27,6 +23,7 @@ from documents.models import SearchSyncState
 from documents.search.remote import exceptions
 from documents.search.remote.mapper import document_to_search_payload
 from documents.search.remote.mapper import get_search_document
+from documents.search.remote.sync import delivery_reset
 from documents.search.remote.sync import publish_document_search_sync
 from documents.search.remote.sync import schedule_document_search_deletion
 from documents.search.remote.sync import schedule_document_search_sync
@@ -39,10 +36,8 @@ if TYPE_CHECKING:
 logger = logging.getLogger("paperless.search.remote")
 LEASE_NAME = "external-search-discovery"
 LEASE_DURATION = timedelta(minutes=5)
-REMOTE_LIMITATION = (
-    "Remote inventory/revision inspection is unavailable in the current contract; "
-    "unknown remote entries cannot be detected. Remote integrity was not verified."
-)
+REMOTE_LIMITATION = "This local discovery run publishes durable intent only; remote integrity is not verified by this scan. Use search_index_audit to observe receipts and inventory."
+
 PERMANENT_ERRORS = frozenset(
     name
     for name in dir(exceptions)
@@ -176,8 +171,16 @@ def prepare_item(
         root = roots.filter(pk=document_id).first()
         state = states.filter(document_id=document_id).first()
         if root is not None and root.root_document_id is not None:
-            # An internal version is never a logical unit, even with corrupt state.
-            return PlannedItem(blocked=True, inconsistent=True)
+            if (
+                state is not None
+                and state.desired_operation == SearchSyncState.Operation.DELETE
+            ):
+                # A formerly independent document merged into a version keeps
+                # a tombstone for its old logical ID.
+                root = None
+            else:
+                # An internal version is never a logical unit, even with corrupt state.
+                return PlannedItem(blocked=True, inconsistent=True)
         active = root is not None and not root.is_deleted
         if run.operation == SearchSyncRun.Operation.BACKFILL and not active:
             return PlannedItem()
@@ -213,6 +216,7 @@ def prepare_item(
                     if document is None:
                         return PlannedItem()
                     fingerprint = search_payload_hash(
+                        document_id,
                         document_to_search_payload(document, 1),
                     )
                 changed = (
@@ -234,17 +238,36 @@ def prepare_item(
                     defaults={"payload_hash": ""},
                 )
                 state.last_error = exceptions.SearchContractError.__name__
-                state.save(update_fields=["last_error"])
+                state.blocked_reason = state.last_error
+                state.save(update_fields=["last_error", "blocked_reason"])
             return PlannedItem(blocked=True, inconsistent=inconsistent)
 
         if (
             state is not None
-            and state.last_error in PERMANENT_ERRORS
+            and (state.last_error in PERMANENT_ERRORS or state.blocked_reason)
             and not changed
             and not invalid_counter
             and not run.retry_permanent
         ):
             return PlannedItem(blocked=True, inconsistent=inconsistent)
+        reprocess = False
+        if state is not None and not changed and not invalid_counter:
+            if run.retry_permanent and (
+                state.blocked_reason or state.last_error in PERMANENT_ERRORS
+            ):
+                reprocess = True
+                if not dry_run:
+                    reset = delivery_reset()
+                    reset.pop("attempt_count")
+                    SearchSyncState.objects.filter(pk=state.pk).update(**reset)
+                for field, value in delivery_reset().items():
+                    if field != "attempt_count":
+                        setattr(state, field, value)
+            elif (state.next_retry_at and state.next_retry_at > timezone.now()) or (
+                state.delivery_lease_until
+                and state.delivery_lease_until > timezone.now()
+            ):
+                return PlannedItem(inconsistent=inconsistent)
         replay = run.operation == SearchSyncRun.Operation.BACKFILL or (
             operation == SearchSyncState.Operation.DELETE and run.replay_deletes
         )
@@ -252,6 +275,7 @@ def prepare_item(
             state is None
             or changed
             or invalid_counter
+            or reprocess
             or state.last_synced_version < state.source_version
             or bool(state.last_error)
         )

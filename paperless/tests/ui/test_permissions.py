@@ -41,7 +41,7 @@ def test_distinct_users_never_receive_private_results(page, browser, corpus):
 
 
 def test_permission_revocation_rechecks_http_and_browser(
-    page, runtime, clean_mutations
+    page, runtime, clean_mutations,
 ):
     doc = runtime("revocable")
     table(page)

@@ -63,7 +63,8 @@ class TestDocumentAdmin(DirectoriesMixin, TestCase):
         doc = DocumentFactory.create(title="test")
 
         doc.title = "new title"
-        self.doc_admin.save_model(None, doc, None, None)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.doc_admin.save_model(None, doc, None, None)
 
         self.assertEqual(self.get_document_from_index(doc)["id"], [doc.id])
 
@@ -72,7 +73,8 @@ class TestDocumentAdmin(DirectoriesMixin, TestCase):
         get_backend().add_or_update(doc)
         self.assertIsNotNone(self.get_document_from_index(doc))
 
-        self.doc_admin.delete_model(None, doc)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.doc_admin.delete_model(None, doc)
 
         self.assertIsNone(self.get_document_from_index(doc))
 
@@ -85,7 +87,8 @@ class TestDocumentAdmin(DirectoriesMixin, TestCase):
             get_backend().add_or_update(doc)
             self.assertIsNotNone(self.get_document_from_index(doc))
 
-        self.doc_admin.delete_queryset(None, Document.objects.all())
+        with self.captureOnCommitCallbacks(execute=True):
+            self.doc_admin.delete_queryset(None, Document.objects.all())
 
         for doc in docs:
             self.assertIsNone(self.get_document_from_index(doc))

@@ -41,6 +41,7 @@ from documents.data_models import StoredBarcode
 from documents.double_sided import CollatePlugin
 from documents.file_handling import create_source_path_directory
 from documents.file_handling import generate_unique_filename
+from documents.file_install import FileInstall
 from documents.matching import prefilter_documents_by_workflowtrigger
 from documents.models import Correspondent
 from documents.models import CustomFieldInstance
@@ -54,6 +55,7 @@ from documents.models import StoragePath
 from documents.models import Tag
 from documents.models import WorkflowRun
 from documents.models import WorkflowTrigger
+from documents.ocr_integration import compare_document_ocr  # noqa: F401
 from documents.plugins.base import ConsumeTaskPlugin
 from documents.plugins.base import StopConsumeTaskError
 from documents.plugins.helpers import ProgressManager
@@ -63,6 +65,7 @@ from documents.search._backend import SearchIndexLockError
 from documents.search.remote.sync import schedule_document_search_sync
 from documents.search.remote.sync import search_sync_transaction
 from documents.search.remote.tasks import reconcile_search_index  # noqa: F401
+from documents.search.remote.tasks import recover_search_index  # noqa: F401
 from documents.search.remote.tasks import sync_document_to_search  # noqa: F401
 from documents.signals import document_updated
 from documents.signals.handlers import cleanup_document_deletion
@@ -115,6 +118,10 @@ def index_document(self, document_id: int) -> None:
     If the document was deleted before this task runs, it exits cleanly.
     """
     from documents.search import get_backend
+    from documents.search.legacy import legacy_writes_enabled
+
+    if not legacy_writes_enabled():
+        return
 
     try:
         document = Document.objects.get(pk=document_id)
@@ -145,6 +152,10 @@ def remove_document_from_index(self, doc_id: int) -> None:
     If the document has already been removed, the term-query delete is a no-op.
     """
     from documents.search import get_backend
+    from documents.search.legacy import legacy_writes_enabled
+
+    if not legacy_writes_enabled():
+        return
 
     with get_backend().batch_update() as batch:
         batch.remove(doc_id)
@@ -339,8 +350,11 @@ def bulk_update_documents(document_ids) -> None:
             )
             post_save.send(Document, instance=doc, created=False)
 
-    with get_backend().batch_update() as batch:
-        batch.add_or_update_ids(document_ids)
+    from documents.search.legacy import legacy_writes_enabled
+
+    if legacy_writes_enabled():
+        with get_backend().batch_update() as batch:
+            batch.add_or_update_ids(document_ids)
 
     ai_config = AIConfig()
     if ai_config.llm_index_enabled:
@@ -423,7 +437,11 @@ def update_document_content_maybe_archive_file(
 
             thumbnail = parser.get_thumbnail(document.source_path, mime_type)
 
-            with transaction.atomic():
+            with (
+                FileInstall() as installation,
+                transaction.atomic(durable=True),
+                search_sync_transaction(),
+            ):
                 oldDocument = Document.objects.get(pk=document.pk)
                 if parser.get_archive_path():
                     checksum = compute_checksum(parser.get_archive_path())
@@ -491,22 +509,39 @@ def update_document_content_maybe_archive_file(
                 with FileLock(settings.MEDIA_LOCK):
                     if parser.get_archive_path():
                         create_source_path_directory(document.archive_path)
-                        shutil.move(parser.get_archive_path(), document.archive_path)
-                    shutil.move(thumbnail, document.thumbnail_path)
+                        installation.replace(
+                            parser.get_archive_path(),
+                            document.archive_path,
+                        )
+                    installation.replace(thumbnail, document.thumbnail_path)
 
+                if (
+                    oldDocument.archive_path
+                    and oldDocument.archive_path != document.archive_path
+                ):
+                    obsolete_archive = oldDocument.archive_path
+                    transaction.on_commit(
+                        lambda: obsolete_archive.unlink(missing_ok=True),
+                        robust=True,
+                    )
                 schedule_document_search_sync(document.pk)
 
             document.refresh_from_db()
             logger.info(
                 f"Updating index for document {document_id} ({document.archive_checksum})",
             )
-            from documents.search import get_backend
+            from documents.signals.handlers import add_to_index
 
-            get_backend().add_or_update(document)
+            add_to_index(sender=None, document=document)
 
             ai_config = AIConfig()
             if ai_config.llm_index_enabled:
-                llm_index_add_or_update_document(document)
+                transaction.on_commit(
+                    lambda: llm_index_add_or_update_document(
+                        Document.objects.get(pk=document_id),
+                    ),
+                    robust=True,
+                )
 
             clear_document_caches(document.pk)
 

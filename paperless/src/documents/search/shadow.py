@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from hashlib import sha256
 from typing import TYPE_CHECKING
 from typing import Any
 
@@ -27,6 +28,48 @@ if TYPE_CHECKING:
     from documents.views import UnifiedSearchViewSet
 
 
+def shadow_config():
+    return replace(
+        SearchServiceConfig.from_settings(),
+        connect_timeout=settings.SEARCH_SHADOW_CONNECT_TIMEOUT,
+        read_timeout=settings.SEARCH_SHADOW_TIMEOUT,
+        operation_timeout=settings.SEARCH_SHADOW_TIMEOUT,
+    )
+
+
+def compare_autocomplete(user, term, limit, response, request_id):
+    from documents.search.remote.consumers import autocomplete
+
+    suggestions = autocomplete(user, term, limit, config=shadow_config())
+
+    def snapshot(values):
+        # No text or persistent text digests are emitted by the comparison.
+        return SearchSnapshot(
+            total=len(values),
+            ids=tuple(
+                int.from_bytes(sha256(value.encode()).digest()) for value in values
+            ),
+            page_size=limit,
+        )
+
+    return snapshot(response.data), snapshot(suggestions), True
+
+
+def compare_global_documents(user, text, documents, limit, request_id):
+    from documents.search.remote.consumers import global_documents
+
+    remote = global_documents(user, text, limit, config=shadow_config())
+
+    def snapshot(values):
+        return SearchSnapshot(
+            total=len(values),
+            ids=tuple(document.pk for document in values),
+            page_size=limit,
+        )
+
+    return snapshot(documents), snapshot(remote), True
+
+
 def compare_plan(
     user: User | AnonymousUser | None,
     plan: DocumentSearchPlan,
@@ -38,12 +81,7 @@ def compare_plan(
     # One remote page per sampled consumer. "last" may require a second fetch.
     if plan.last_page:
         raise ValidationError(code="unsupported_shadow_pagination")
-    config = replace(
-        SearchServiceConfig.from_settings(),
-        connect_timeout=settings.SEARCH_SHADOW_CONNECT_TIMEOUT,
-        read_timeout=settings.SEARCH_SHADOW_TIMEOUT,
-        operation_timeout=settings.SEARCH_SHADOW_TIMEOUT,
-    )
+    config = shadow_config()
     with SearchClient(config) as client:
         result = execute_document_search(
             user,

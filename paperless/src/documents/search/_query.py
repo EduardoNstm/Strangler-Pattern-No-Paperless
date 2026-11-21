@@ -17,10 +17,15 @@ from whoosh_compat.errors import Diagnostic
 from whoosh_compat.errors import DiagnosticKind
 from whoosh_compat.errors import QueryError
 
-from documents.search._errors import InvalidDateQuery
-from documents.search._errors import InvalidNumberQuery
-from documents.search._errors import MultipleSearchQueryErrors
 from documents.search._errors import SearchQueryError
+from documents.search._parser import _FIELD_BOOSTS as _FIELD_BOOSTS  # noqa: PLC0414
+from documents.search._parser import DEFAULT_SEARCH_FIELDS as _DEFAULT_SEARCH_FIELDS
+
+# Keep the existing diagnostic helper importable for internal callers/tests.
+from documents.search._parser import (
+    _single_diagnostic_to_error as _single_diagnostic_to_error,  # noqa: PLC0414
+)
+from documents.search._parser import parse_public_query
 from documents.search._registry import get_field_registry
 from documents.search._tokenizer import _bigram_analyzer
 from documents.search._tokenizer import paperless_text_analyzer
@@ -197,13 +202,6 @@ def _build_cjk_query(
     return _parse_cjk_text(index, cjk_text, fields)
 
 
-_DEFAULT_SEARCH_FIELDS: Final[list[str]] = [
-    "title",
-    "content",
-    "correspondent",
-    "document_type",
-    "tag",
-]
 _SIMPLE_SEARCH_FIELDS: Final[list[str]] = ["simple_title", "simple_content"]
 _TITLE_SEARCH_FIELDS: Final[list[str]] = ["simple_title"]
 # The bigram (character-ngram) companion of each default search field.
@@ -212,7 +210,6 @@ _CJK_BIGRAM_FIELDS: Final[dict[str, str]] = {
 }
 _CJK_CONTENT_FIELDS: Final[list[str]] = ["bigram_content"]
 _CJK_TITLE_FIELDS: Final[list[str]] = ["bigram_title"]
-_FIELD_BOOSTS = {"title": 2.0}
 _SIMPLE_FIELD_BOOSTS = {"simple_title": 2.0}
 
 
@@ -560,15 +557,7 @@ def parse_user_query(
        re-raised.
     """
     registry = get_field_registry(settings.SEARCH_LANGUAGE)
-    result = wc.parse(
-        raw_query,
-        registry=registry,
-        default_fields=_DEFAULT_SEARCH_FIELDS,
-        field_boosts=_FIELD_BOOSTS,
-        tz=tz,
-    )
-    if result.diagnostics:
-        raise _diagnostics_to_error(result.diagnostics)
+    parsed = parse_public_query(raw_query, tz)
 
     fuzzy_on = settings.ADVANCED_FUZZY_SEARCH_THRESHOLD is not None
     cjk = _has_cjk(raw_query)
@@ -577,7 +566,7 @@ def parse_user_query(
         if cjk or fuzzy_on
         else registry
     )
-    negated = _negated_leaf_ids(result.ast) if fuzzy_on else frozenset()
+    negated = _negated_leaf_ids(parsed) if fuzzy_on else frozenset()
 
     def emit_widened(*, fuzzy: bool) -> tantivy.Query:
         hook = (
@@ -586,7 +575,7 @@ def parse_user_query(
             else None
         )
         return tantivy_emit(
-            result.ast,
+            parsed,
             index=index,
             registry=emit_registry,
             rewrite_leaf=hook,
@@ -618,57 +607,6 @@ def parse_user_query(
             ),
         ],
     )
-
-
-# The three whoosh-compat kinds for a wildcard on a field that cannot
-# carry one. d.field_kind supplies the discriminator, so naming the field's
-# type needs no second trip through the registry.
-_PATTERN_ON_KINDS: Final = frozenset(
-    {
-        DiagnosticKind.PATTERN_ON_NUMERIC,
-        DiagnosticKind.PATTERN_ON_BOOLEAN_EXISTS,
-        DiagnosticKind.PATTERN_ON_SUBPATH,
-    },
-)
-
-
-def _diagnostics_to_error(diagnostics: tuple[Diagnostic, ...]) -> SearchQueryError:
-    errors = [_single_diagnostic_to_error(d) for d in diagnostics]
-    return errors[0] if len(errors) == 1 else MultipleSearchQueryErrors(errors)
-
-
-def _single_diagnostic_to_error(d: Diagnostic) -> SearchQueryError:
-    # d.field is a FieldRef, not a str: str(d.field) gives the canonical
-    # dotted name (an aliased query, e.g. type:, reports document_type).
-    field_name = str(d.field) if d.field is not None else None
-    if d.kind is DiagnosticKind.BAD_DATE:
-        return InvalidDateQuery(field_name, d.raw_value)
-    if d.kind is DiagnosticKind.BAD_NUMBER:
-        return InvalidNumberQuery(field_name, d.raw_value)
-    if d.kind is DiagnosticKind.TOO_DEEP:
-        return SearchQueryError("The search query is nested too deeply.")
-    if d.kind in _PATTERN_ON_KINDS:
-        kind_label = f" ({d.field_kind.name.lower()})" if d.field_kind else ""
-        return SearchQueryError(
-            f"Wildcard patterns are not supported for field "
-            f"{field_name!r}{kind_label}.",
-        )
-    if d.kind is DiagnosticKind.SINGLE_CHAR_BRACKET_RANGE:
-        field_label = f" for field {field_name!r}" if field_name else ""
-        return SearchQueryError(
-            f"{d.raw_value!r} looks like a bracket range{field_label}, but "
-            "'[' is not a wildcard character on its own. Combine it with a "
-            "wildcard, e.g. a trailing '*', or double-quote the value to "
-            "search it as literal text.",
-        )
-    logger.warning(
-        "Unmapped parse diagnostic %s: %s",
-        d.kind,
-        d.message,
-    )  # pragma: no cover
-    return SearchQueryError(
-        "The search query could not be executed.",
-    )  # pragma: no cover
 
 
 def parse_simple_query(

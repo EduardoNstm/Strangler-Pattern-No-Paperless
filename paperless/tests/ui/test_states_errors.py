@@ -29,7 +29,7 @@ def test_loading_indicator_real_response_and_no_duplicate_request(page):
     field.fill("test03corpus")
     field.press("Enter")
     expect(
-        page.locator('pngx-document-list [role="status"].spinner-border')
+        page.locator('pngx-document-list [role="status"].spinner-border'),
     ).to_be_visible()
     expect(field).to_be_enabled()
     assert len(held) == 1
@@ -37,7 +37,7 @@ def test_loading_indicator_real_response_and_no_duplicate_request(page):
         held.pop().continue_()
     assert pending.value.status == 200 and pending.value.json()["count"] == 33
     expect(
-        page.locator('pngx-document-list [role="status"].spinner-border')
+        page.locator('pngx-document-list [role="status"].spinner-border'),
     ).to_have_count(0)
     assert not held
 
@@ -59,7 +59,7 @@ def test_obsolete_response_does_not_replace_new_query(page):
     field.fill("test03corpus")
     field.press("Enter")
     expect(
-        page.locator('pngx-document-list [role="status"].spinner-border')
+        page.locator('pngx-document-list [role="status"].spinner-border'),
     ).to_be_visible()
     payload = search(page, "Test03 record 07")
     assert payload["count"] == 1
@@ -113,7 +113,7 @@ def test_real_search_service_failure_is_not_login_or_empty_success(
     runtime("fault", mode=fault)
     try:
         field = page.locator(
-            'pngx-filter-editor input[role="combobox"].form-control-sm'
+            'pngx-filter-editor input[role="combobox"].form-control-sm',
         )
         with page.expect_response(document_response) as pending:
             field.fill("test03corpus")

@@ -62,9 +62,13 @@ def _fulltext_similar_documents(
     """
 
     def external():
-        raise SearchSimilarityUnsupportedError(
-            "SEARCH does not support textual document similarity.",
-        )
+        from documents.search.remote.consumers import similar_ids
+
+        ids = similar_ids(user, document.pk, top_k)
+        return [
+            SimilarDocument(document_id=pk, weight=float(top_k - rank))
+            for rank, pk in enumerate(ids)
+        ]
 
     return SearchRoutingService().execute(
         consumer="textual_similarity",
@@ -230,6 +234,7 @@ def get_taxonomy_context(
                 document,
                 top_k=TAXONOMY_CANDIDATE_TOP_K,
                 document_ids=visible_document_ids,
+                user=user,
             )
             similar_documents = _node_document_weights(nodes)
         else:
@@ -258,12 +263,8 @@ def get_taxonomy_context(
             context_blocks.append(f"TITLE: {title}\n{text}")
     except SearchSimilarityUnsupportedError:
         raise
-    except Exception:
-        logger.exception(
-            "Failed to retrieve similar-document context for document %s; "
-            "continuing without taxonomy candidates or similar-document context.",
-            document.pk,
-        )
+    except Exception as error:
+        logger.warning("AI retrieval failed category=%s", type(error).__name__)
         return empty_taxonomy_candidates(), ""
 
     return candidates, "\n\n".join(context_blocks)

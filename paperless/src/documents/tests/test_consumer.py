@@ -259,7 +259,7 @@ class TestConsumer(
         assert state.source_version == 1
         assert state.last_synced_version == 0
         assert payload.content == "The Text"
-        assert payload.tags == ["Inbox"]
+        assert payload.public_metadata.tag == ["Inbox"]
         assert document.source_path.is_file()
         publish.assert_called_once_with(args=(document.pk,), retry=False)
 
@@ -285,7 +285,7 @@ class TestConsumer(
         )
         assert state.document_id == root.pk
         assert state.source_version == 2
-        assert payload.document_id == root.pk
+        assert payload.source_version == state.source_version
         assert payload.content == "The Text"
         assert Document.objects.filter(root_document=root).count() == 1
         publish.assert_called_once_with(args=(root.pk,), retry=False)
@@ -1655,6 +1655,9 @@ class TestConsumerRemoteOCR(
 
     def setUp(self) -> None:
         super().setUp()
+        magic_patcher = mock.patch("magic.from_file", fake_magic_from_file)
+        magic_patcher.start()
+        self.addCleanup(magic_patcher.stop)
 
         patcher = mock.patch("documents.consumer.get_parser_registry")
         self.mock_registry = patcher.start()
@@ -1714,6 +1717,7 @@ class TestConsumerRemoteOCR(
     OCR_LANGUAGE="por+eng",
     OCR_OUTPUT_TYPE="pdf",
 )
+@mock.patch("documents.consumer.magic.from_file", fake_magic_from_file)
 class TestConsumerACL(DirectoriesMixin, GetConsumerMixin, TestCase):
     def setUp(self) -> None:
         super().setUp()

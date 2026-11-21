@@ -50,7 +50,7 @@ def test_keyboard_search_focus_and_filter(page):
     field.press("Tab")
     assert page.evaluate("document.activeElement !== document.body")
     tag = page.locator(
-        'pngx-filter-editor pngx-filterable-dropdown[title="Tags"]'
+        'pngx-filter-editor pngx-filterable-dropdown[title="Tags"]',
     ).get_by_role(
         "button",
         name="Tags",
@@ -59,7 +59,7 @@ def test_keyboard_search_focus_and_filter(page):
     tag.focus()
     page.keyboard.press("Enter")
     expect(
-        page.locator("pngx-filter-editor").get_by_placeholder("Filter tags")
+        page.locator("pngx-filter-editor").get_by_placeholder("Filter tags"),
     ).to_be_visible()
     page.keyboard.press("Escape")
     # Global search has an accessible name and keyboard result navigation.

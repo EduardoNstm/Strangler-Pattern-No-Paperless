@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import math
 import re
+from contextvars import ContextVar
 from dataclasses import dataclass
 from dataclasses import field
 from typing import Self
@@ -10,6 +11,8 @@ from django.conf import settings
 
 from documents.search.remote.exceptions import SearchConfigurationError
 from paperless.network import validate_outbound_http_url
+
+query_generation = ContextVar("query_generation", default=None)
 
 
 @dataclass(frozen=True)
@@ -22,8 +25,15 @@ class SearchServiceConfig:
     read_timeout: float = 30.0
     external_indexing_enabled: bool = False
     operation_timeout: float | None = None
+    # Optional physical index UUID expected by an explicit reconciliation caller.
+    index_generation: str | None = None
 
     def __post_init__(self) -> None:
+        if self.index_generation is not None and (
+            not isinstance(self.index_generation, str)
+            or not 1 <= len(self.index_generation) <= 128
+        ):
+            raise SearchConfigurationError("Invalid Search Service index generation.")
         timeouts = [self.connect_timeout, self.read_timeout]
         if self.operation_timeout is not None:
             timeouts.append(self.operation_timeout)
@@ -73,4 +83,7 @@ class SearchServiceConfig:
             connect_timeout=settings.SEARCH_SERVICE_CONNECT_TIMEOUT,
             read_timeout=settings.SEARCH_SERVICE_TIMEOUT,
             external_indexing_enabled=settings.SEARCH_EXTERNAL_INDEXING_ENABLED,
+            index_generation=query_generation.get()
+            or getattr(settings, "SEARCH_EXPECTED_GENERATION", "")
+            or None,
         )

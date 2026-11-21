@@ -38,7 +38,14 @@ def test_targets() -> list[str]:
     if not api:
         raise RuntimeError("Legacy search API regression tests are missing.")
     # Collect the whole directory, including future SEARCH and legacy regressions.
-    return [str(directory), *(str(path) for path in api)]
+    return [
+        str(directory),
+        *(str(path) for path in api),
+        str(ROOT / "src/documents/tests/test_api_status.py"),
+        str(ROOT / "src/documents/tests/test_ocr_quality.py"),
+        str(ROOT / "src/documents/tests/test_ocr_integration.py"),
+        str(ROOT / "src/paperless/tests/test_integration_telemetry.py"),
+    ]
 
 
 def isolated_environment(work: Path, host: str, port: int) -> dict[str, str]:

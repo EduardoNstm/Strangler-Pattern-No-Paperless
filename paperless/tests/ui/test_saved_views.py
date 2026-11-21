@@ -59,7 +59,7 @@ def test_saved_view_create_reopen_update_delete(page, clean_mutations):
         lambda response: (
             f"/api/saved_views/{view['id']}/" in response.url
             and response.request.method in {"PUT", "PATCH"}
-        )
+        ),
     ) as pending:
         page.get_by_role("button", name="Save", exact=True).click()
     assert pending.value.status == 200 and pending.value.json()["page_size"] == 5

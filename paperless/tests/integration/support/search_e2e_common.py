@@ -206,6 +206,50 @@ def administrative_sync(operation, **options):
     )
 
 
+def activate_external(user):
+    """Use the production integrity audit and transition command, without mocks."""
+    from django.core.management import call_command
+
+    from documents.search.remote.audit import run_remote_audit
+    from documents.search.remote.client import SearchClient
+    from documents.search.remote.reconciliation import SyncBusyError
+
+    administrative_sync("reconcile", replay_deletes=True)
+    sync_all()
+    with SearchClient() as remote:
+        generation = remote.get_capabilities().index_generation
+        audit = None
+
+        def verified():
+            nonlocal audit
+            try:
+                audit = run_remote_audit(
+                    remote,
+                    resume=audit.pk if audit else None,
+                    repair=True,
+                    batch_size=100,
+                    max_batches=100,
+                )
+            except SyncBusyError:
+                return False
+            rt.check(audit.phase != "diverged", "CUTOVER_AUDIT_DIVERGED")
+            if audit.phase == "waiting":
+                sync_all()
+            return audit.phase == "completed" and audit.verified_at is not None
+
+        poll(verified, "CUTOVER_AUDIT_FAILED")
+    call_command(
+        "search_cutover",
+        "external",
+        apply=True,
+        generation=generation,
+        probe_user_id=user.pk,
+        stdout=io.StringIO(),
+        stderr=io.StringIO(),
+    )
+    return generation
+
+
 def proxy_request(path, *, mode=None):
     with httpx.Client(timeout=5, trust_env=False) as client:
         response = client.request(
@@ -371,12 +415,12 @@ def shadow_log(request_id, *, error=False, divergence=False):
 
 
 @contextmanager
-def clients():
+def clients(*, before_probe=None):
     from django.contrib.auth import get_user_model
 
     from paperless_testing.permissions import grant_global
 
-    with rt.authenticated_client() as client:
+    with rt.authenticated_client(before_probe=before_probe) as client:
         user = get_user_model().objects.get(username=os.environ["OCR_E2E_USERNAME"])
         grant_global(user, "documents.change_document", "documents.delete_document")
         yield client, user

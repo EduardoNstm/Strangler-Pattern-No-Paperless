@@ -5,6 +5,7 @@ import os
 from django.core.exceptions import ImproperlyConfigured
 
 from paperless.settings import *  # noqa: F403
+from paperless.settings import _CHANNELS_REDIS_URL  # noqa: F401
 
 if not os.environ.get("SEARCH_TEST_RUN_ID"):
     raise ImproperlyConfigured(

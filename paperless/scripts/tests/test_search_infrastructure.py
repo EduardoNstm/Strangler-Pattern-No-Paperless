@@ -29,11 +29,12 @@ class SearchRunnerTests(unittest.TestCase):
         self.assertEqual(job["stage"], "test")
         self.assertEqual(job["needs"], [])
         self.assertFalse(job.get("allow_failure", False))
+        rules = pipeline[job["extends"]]["rules"]
         self.assertEqual(
-            job["rules"][0]["if"],
+            rules[0]["if"],
             '$CI_PIPELINE_SOURCE == "merge_request_event"',
         )
-        self.assertEqual(job["rules"][1]["when"], "never")
+        self.assertEqual(rules[1]["when"], "never")
         self.assertEqual(job["services"][0]["alias"], "search-test-db")
         self.assertEqual(
             job["services"][0]["variables"]["POSTGRES_DB"],
@@ -55,11 +56,13 @@ class SearchRunnerTests(unittest.TestCase):
             all("ocr_integration" not in command for command in job["script"]),
         )
 
-    def test_selects_all_eight_tasks_and_legacy_api_without_ocr(self):
+    def test_selects_search_status_and_pure_ocr_checks_without_external_checkout(self):
         targets = runner.test_targets()
         self.assertEqual(Path(targets[0]), ROOT / "src/documents/tests/search")
         self.assertIn(str(ROOT / "src/documents/tests/test_api_search.py"), targets)
-        self.assertTrue(all("ocr" not in path for path in targets))
+        self.assertTrue(all(Path(path).is_relative_to(ROOT) for path in targets))
+        self.assertIn(str(ROOT / "src/documents/tests/test_api_status.py"), targets)
+        self.assertIn(str(ROOT / "src/documents/tests/test_ocr_quality.py"), targets)
         for name in runner.REQUIRED:
             self.assertTrue((Path(targets[0]) / name).is_file())
 

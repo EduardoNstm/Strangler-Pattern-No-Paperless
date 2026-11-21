@@ -43,6 +43,9 @@ def source_for(case, *, action=None):
             f"exec({contents!r}, module.__dict__)\n"
         )
     entry = action or case
+    preparation = (
+        "before_probe=common.activate_external" if entry == "activate_external" else ""
+    )
     source += (
         "def scenario_main():\n"
         "    runtime.bootstrap()\n"
@@ -55,7 +58,7 @@ def source_for(case, *, action=None):
         "    import search_e2e_ingestion as ingestion\n"
         "    import search_e2e_lifecycle as lifecycle\n"
         "    import search_e2e_resilience as resilience\n"
-        "    with common.clients() as (client, user):\n"
+        f"    with common.clients({preparation}) as (client, user):\n"
         f"        function = next(getattr(module, {entry!r}) for module in (ingestion, lifecycle, resilience) if hasattr(module, {entry!r}))\n"
         "        fields = function(client, user) or {}\n"
         "        common.finish(**fields)\n"

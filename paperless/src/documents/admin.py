@@ -100,24 +100,24 @@ class DocumentAdmin(GuardedModelAdmin):
         return Document.global_objects.all()
 
     def delete_queryset(self, request, queryset):
-        from documents.search import get_backend
+        from documents.search.legacy import remove_from_index_after_commit
 
-        with get_backend().batch_update() as batch:
-            for o in queryset:
-                batch.remove(o.pk)
+        ids = tuple(queryset.values_list("pk", flat=True))
         super().delete_queryset(request, queryset)
+        remove_from_index_after_commit(ids)
 
     def delete_model(self, request, obj):
-        from documents.search import get_backend
+        from documents.search.legacy import remove_from_index_after_commit
 
-        get_backend().remove(obj.pk)
+        document_id = obj.pk
         super().delete_model(request, obj)
+        remove_from_index_after_commit([document_id])
 
     def save_model(self, request, obj, form, change):
-        from documents.search import get_backend
+        from documents.signals.handlers import add_to_index
 
-        get_backend().add_or_update(obj)
         super().save_model(request, obj, form, change)
+        add_to_index(self.__class__, obj)
 
 
 class RuleInline(admin.TabularInline):

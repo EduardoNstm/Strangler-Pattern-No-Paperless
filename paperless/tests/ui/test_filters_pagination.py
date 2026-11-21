@@ -55,7 +55,7 @@ def test_filter_apply_remove(page, corpus, control, value, divisor):
     )
     with page.expect_response(document_response) as pending:
         page.locator("pngx-filter-editor").get_by_role(
-            "button", name="Reset filters", exact=True
+            "button", name="Reset filters", exact=True,
         ).click()
     assert pending.value.status == 200 and pending.value.json()["count"] == 35
 

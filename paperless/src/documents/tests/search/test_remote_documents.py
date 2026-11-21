@@ -114,6 +114,7 @@ def remote():
         rows = Document.objects.filter(pk__in=scope.allowed_document_ids)
         field = {
             "relevance": "id",
+            "title": "title",
             "document_id": "id",
             "created_at": "created",
             "modified_at": "modified",
@@ -155,16 +156,21 @@ def remote():
         ("query", "created:2026 OR title:bank"),
     ],
 )
-def test_incompatible_text_modes_are_explicitly_blocked(api, remote, mode, value):
+def test_supported_text_modes_are_translated(api, remote, mode, value):
     response = api.get("/api/documents/", {mode: value})
-    assert response.status_code == 400
-    assert mode in response.data
-    remote.assert_not_called()
+    assert response.status_code == 200
+    assert remote.call_args.args[0].mode == (
+        "simple"
+        if mode == "text" and value
+        else "title"
+        if mode == "title_search"
+        else "advanced"
+    )
 
 
 @pytest.mark.parametrize(
     "query",
-    ["created:2026-02-30", "created:[2026-12-31 TO 2026-01-01]", "a" * 4097],
+    ["created:2026-02-30", "a" * 4097],
 )
 def test_invalid_query(api, remote, query):
     assert api.get("/api/documents/", {"query": query}).status_code == 400
@@ -231,12 +237,16 @@ def test_no_results_and_empty_scope(api, remote, user):
     assert remote.call_args.kwargs["scope"].allowed_document_ids == ()
 
 
-def test_filter_only_listing_stays_in_orm(api, documents, remote):
+def test_filter_only_listing_uses_search_and_preserves_document_serializer(
+    api, documents, remote,
+):
     response = api.get("/api/documents/", {"id": documents[1].pk})
     assert response.status_code == 200
     assert response.data["count"] == 1
     assert "__search_hit__" not in response.data["results"][0]
-    remote.assert_not_called()
+    remote.assert_called_once()
+    assert remote.call_args.kwargs["scope"].allowed_document_ids == (documents[1].pk,)
+    assert "corrected_query" not in response.data
 
 
 def test_combined_filters_constrain_scope_before_remote_pagination(
@@ -341,7 +351,7 @@ def test_sort_is_sent_before_pagination(
 
 @pytest.mark.parametrize(
     "ordering",
-    ["title", "added", "custom_field_1", "id,-created", "nonsense"],
+    ["nonsense"],
 )
 def test_unsupported_sort_has_no_local_page_approximation(api, remote, ordering):
     assert (

@@ -323,6 +323,38 @@ class TestSystemStatus(APITestCase):
         self.assertEqual(response.data["tasks"]["index_status"], "ERROR")
         self.assertIsNotNone(response.data["tasks"]["index_error"])
 
+    @mock.patch("documents.search.get_backend")
+    @mock.patch("documents.search.status.check_external_search_index")
+    def test_external_index_status_never_opens_tantivy(self, remote_probe, local_backend):
+        from documents.models import SearchRuntimeState
+
+        # Persisted mode takes priority over environment flags.
+        SearchRuntimeState.objects.create(mode="external")
+        self.client.force_login(self.user)
+        response = self.client.get(self.ENDPOINT)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["tasks"]["index_status"], "OK")
+        self.assertIsNone(response.data["tasks"]["index_last_modified"])
+        remote_probe.assert_called_once_with()
+        local_backend.assert_not_called()
+
+    @mock.patch("documents.search.get_backend")
+    @mock.patch("documents.search.status.check_external_search_index")
+    def test_external_index_failure_is_not_hidden_by_local_health(
+        self, remote_probe, local_backend,
+    ):
+        from documents.search.remote.exceptions import SearchTimeoutError
+
+        remote_probe.side_effect = SearchTimeoutError()
+        with self.settings(SEARCH_MODE="external"):
+            self.client.force_login(self.user)
+            response = self.client.get(self.ENDPOINT)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["tasks"]["index_status"], "ERROR")
+        self.assertIsNotNone(response.data["tasks"]["index_error"])
+        self.assertIsNone(response.data["tasks"]["index_last_modified"])
+        local_backend.assert_not_called()
+
     def test_system_status_classifier_ok(self) -> None:
         """
         GIVEN:

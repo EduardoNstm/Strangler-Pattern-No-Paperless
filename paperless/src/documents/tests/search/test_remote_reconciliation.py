@@ -35,6 +35,7 @@ from documents.tasks import sync_document_to_search
 from paperless.network import PinnedHostHTTPTransport
 from paperless.settings.custom import parse_beat_schedule
 from paperless_testing.factories import DocumentFactory
+from paperless_testing.search_contract import completed_http_response
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -70,7 +71,11 @@ def remote(httpx_mock):
         assert not connection.in_atomic_block
         document_id = int(request.url.path.rsplit("/", 1)[1])
         payload = json.loads(request.content) if request.method == "PUT" else None
-        version = payload["version"] if payload else int(request.url.params["version"])
+        version = (
+            payload["source_version"]
+            if payload
+            else int(request.url.params["source_version"])
+        )
         previous = records.get(document_id)
         if previous and previous["version"] > version:
             return httpx.Response(409)
@@ -79,10 +84,7 @@ def remote(httpx_mock):
             "operation": request.method,
             "payload": payload,
         }
-        return httpx.Response(
-            200,
-            json={"document_id": document_id, "version": version},
-        )
+        return completed_http_response(request)
 
     httpx_mock.add_callback(receive, is_reusable=True)
     return records
@@ -342,8 +344,8 @@ def test_exhausted_worker_retries_are_recovered_by_reconcile(
     pending = SearchSyncState.objects.get(pk=document.pk)
     assert pending.last_synced_version == 0
     publisher.reset_mock()
-    httpx_mock.add_response(json={"document_id": document.pk, "version": 1})
-    assert run_search_sync("reconcile")["enqueued"] == 1
+    httpx_mock.add_callback(completed_http_response)
+    assert run_search_sync("reconcile", retry_permanent=True)["enqueued"] == 1
     deliver(publisher)
     pending.refresh_from_db()
     assert pending.last_synced_version == pending.source_version == 1
@@ -392,8 +394,8 @@ def test_pending_deletion_after_outage_is_recovered(settings, publisher, httpx_m
     publisher.reset_mock()
     httpx_mock.add_response(status_code=503, is_reusable=True)
     assert sync_document_to_search.apply(args=(document.pk,)).failed()
-    httpx_mock.add_response(json={"document_id": document.pk, "version": 2})
-    assert run_search_sync("reconcile")["deletes_enqueued"] == 1
+    httpx_mock.add_response(status_code=204)
+    assert run_search_sync("reconcile", retry_permanent=True)["deletes_enqueued"] == 1
     deliver(publisher)
     state = SearchSyncState.objects.get(pk=document.pk)
     assert state.source_version == state.last_synced_version == 2
@@ -467,7 +469,7 @@ def test_old_http_completion_during_backfill_cannot_ack_new_revision(
     def receive(request):
         document.title = "new"
         document.save(update_fields=["title"])
-        return httpx.Response(200, json={"document_id": document.pk, "version": 1})
+        return completed_http_response(request)
 
     httpx_mock.add_callback(receive)
     deliver(publisher)
@@ -631,7 +633,15 @@ def test_expired_lease_allows_restart_and_fences_old_owner(settings):
             reconciliation.renew_lease(old_owner)
 
 
-def test_periodic_task_is_bounded_and_resumes_one_run(settings, publisher):
+@mock.patch(
+    "documents.search.remote.tasks.audit_search_index",
+    return_value={"status": "completed"},
+)
+def test_periodic_task_is_bounded_and_resumes_one_run(
+    remote_audit,
+    settings,
+    publisher,
+):
     DocumentFactory.create_batch(5)
     settings.SEARCH_EXTERNAL_INDEXING_ENABLED = True
     settings.SEARCH_SYNC_BATCH_SIZE = 2

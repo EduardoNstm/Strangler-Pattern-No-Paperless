@@ -30,11 +30,11 @@ from documents.models import StoragePath
 from documents.models import Tag
 from documents.permissions import set_permissions_for_objects
 from documents.plugins.helpers import DocumentsStatusManager
+from documents.search.remote.sync import schedule_document_search_deletion
 from documents.search.remote.sync import schedule_document_search_sync
 from documents.search.remote.sync import search_sync_transaction
 from documents.tasks import bulk_update_documents
 from documents.tasks import consume_file
-from documents.tasks import remove_document_from_index
 from documents.tasks import update_document_content_maybe_archive_file
 from documents.versioning import get_latest_version_for_root
 from documents.versioning import get_root_document
@@ -404,11 +404,9 @@ def delete(doc_ids: list[int]) -> Literal["OK"]:
                 transaction_id=uuid.uuid4(),
             )
 
-        from documents.search import get_backend
+        from documents.search.legacy import remove_from_index_after_commit
 
-        with get_backend().batch_update() as batch:
-            for id in delete_ids:
-                batch.remove(id)
+        remove_from_index_after_commit(delete_ids)
 
         status_mgr = DocumentsStatusManager()
         status_mgr.send_documents_deleted(delete_ids)
@@ -703,6 +701,10 @@ def merge_as_versions(
             [documents_by_id[source_id] for source_id in source_ids],
             updated_fields,
         )
+        # These IDs were independent logical documents before the merge. Retire
+        # their remote entries as well as updating the surviving root.
+        for source_id in source_ids:
+            schedule_document_search_deletion(source_id)
 
         root_updates = {"modified": timezone.now()}
         if source_asns and root_document.archive_serial_number is None:
@@ -734,25 +736,14 @@ def merge_as_versions(
                 },
             )
 
-    # One batch rather than a task each
-    from documents.search import SearchIndexLockError
-    from documents.search import get_backend
+    from documents.search.legacy import remove_from_index_after_commit
 
-    try:
-        with get_backend().batch_update() as batch:
-            for source_id in source_ids:
-                batch.remove(source_id)
-    except SearchIndexLockError:
-        logger.error(
-            f"Search index lock exhausted removing {source_ids}, "
-            f"scheduling deferred index removal",
-        )
-        for source_id in source_ids:
-            remove_document_from_index.apply_async(args=[source_id], countdown=60)
-
-    bulk_update_documents.apply_async(
-        kwargs={"document_ids": [root_document_id]},
-        headers={"trigger_source": PaperlessTask.TriggerSource.SYSTEM},
+    remove_from_index_after_commit(source_ids)
+    transaction.on_commit(
+        lambda: bulk_update_documents.apply_async(
+            kwargs={"document_ids": [root_document_id]},
+            headers={"trigger_source": PaperlessTask.TriggerSource.SYSTEM},
+        ),
     )
 
     # And as far as the frontend is concerned, they're deleted

@@ -40,15 +40,15 @@ SERVICES = {
     "search-proxy",
 }
 PAYLOAD_FIELDS = {
-    "document_id",
-    "version",
+    "source_version",
     "title",
     "content",
-    "created",
-    "modified",
-    "correspondent",
-    "document_type",
-    "tags",
+    "created_at",
+    "modified_at",
+    "correspondent_id",
+    "document_type_id",
+    "tag_ids",
+    "owner_id",
 }
 
 
@@ -109,6 +109,7 @@ def contract_blockers(capabilities):
     required = {
         "GET /health/live",
         "GET /health/ready",
+        "GET /internal/v1/capabilities",
         "PUT /internal/v1/index/documents/{document_id}",
         "DELETE /internal/v1/index/documents/{document_id}",
         "POST /internal/v1/search",
@@ -127,14 +128,20 @@ def contract_blockers(capabilities):
             + "; rejected="
             + ",".join(sorted(extra)),
         )
-    if "version" not in capabilities.get("delete_parameters", []):
+    if set(capabilities.get("delete_parameters", [])) != {"source_version"}:
         blockers.append(
-            "SEARCH_DELETE_CONTRACT_MISMATCH: ACL sends query parameter version",
+            "SEARCH_DELETE_CONTRACT_MISMATCH: producer requires source_version",
         )
     receipts = set(capabilities.get("receipt_fields", []))
-    if receipts != {"document_id", "version"}:
+    if receipts != {
+        "document_id",
+        "source_version",
+        "status",
+        "payload_checksum",
+        "index_generation",
+    }:
         blockers.append(
-            "SEARCH_RECEIPT_CONTRACT_MISMATCH: ACL requires document_id and matching version",
+            "SEARCH_RECEIPT_CONTRACT_MISMATCH: producer requires a completed revision, checksum and generation",
         )
     http = capabilities.get("http", {})
     if http.get("startup") in {"failed", "timeout"}:
@@ -443,7 +450,11 @@ def write_reports(directory, summary, outcomes, blockers):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--search-image", default="search-service:search-01")
+    parser.add_argument(
+        "--search-image",
+        required=True,
+        help="Current SEARCH image tagged with a full revision or digest",
+    )
     parser.add_argument(
         "--paperless-image",
         required=True,
@@ -622,6 +633,9 @@ def main(argv=None):
                 PYTHONDONTWRITEBYTECODE="1",
             )
             empty = work / "empty.env"
+            environment["SEARCH_SERVICE_CREDENTIALS"] = environment[
+                "E2E_SERVICE_CREDENTIALS"
+            ]
             empty.touch()
             override = work / "compose.json"
             override.write_text(
@@ -755,6 +769,7 @@ def main(argv=None):
                     timeout=60,
                 )
                 environment["SEARCH_E2E_COMPOSE"] = json.dumps(compose)
+                environment["SEARCH_E2E_REPORT_DIR"] = str(reports)
                 raw = work / f"{mode}.xml"
                 result = run(
                     [
