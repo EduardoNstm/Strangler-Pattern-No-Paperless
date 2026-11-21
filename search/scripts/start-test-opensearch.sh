@@ -15,7 +15,7 @@ fi
 # HTTP certificate so clients can verify the actual local/CI DNS names and IP.
 plugins/opensearch-security/tools/install_demo_configuration.sh -y -i -s
 jdk/bin/keytool -genkeypair -alias search-test -keyalg RSA -keysize 2048 \
-    -dname CN=opensearch -ext SAN=dns:opensearch,dns:localhost,ip:127.0.0.1 \
+    -dname CN=opensearch -ext SAN=dns:opensearch,dns:localhost,dns:docker,ip:127.0.0.1 \
     -ext bc:critical=ca:true -ext ku:critical=digitalSignature,keyEncipherment,keyCertSign \
     -validity 2 -storetype PKCS12 -keystore config/search-test.p12 \
     -storepass search-test-only -keypass search-test-only -noprompt

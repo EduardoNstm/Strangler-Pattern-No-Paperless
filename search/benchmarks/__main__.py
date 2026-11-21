@@ -46,6 +46,7 @@ def parse_args(argv: list[str] | None = None) -> Config:
         ("requests_per_second", float, "optional aggregate query rate cap per scenario"),
         ("output", Path, "parent directory for run-specific JSON/CSV exports"),
         ("baseline", Path, "independently produced v1 JSON export to compare"),
+        ("embedding_model_path", Path, "pinned ONNX model directory for semantic/hybrid workloads"),
         ("environment_class", str, "nonpersonal hardware/environment class label"),
         ("backend_memory_mb", int, "disposable backend memory limit in MiB"),
         ("backend_cpus", float, "disposable backend CPU limit"),
@@ -69,10 +70,16 @@ def parse_args(argv: list[str] | None = None) -> Config:
         default=os.environ.get("BENCHMARK_SCENARIOS", ",".join(defaults.scenarios)),
         help="comma-separated query scenarios; default: all 12",
     )
+    parser.add_argument(
+        "--strategies",
+        default=os.environ.get("BENCHMARK_STRATEGIES", "lexical"),
+        help="comma-separated lexical,semantic,hybrid strategies",
+    )
     values = vars(parser.parse_args(argv))
     try:
         values["clients"] = tuple(int(value) for value in values["clients"].split(","))
         values["scenarios"] = tuple(values["scenarios"].split(","))
+        values["strategies"] = tuple(values["strategies"].split(","))
         return Config.model_validate(values)
     except ValueError, ValidationError:
         parser.error(
@@ -209,6 +216,7 @@ def initial_report(config: Config, run_id: str) -> dict[str, Any]:
             "corpus_sha256": corpus_digest(generate_corpus(config.corpus_size, config.seed)),
             "seed": config.seed,
             "scenarios": list(config.scenarios),
+            "strategies": list(config.strategies),
             "clients": list(config.clients),
             "write_clients": config.write_clients,
             "mutation_documents": min(config.mutation_documents, config.corpus_size),

@@ -13,7 +13,14 @@ from pydantic import ValidationError
 from benchmarks.config import BenchmarkError, Config, validate_target
 from benchmarks.corpus import Document, Scenario, generate_corpus, scenario, search_scenarios
 from benchmarks.results import Sample, summarize
-from search_service.contracts import IndexDocumentResponse, SearchResponse
+from search_service.application.projections import payload_checksum
+from search_service.contracts import (
+    CapabilitiesResponse,
+    IndexDocumentRequest,
+    IndexDocumentResponse,
+    SearchRequest,
+    SearchResponse,
+)
 
 SEARCH_PATH = "/internal/v1/search"
 DOCUMENT_PATH = "/internal/v1/index/documents"
@@ -106,18 +113,24 @@ class Runner:
         self.client = client
         self.report = report
         self.attempted_ids: set[int] = set()
+        self.index_generation: str | None = None
         base = int(run_id[:10], 16) * 100_001
         self.documents = generate_corpus(config.corpus_size, config.seed, base)
 
     async def search(self, case: Scenario) -> httpx.Response:
         return await self.client.post(SEARCH_PATH, json=case.request.model_dump(mode="json"))
 
-    async def put(self, document: Document, version: int = 1) -> httpx.Response:
-        self.attempted_ids.add(document.document_id)  # Includes ambiguous timeouts for cleanup.
+    @staticmethod
+    def revision_payload(document: Document, version: int) -> dict[str, Any]:
         payload = {**document.payload, "source_version": version}
         if version == 2:
             payload["content"] = payload["content"].replace("benchoriginal", "benchupdated")
             payload["modified_at"] = "2025-01-01T00:00:00Z"
+        return payload
+
+    async def put(self, document: Document, version: int = 1) -> httpx.Response:
+        self.attempted_ids.add(document.document_id)  # Includes ambiguous timeouts for cleanup.
+        payload = self.revision_payload(document, version)
         return await self.client.put(f"{DOCUMENT_PATH}/{document.document_id}", json=payload)
 
     async def delete(self, document_id: int, version: int = 3) -> httpx.Response:
@@ -127,14 +140,19 @@ class Runner:
             f"{DOCUMENT_PATH}/{document_id}", params={"source_version": version}
         )
 
-    @staticmethod
-    def validate_put(response: httpx.Response, document_id: int) -> None:
+    def validate_put(self, response: httpx.Response, document: Document, version: int) -> None:
         try:
             result = IndexDocumentResponse.model_validate_json(response.content)
         except ValueError:
             raise ContractError("Index response violates the JSON contract.") from None
-        if result.document_id != document_id:
-            raise ContractError("Index response refers to a different document.")
+        if (result.document_id, result.source_version) != (document.document_id, version):
+            raise ContractError("Index response refers to a different document or revision.")
+        expected = IndexDocumentRequest.model_validate(self.revision_payload(document, version))
+        if result.payload_checksum != payload_checksum(document.document_id, expected):
+            raise ContractError("Index response checksum differs from the submitted projection.")
+        if self.index_generation is not None and result.index_generation != self.index_generation:
+            raise ContractError("Index generation changed during the benchmark.")
+        self.index_generation = result.index_generation
 
     @staticmethod
     def validate_delete(response: httpx.Response) -> None:
@@ -244,6 +262,21 @@ class Runner:
 
     async def preflight(self) -> None:
         await wait_ready(self.client, self.config.readiness_seconds)
+        response = await self.client.get("/internal/v1/capabilities")
+        check_status(response, 200)
+        try:
+            capabilities = CapabilitiesResponse.model_validate_json(response.content)
+        except ValueError:
+            raise ContractError("Capabilities response violates the JSON contract.") from None
+        if not all(capabilities.capabilities.model_dump().values()):
+            raise ContractError("Required synchronous capabilities are unavailable.")
+        self.index_generation = capabilities.index_generation
+        self.report["search_contract"] = {
+            "schema_version": capabilities.schema_version,
+            "contract_version": capabilities.contract_version,
+            "index_generation": capabilities.index_generation,
+            "checksum_algorithm": capabilities.checksum_algorithm,
+        }
         empty = scenario("empty_index", self.documents, expected_ids=[])
         response = await self.search(empty)
         check_status(response, 200)
@@ -254,7 +287,7 @@ class Runner:
         for version, query in ((1, "benchoriginal"), (2, "benchupdated")):
             response = await self.put(doc, version)
             check_status(response, 200)
-            self.validate_put(response, doc.document_id)
+            self.validate_put(response, doc, version)
             await self.visible(scenario("probe", probe, query=query))
         response = await self.delete(doc.document_id)
         check_status(response, 204)
@@ -272,7 +305,7 @@ class Runner:
                 )
             return await self.sample(
                 lambda: self.put(doc, version),
-                lambda response: self.validate_put(response, doc.document_id),
+                lambda response: self.validate_put(response, doc, version),
                 200,
             )
 
@@ -320,6 +353,74 @@ class Runner:
             row = await self.write_batch("initial_upsert", "index", self.documents, 1)
             await self.confirm_writes(row, scenario("corpus", self.documents))
             self.report["loaded_corpus_size"] = len(self.documents)
+            from search_service.embeddings import MODEL_ID
+
+            self.report["retrieval"] = {
+                "strategies": list(self.config.strategies),
+                "model": MODEL_ID if self.config.embedding_model_path else None,
+                "combination": "rrf-60",
+                "dimensions": 384,
+                "document_chunk_limit": 64,
+                "model_token_limit": 128,
+            }
+            for strategy in self.config.strategies:
+                if strategy == "lexical":
+                    continue
+                for concurrency in self.config.clients:
+                    case = scenario(strategy, self.documents)
+                    query = case.request.model_copy(
+                        update={
+                            "strategy": strategy,
+                            "include_metadata": True,
+                            "sort": case.request.sort.model_copy(
+                                update={"field": "relevance", "direction": "desc"}
+                            ),
+                        }
+                    )
+
+                    def validate_vector(
+                        response: httpx.Response, query: SearchRequest = query
+                    ) -> None:
+                        try:
+                            result = SearchResponse.model_validate_json(response.content)
+                        except ValueError:
+                            raise ContractError("Vector response violates contract.") from None
+                        ids = [hit.document_id for hit in result.results]
+                        if (
+                            not result.index_generation
+                            or not ids
+                            or len(ids) != len(set(ids))
+                            or set(ids) - set(query.authorization_scope.allowed_document_ids)
+                            or any(
+                                hit.indexed_at is None or hit.source_version != 1
+                                for hit in result.results
+                            )
+                        ):
+                            raise ContractError(
+                                "Vector results failed authorization/version checks."
+                            )
+
+                    async def vector_request(
+                        _: int,
+                        query: SearchRequest = query,
+                        validator: Callable[[httpx.Response], None] = validate_vector,
+                    ) -> Sample:
+                        return await self.sample(
+                            lambda: self.client.post(
+                                SEARCH_PATH, json=query.model_dump(mode="json")
+                            ),
+                            validator,
+                            200,
+                        )
+
+                    await self.measure(
+                        strategy,
+                        "search",
+                        concurrency,
+                        self.config.requests,
+                        vector_request,
+                        timed=True,
+                    )
             for concurrency in self.config.clients:
                 for case in search_scenarios(self.documents):
                     if case.name not in self.config.scenarios:
@@ -340,6 +441,30 @@ class Runner:
                         case.name, "search", concurrency, self.config.requests, request, timed=True
                     )
             mutated = self.documents[: self.config.mutation_documents]
+
+            # A mixed workload measures real read/write contention, with idempotent writes
+            # at the currently stored revision so it does not alter later corpus assertions.
+            async def concurrent(position: int) -> Sample:
+                if position % 2:
+                    doc = self.documents[position % len(self.documents)]
+                    return await self.sample(
+                        lambda: self.put(doc, 1),
+                        lambda response: self.validate_put(response, doc, 1),
+                        200,
+                    )
+                case = scenario("concurrent", self.documents)
+                return await self.sample(
+                    partial(self.search, case), partial(validate_search, case=case), 200
+                )
+
+            await self.measure(
+                "concurrent_reads_upserts",
+                "mixed",
+                self.config.write_clients,
+                self.config.requests,
+                concurrent,
+                timed=True,
+            )
             updated_ids = [doc.document_id for doc in mutated]
             row = await self.write_batch("update_upsert", "update", mutated, 2)
             await self.confirm_writes(

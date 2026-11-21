@@ -10,6 +10,14 @@ from search_service.telemetry import current_telemetry, inject_context
 
 def operation_name(method: str, path: str) -> str:
     # Only return constants. Paths may contain document IDs and are never exported.
+    if "point_in_time" in path:
+        return "opensearch.pit"
+    if path.endswith("/_search/scroll"):
+        return "opensearch.scroll"
+    if path.endswith("/_count"):
+        return "opensearch.count"
+    if path.endswith("/_analyze"):
+        return "opensearch.analyze"
     if path.endswith("/_search"):
         return "opensearch.search"
     if "/_cluster/health" in path:

@@ -4,7 +4,14 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from search_service.contracts import Identifier, Pagination, ResultPagination, SearchResponse
+from search_service.contracts import (
+    Identifier,
+    Pagination,
+    ResultPagination,
+    SearchResponse,
+    SourceVersion,
+    Timestamp,
+)
 from search_service.contracts import SearchResult as Result
 from search_service.errors import SearchExecutionFailed
 from search_service.infrastructure.opensearch.highlights import (
@@ -21,6 +28,8 @@ class EngineModel(BaseModel):
 
 class HitSource(EngineModel):
     document_id: Identifier
+    source_version: SourceVersion | None = None
+    indexed_at: Timestamp | None = None
 
 
 class Hit(EngineModel):
@@ -59,6 +68,7 @@ def convert_search_response(
     *,
     highlight_options: HighlightOptions = DEFAULT_HIGHLIGHT_OPTIONS,
     include_highlights: bool = True,
+    include_metadata: bool = False,
 ) -> SearchResponse:
     try:
         parsed = EngineResponse.model_validate(response)
@@ -92,6 +102,13 @@ def convert_search_response(
                 result = candidate
                 break
             highlights.pop()
+        if include_metadata:
+            result = result.model_copy(
+                update={
+                    "source_version": hit.source.source_version,
+                    "indexed_at": hit.source.indexed_at,
+                }
+            )
         results.append(result)
     return SearchResponse(
         results=results,

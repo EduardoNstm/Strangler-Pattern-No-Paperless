@@ -70,9 +70,8 @@ class ServiceAuthenticationMiddleware:
         await self.app(scope, receive, send)
 
 
-class RequireServicePermission(SecurityBase):
-    def __init__(self, permission: ServicePermission) -> None:
-        self.permission = permission
+class RequireAuthenticatedService(SecurityBase):
+    def __init__(self) -> None:
         self.scheme_name = "ServiceBearer"
         self.model = HTTPBearerModel(
             description=(
@@ -84,22 +83,34 @@ class RequireServicePermission(SecurityBase):
         )
 
     async def __call__(self, request: Request) -> AuthenticationContext:
-        context = get_authentication_context(request)
+        return get_authentication_context(request)
+
+
+class RequireServicePermission(RequireAuthenticatedService):
+    def __init__(self, permission: ServicePermission) -> None:
+        super().__init__()
+        self.permission = permission
+
+    async def __call__(self, request: Request) -> AuthenticationContext:
+        context = await super().__call__(request)
         if self.permission not in context.permissions:
             raise PermissionDenied()
         return context
 
 
-class AuthorizedServiceRoute(APIRoute):
+class AuthenticatedServiceRoute(APIRoute):
+    guard_type: type[RequireAuthenticatedService] = RequireAuthenticatedService
+    guard_error = "Internal operations must declare a service authentication guard."
+
     def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
         handler = super().get_route_handler()
         guards = [
             dependency.dependency
             for dependency in self.dependencies
-            if isinstance(dependency.dependency, RequireServicePermission)
+            if isinstance(dependency.dependency, self.guard_type)
         ]
         if not guards:
-            raise ValueError("Internal operations must declare a service permission.")
+            raise ValueError(self.guard_error)
 
         async def authorized_handler(request: Request) -> Response:
             # FastAPI ordinarily parses JSON before resolving dependencies. Perform the same
@@ -109,3 +120,8 @@ class AuthorizedServiceRoute(APIRoute):
             return await handler(request)
 
         return authorized_handler
+
+
+class AuthorizedServiceRoute(AuthenticatedServiceRoute):
+    guard_type = RequireServicePermission
+    guard_error = "Internal operations must declare a service permission."

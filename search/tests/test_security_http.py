@@ -215,6 +215,7 @@ def test_security_precedes_json_path_and_query_validation(
     [
         "/internal",
         "/internal/v1/openapi.json",
+        "/internal/v1/capabilities",
         "/internal/v1/search/",
         "/internal/v1/admin/reindex",
         "/internal/v2/index/documents/123",

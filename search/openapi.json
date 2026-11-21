@@ -1,0 +1,4596 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "search-service",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/health/live": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Live",
+        "operationId": "live_health_live_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Ready",
+        "operationId": "ready_health_ready_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Application is not ready",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/v1/index/documents/{document_id}": {
+      "put": {
+        "tags": [
+          "internal"
+        ],
+        "summary": "Upsert a complete document revision",
+        "description": "Internal service contract for creation and complete replacement. A 200 response means OpenSearch confirmed persistence and refresh; status is completed. The receipt binds document_id, source_version, payload_checksum and the physical index_generation. The document ID is exclusively in the path and every body field is required. Repeating an identical logical revision is idempotent; older revisions or different content at the same revision return 409. Requires search:index.",
+        "operationId": "index_document",
+        "security": [
+          {
+            "ServiceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "description": "Positive Paperless document ID.",
+              "title": "Document Id"
+            },
+            "description": "Positive Paperless document ID."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IndexDocumentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IndexDocumentResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED. Missing, malformed or invalid service credential.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN. Insufficient service permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "VERSION_CONFLICT. Stale or conflicting revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. See the Allow header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_PAYLOAD for malformed JSON or a missing/non-object body, INVALID_PARAMETER for invalid path/query parameters, VALIDATION_ERROR for DTO validation failures, or INVALID_SEARCH_QUERY for unsupported query complexity or pagination depth.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "CONTRACT_VALIDATION_ERROR for invalid use-case output, or INTERNAL_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "OPERATION_NOT_SUPPORTED. Use case unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SEARCH_UNAVAILABLE, SEARCH_EXECUTION_FAILED, INDEX_MISSING, INDEX_INCOMPATIBLE or INDEX_WRITE_FAILED. Persistence was not confirmed. Retrying the same revision is safe.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "internal"
+        ],
+        "summary": "Delete a document revision idempotently",
+        "description": "Internal service contract. Supply source_version in the query string, using the same monotonic revision sequence as upserts. Repeating a deletion must be idempotent. A 204 response means a persistent tombstone replaced the source and is excluded from the active alias. Older revisions or a conflicting operation at the same revision return 409. Requires search:delete.",
+        "operationId": "delete_document",
+        "security": [
+          {
+            "ServiceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "description": "Positive Paperless document ID.",
+              "title": "Document Id"
+            },
+            "description": "Positive Paperless document ID."
+          },
+          {
+            "name": "source_version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Source Version"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "UNAUTHORIZED. Missing, malformed or invalid service credential.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN. Insufficient service permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "VERSION_CONFLICT. Stale or conflicting revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. See the Allow header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_PAYLOAD for malformed JSON or a missing/non-object body, INVALID_PARAMETER for invalid path/query parameters, VALIDATION_ERROR for DTO validation failures, or INVALID_SEARCH_QUERY for unsupported query complexity or pagination depth.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "CONTRACT_VALIDATION_ERROR for invalid use-case output, or INTERNAL_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "OPERATION_NOT_SUPPORTED. Use case unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SEARCH_UNAVAILABLE, SEARCH_EXECUTION_FAILED, INDEX_MISSING, INDEX_INCOMPATIBLE or INDEX_WRITE_FAILED. Persistence was not confirmed. Retrying the same revision is safe.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/v1/search": {
+      "post": {
+        "tags": [
+          "internal"
+        ],
+        "summary": "Query documents within an explicit authorization scope",
+        "description": "Internal service contract. Text search uses title and OCR content with native relevance. Metadata groups combine with AND, correspondent/type IDs with OR, and tags with ALL. Creation date bounds are inclusive at indexed millisecond precision. Empty text requires a metadata filter. Sorting accepts the contracted fields in either direction, places missing values last and breaks ties by document ID ascending. Pagination is one-based with an exact authorized total and a 10000-result window. Active documents and the required authorization allowlist are filtered in the engine before counting/pagination. The default lexical mode includes native snippets and plain-text highlights with Unicode code-point offsets (not UTF-16). Render fragments as text. Filter-only queries have a null snippet and empty highlights. Missing highlights do not remove valid hits. Explicit simple/title modes use literal partial matching with AND across terms; title searches titles only. Advanced mode requires a versioned, validated JSON ast and empty query. Public modes currently return no highlights. Inspect opt-in search_features on capabilities for supported limits and unavailable features; external stays unavailable. Empty allowlists return zero results without querying the engine. Requires search:read, which grants authority to supply document allowlists on behalf of Paperless. Only the trusted monolith component should receive this permission.",
+        "operationId": "search_documents",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED. Missing, malformed or invalid service credential.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN. Insufficient service permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "VERSION_CONFLICT. Stale or conflicting revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. See the Allow header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_PAYLOAD for malformed JSON or a missing/non-object body, INVALID_PARAMETER for invalid path/query parameters, VALIDATION_ERROR for DTO validation failures, or INVALID_SEARCH_QUERY for unsupported query complexity or pagination depth.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "CONTRACT_VALIDATION_ERROR for invalid use-case output, or INTERNAL_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "OPERATION_NOT_SUPPORTED. Use case unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SEARCH_UNAVAILABLE, SEARCH_EXECUTION_FAILED, INDEX_MISSING, INDEX_INCOMPATIBLE or INDEX_WRITE_FAILED. Persistence was not confirmed. Retrying the same revision is safe.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ServiceBearer": []
+          }
+        ]
+      }
+    },
+    "/internal/v1/capabilities": {
+      "get": {
+        "tags": [
+          "internal"
+        ],
+        "summary": "Inspect the active synchronous contract and physical index generation",
+        "description": "Requires an authenticated service credential. Reports only implemented capabilities; does not grant permissions to use them. index_generation is the active physical index UUID used in completed PUT receipts. Backend failures return 503 instead of an invented generation. No asynchronous operations or polling API are available. include_search_features=true opts into bounded internal search-mode capabilities; the default response retains the original producer contract. No claim of public API equivalence or permission to enable external mode is made.",
+        "operationId": "get_capabilities",
+        "security": [
+          {
+            "ServiceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "include_search_features",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include Search Features"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CapabilitiesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED. Missing, malformed or invalid service credential.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN. Insufficient service permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "VERSION_CONFLICT. Stale or conflicting revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. See the Allow header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_PAYLOAD for malformed JSON or a missing/non-object body, INVALID_PARAMETER for invalid path/query parameters, VALIDATION_ERROR for DTO validation failures, or INVALID_SEARCH_QUERY for unsupported query complexity or pagination depth.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "CONTRACT_VALIDATION_ERROR for invalid use-case output, or INTERNAL_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "OPERATION_NOT_SUPPORTED. Use case unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SEARCH_UNAVAILABLE, SEARCH_EXECUTION_FAILED, INDEX_MISSING, INDEX_INCOMPATIBLE or INDEX_WRITE_FAILED. Persistence was not confirmed. Retrying the same revision is safe.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/v1/index/rebuilds/status": {
+      "get": {
+        "tags": [
+          "internal"
+        ],
+        "summary": "Rebuild Status",
+        "description": "Requires search:inspect. Inspect a retained administrative lock.",
+        "operationId": "rebuild_status",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RebuildLockResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED. Missing, malformed or invalid service credential.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN. Insufficient service permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "VERSION_CONFLICT. Stale or conflicting revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. See the Allow header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_PAYLOAD for malformed JSON or a missing/non-object body, INVALID_PARAMETER for invalid path/query parameters, VALIDATION_ERROR for DTO validation failures, or INVALID_SEARCH_QUERY for unsupported query complexity or pagination depth.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "CONTRACT_VALIDATION_ERROR for invalid use-case output, or INTERNAL_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "OPERATION_NOT_SUPPORTED. Use case unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SEARCH_UNAVAILABLE, SEARCH_EXECUTION_FAILED, INDEX_MISSING, INDEX_INCOMPATIBLE or INDEX_WRITE_FAILED. Persistence was not confirmed. Retrying the same revision is safe.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ServiceBearer": []
+          }
+        ]
+      }
+    },
+    "/internal/v1/index/rebuilds/recover": {
+      "post": {
+        "tags": [
+          "internal"
+        ],
+        "summary": "Recover Rebuild",
+        "description": "Requires search:rebuild. After fencing the failed administrator, recover its exact operation_id and expected active generation. Unblocks the active physical index; never deletes an index.",
+        "operationId": "recover_rebuild",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecoverRebuildRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RebuildLockResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED. Missing, malformed or invalid service credential.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN. Insufficient service permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "VERSION_CONFLICT. Stale or conflicting revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. See the Allow header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_PAYLOAD for malformed JSON or a missing/non-object body, INVALID_PARAMETER for invalid path/query parameters, VALIDATION_ERROR for DTO validation failures, or INVALID_SEARCH_QUERY for unsupported query complexity or pagination depth.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "CONTRACT_VALIDATION_ERROR for invalid use-case output, or INTERNAL_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "OPERATION_NOT_SUPPORTED. Use case unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SEARCH_UNAVAILABLE, SEARCH_EXECUTION_FAILED, INDEX_MISSING, INDEX_INCOMPATIBLE or INDEX_WRITE_FAILED. Persistence was not confirmed. Retrying the same revision is safe.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ServiceBearer": []
+          }
+        ]
+      }
+    },
+    "/internal/v1/suggest": {
+      "post": {
+        "tags": [
+          "internal"
+        ],
+        "summary": "Suggest",
+        "description": "Requires search:suggest. Aggregates terms only in authorized documents.",
+        "operationId": "suggest",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuggestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED. Missing, malformed or invalid service credential.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN. Insufficient service permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "VERSION_CONFLICT. Stale or conflicting revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. See the Allow header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_PAYLOAD for malformed JSON or a missing/non-object body, INVALID_PARAMETER for invalid path/query parameters, VALIDATION_ERROR for DTO validation failures, or INVALID_SEARCH_QUERY for unsupported query complexity or pagination depth.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "CONTRACT_VALIDATION_ERROR for invalid use-case output, or INTERNAL_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "OPERATION_NOT_SUPPORTED. Use case unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SEARCH_UNAVAILABLE, SEARCH_EXECUTION_FAILED, INDEX_MISSING, INDEX_INCOMPATIBLE or INDEX_WRITE_FAILED. Persistence was not confirmed. Retrying the same revision is safe.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ServiceBearer": []
+          }
+        ]
+      }
+    },
+    "/internal/v1/similar": {
+      "post": {
+        "tags": [
+          "internal"
+        ],
+        "summary": "Similar",
+        "description": "Requires search:similar. Origin and candidates must be authorized.",
+        "operationId": "similar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimilarRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED. Missing, malformed or invalid service credential.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN. Insufficient service permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "VERSION_CONFLICT. Stale or conflicting revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. See the Allow header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_PAYLOAD for malformed JSON or a missing/non-object body, INVALID_PARAMETER for invalid path/query parameters, VALIDATION_ERROR for DTO validation failures, or INVALID_SEARCH_QUERY for unsupported query complexity or pagination depth.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "CONTRACT_VALIDATION_ERROR for invalid use-case output, or INTERNAL_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "OPERATION_NOT_SUPPORTED. Use case unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SEARCH_UNAVAILABLE, SEARCH_EXECUTION_FAILED, INDEX_MISSING, INDEX_INCOMPATIBLE or INDEX_WRITE_FAILED. Persistence was not confirmed. Retrying the same revision is safe.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ServiceBearer": []
+          }
+        ]
+      }
+    },
+    "/internal/v1/index/inventory": {
+      "get": {
+        "tags": [
+          "internal"
+        ],
+        "summary": "Inventory",
+        "description": "Requires search:inspect. Signed PIT cursors expire; parameters are bound.",
+        "operationId": "inventory",
+        "security": [
+          {
+            "ServiceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 100,
+              "title": "Page Size"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 16384
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "include_deleted",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include Deleted"
+            }
+          },
+          {
+            "name": "index_generation",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "pattern": "^[A-Za-z0-9_-]+$",
+                  "description": "Opaque OpenSearch index UUID, not the alias or configured index name. Changes when the physical index is recreated. Compare with capabilities for reconciliation."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Index Generation"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED. Missing, malformed or invalid service credential.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN. Insufficient service permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "VERSION_CONFLICT. Stale or conflicting revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. See the Allow header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_PAYLOAD for malformed JSON or a missing/non-object body, INVALID_PARAMETER for invalid path/query parameters, VALIDATION_ERROR for DTO validation failures, or INVALID_SEARCH_QUERY for unsupported query complexity or pagination depth.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "CONTRACT_VALIDATION_ERROR for invalid use-case output, or INTERNAL_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "OPERATION_NOT_SUPPORTED. Use case unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SEARCH_UNAVAILABLE, SEARCH_EXECUTION_FAILED, INDEX_MISSING, INDEX_INCOMPATIBLE or INDEX_WRITE_FAILED. Persistence was not confirmed. Retrying the same revision is safe.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/v1/index/rebuilds": {
+      "post": {
+        "tags": [
+          "internal"
+        ],
+        "summary": "Prepare Rebuild",
+        "description": "Requires search:rebuild. Creates and seeds a physical candidate; no deletion.",
+        "operationId": "prepare_rebuild",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrepareRebuildRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RebuildResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED. Missing, malformed or invalid service credential.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN. Insufficient service permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "VERSION_CONFLICT. Stale or conflicting revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. See the Allow header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_PAYLOAD for malformed JSON or a missing/non-object body, INVALID_PARAMETER for invalid path/query parameters, VALIDATION_ERROR for DTO validation failures, or INVALID_SEARCH_QUERY for unsupported query complexity or pagination depth.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "CONTRACT_VALIDATION_ERROR for invalid use-case output, or INTERNAL_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "OPERATION_NOT_SUPPORTED. Use case unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SEARCH_UNAVAILABLE, SEARCH_EXECUTION_FAILED, INDEX_MISSING, INDEX_INCOMPATIBLE or INDEX_WRITE_FAILED. Persistence was not confirmed. Retrying the same revision is safe.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ServiceBearer": []
+          }
+        ]
+      }
+    },
+    "/internal/v1/index/rebuilds/{generation}/documents": {
+      "put": {
+        "tags": [
+          "internal"
+        ],
+        "summary": "Backfill Rebuild",
+        "description": "Requires search:rebuild. Producer backfill, monotonic source revisions.",
+        "operationId": "backfill_rebuild",
+        "security": [
+          {
+            "ServiceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "generation",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "Opaque OpenSearch index UUID, not the alias or configured index name. Changes when the physical index is recreated. Compare with capabilities for reconciliation.",
+              "title": "Generation"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackfillRevision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "UNAUTHORIZED. Missing, malformed or invalid service credential.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN. Insufficient service permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "VERSION_CONFLICT. Stale or conflicting revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. See the Allow header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_PAYLOAD for malformed JSON or a missing/non-object body, INVALID_PARAMETER for invalid path/query parameters, VALIDATION_ERROR for DTO validation failures, or INVALID_SEARCH_QUERY for unsupported query complexity or pagination depth.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "CONTRACT_VALIDATION_ERROR for invalid use-case output, or INTERNAL_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "OPERATION_NOT_SUPPORTED. Use case unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SEARCH_UNAVAILABLE, SEARCH_EXECUTION_FAILED, INDEX_MISSING, INDEX_INCOMPATIBLE or INDEX_WRITE_FAILED. Persistence was not confirmed. Retrying the same revision is safe.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/v1/index/rebuilds/{generation}/verify": {
+      "post": {
+        "tags": [
+          "internal"
+        ],
+        "summary": "Verify Rebuild",
+        "description": "Requires search:rebuild. Reconciles and returns a logical manifest checksum.",
+        "operationId": "verify_rebuild",
+        "security": [
+          {
+            "ServiceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "generation",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "Opaque OpenSearch index UUID, not the alias or configured index name. Changes when the physical index is recreated. Compare with capabilities for reconciliation.",
+              "title": "Generation"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RebuildResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED. Missing, malformed or invalid service credential.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN. Insufficient service permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "VERSION_CONFLICT. Stale or conflicting revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. See the Allow header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_PAYLOAD for malformed JSON or a missing/non-object body, INVALID_PARAMETER for invalid path/query parameters, VALIDATION_ERROR for DTO validation failures, or INVALID_SEARCH_QUERY for unsupported query complexity or pagination depth.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "CONTRACT_VALIDATION_ERROR for invalid use-case output, or INTERNAL_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "OPERATION_NOT_SUPPORTED. Use case unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SEARCH_UNAVAILABLE, SEARCH_EXECUTION_FAILED, INDEX_MISSING, INDEX_INCOMPATIBLE or INDEX_WRITE_FAILED. Persistence was not confirmed. Retrying the same revision is safe.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/v1/index/rebuilds/{generation}/activate": {
+      "post": {
+        "tags": [
+          "internal"
+        ],
+        "summary": "Activate Rebuild",
+        "description": "Requires search:rebuild. Drains writes, reconciles, verifies manifest and atomically switches alias. Retains old index. Same path for rollback.",
+        "operationId": "activate_rebuild",
+        "security": [
+          {
+            "ServiceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "generation",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "Opaque OpenSearch index UUID, not the alias or configured index name. Changes when the physical index is recreated. Compare with capabilities for reconciliation.",
+              "title": "Generation"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivateRebuildRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RebuildResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED. Missing, malformed or invalid service credential.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN. Insufficient service permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "VERSION_CONFLICT. Stale or conflicting revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. See the Allow header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_PAYLOAD for malformed JSON or a missing/non-object body, INVALID_PARAMETER for invalid path/query parameters, VALIDATION_ERROR for DTO validation failures, or INVALID_SEARCH_QUERY for unsupported query complexity or pagination depth.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "CONTRACT_VALIDATION_ERROR for invalid use-case output, or INTERNAL_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "OPERATION_NOT_SUPPORTED. Use case unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SEARCH_UNAVAILABLE, SEARCH_EXECUTION_FAILED, INDEX_MISSING, INDEX_INCOMPATIBLE or INDEX_WRITE_FAILED. Persistence was not confirmed. Retrying the same revision is safe.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ActivateRebuildRequest": {
+        "properties": {
+          "expected_active_generation": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Expected Active Generation",
+            "description": "Opaque OpenSearch index UUID, not the alias or configured index name. Changes when the physical index is recreated. Compare with capabilities for reconciliation."
+          },
+          "manifest_checksum": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 64,
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Manifest Checksum",
+            "description": "SHA-256 of UTF-8 compact JSON containing rows sorted by document_id. Each row is [document_id,source_version,deleted,payload_checksum]. Tombstone checksums are null. No operational fields enter this manifest."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expected_active_generation",
+          "manifest_checksum"
+        ],
+        "title": "ActivateRebuildRequest"
+      },
+      "AdvancedQuery": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "const": 1,
+            "title": "Version"
+          },
+          "root": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Term"
+              },
+              {
+                "$ref": "#/components/schemas/Phrase"
+              },
+              {
+                "$ref": "#/components/schemas/Prefix"
+              },
+              {
+                "$ref": "#/components/schemas/Wildcard"
+              },
+              {
+                "$ref": "#/components/schemas/Fuzzy"
+              },
+              {
+                "$ref": "#/components/schemas/Range"
+              },
+              {
+                "$ref": "#/components/schemas/Exists"
+              },
+              {
+                "$ref": "#/components/schemas/And"
+              },
+              {
+                "$ref": "#/components/schemas/Or"
+              },
+              {
+                "$ref": "#/components/schemas/Not"
+              },
+              {
+                "$ref": "#/components/schemas/Binary"
+              },
+              {
+                "$ref": "#/components/schemas/Boost"
+              }
+            ],
+            "title": "Root",
+            "discriminator": {
+              "propertyName": "op",
+              "mapping": {
+                "AND": "#/components/schemas/And",
+                "ANDMAYBE": "#/components/schemas/Binary",
+                "ANDNOT": "#/components/schemas/Binary",
+                "NOT": "#/components/schemas/Not",
+                "OR": "#/components/schemas/Or",
+                "REQUIRE": "#/components/schemas/Binary",
+                "boost": "#/components/schemas/Boost",
+                "exists": "#/components/schemas/Exists",
+                "fuzzy": "#/components/schemas/Fuzzy",
+                "phrase": "#/components/schemas/Phrase",
+                "prefix": "#/components/schemas/Prefix",
+                "range": "#/components/schemas/Range",
+                "term": "#/components/schemas/Term",
+                "wildcard": "#/components/schemas/Wildcard"
+              }
+            }
+          },
+          "reference_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Time"
+          },
+          "timezone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version",
+          "root"
+        ],
+        "title": "AdvancedQuery"
+      },
+      "And": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "AND",
+            "title": "Op"
+          },
+          "children": {
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/Term"
+                },
+                {
+                  "$ref": "#/components/schemas/Phrase"
+                },
+                {
+                  "$ref": "#/components/schemas/Prefix"
+                },
+                {
+                  "$ref": "#/components/schemas/Wildcard"
+                },
+                {
+                  "$ref": "#/components/schemas/Fuzzy"
+                },
+                {
+                  "$ref": "#/components/schemas/Range"
+                },
+                {
+                  "$ref": "#/components/schemas/Exists"
+                },
+                {
+                  "$ref": "#/components/schemas/And"
+                },
+                {
+                  "$ref": "#/components/schemas/Or"
+                },
+                {
+                  "$ref": "#/components/schemas/Not"
+                },
+                {
+                  "$ref": "#/components/schemas/Binary"
+                },
+                {
+                  "$ref": "#/components/schemas/Boost"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "op",
+                "mapping": {
+                  "AND": "#/components/schemas/And",
+                  "ANDMAYBE": "#/components/schemas/Binary",
+                  "ANDNOT": "#/components/schemas/Binary",
+                  "NOT": "#/components/schemas/Not",
+                  "OR": "#/components/schemas/Or",
+                  "REQUIRE": "#/components/schemas/Binary",
+                  "boost": "#/components/schemas/Boost",
+                  "exists": "#/components/schemas/Exists",
+                  "fuzzy": "#/components/schemas/Fuzzy",
+                  "phrase": "#/components/schemas/Phrase",
+                  "prefix": "#/components/schemas/Prefix",
+                  "range": "#/components/schemas/Range",
+                  "term": "#/components/schemas/Term",
+                  "wildcard": "#/components/schemas/Wildcard"
+                }
+              }
+            },
+            "type": "array",
+            "maxItems": 63,
+            "minItems": 2,
+            "title": "Children"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "op",
+          "children"
+        ],
+        "title": "And"
+      },
+      "AuthorizationScope": {
+        "properties": {
+          "allowed_document_ids": {
+            "items": {
+              "type": "integer",
+              "maximum": 9.223372036854776e+18,
+              "exclusiveMinimum": 0.0
+            },
+            "type": "array",
+            "maxItems": 65536,
+            "title": "Allowed Document Ids",
+            "description": "Required allowlist. An empty list permits no documents. This field conveys no trust by itself. Enforced before counting and pagination. Only an authenticated service granted the operation's read, suggest or similar permission may supply this scope. Paperless remains responsible for computing the user's permitted document IDs; no administrative bypass is supported."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "allowed_document_ids"
+        ],
+        "title": "AuthorizationScope"
+      },
+      "BackfillRevision": {
+        "properties": {
+          "document_id": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "exclusiveMinimum": 0.0,
+            "title": "Document Id"
+          },
+          "source_version": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "exclusiveMinimum": 0.0,
+            "title": "Source Version",
+            "description": "Monotonically increasing source revision for this document, shared by upserts and deletions. The producer supplies it. Older revisions and conflicting replays return 409."
+          },
+          "document": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IndexDocumentRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "document_id",
+          "source_version",
+          "document"
+        ],
+        "title": "BackfillRevision"
+      },
+      "Binary": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "enum": [
+              "ANDNOT",
+              "ANDMAYBE",
+              "REQUIRE"
+            ],
+            "title": "Op"
+          },
+          "left": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Term"
+              },
+              {
+                "$ref": "#/components/schemas/Phrase"
+              },
+              {
+                "$ref": "#/components/schemas/Prefix"
+              },
+              {
+                "$ref": "#/components/schemas/Wildcard"
+              },
+              {
+                "$ref": "#/components/schemas/Fuzzy"
+              },
+              {
+                "$ref": "#/components/schemas/Range"
+              },
+              {
+                "$ref": "#/components/schemas/Exists"
+              },
+              {
+                "$ref": "#/components/schemas/And"
+              },
+              {
+                "$ref": "#/components/schemas/Or"
+              },
+              {
+                "$ref": "#/components/schemas/Not"
+              },
+              {
+                "$ref": "#/components/schemas/Binary"
+              },
+              {
+                "$ref": "#/components/schemas/Boost"
+              }
+            ],
+            "title": "Left",
+            "discriminator": {
+              "propertyName": "op",
+              "mapping": {
+                "AND": "#/components/schemas/And",
+                "ANDMAYBE": "#/components/schemas/Binary",
+                "ANDNOT": "#/components/schemas/Binary",
+                "NOT": "#/components/schemas/Not",
+                "OR": "#/components/schemas/Or",
+                "REQUIRE": "#/components/schemas/Binary",
+                "boost": "#/components/schemas/Boost",
+                "exists": "#/components/schemas/Exists",
+                "fuzzy": "#/components/schemas/Fuzzy",
+                "phrase": "#/components/schemas/Phrase",
+                "prefix": "#/components/schemas/Prefix",
+                "range": "#/components/schemas/Range",
+                "term": "#/components/schemas/Term",
+                "wildcard": "#/components/schemas/Wildcard"
+              }
+            }
+          },
+          "right": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Term"
+              },
+              {
+                "$ref": "#/components/schemas/Phrase"
+              },
+              {
+                "$ref": "#/components/schemas/Prefix"
+              },
+              {
+                "$ref": "#/components/schemas/Wildcard"
+              },
+              {
+                "$ref": "#/components/schemas/Fuzzy"
+              },
+              {
+                "$ref": "#/components/schemas/Range"
+              },
+              {
+                "$ref": "#/components/schemas/Exists"
+              },
+              {
+                "$ref": "#/components/schemas/And"
+              },
+              {
+                "$ref": "#/components/schemas/Or"
+              },
+              {
+                "$ref": "#/components/schemas/Not"
+              },
+              {
+                "$ref": "#/components/schemas/Binary"
+              },
+              {
+                "$ref": "#/components/schemas/Boost"
+              }
+            ],
+            "title": "Right",
+            "discriminator": {
+              "propertyName": "op",
+              "mapping": {
+                "AND": "#/components/schemas/And",
+                "ANDMAYBE": "#/components/schemas/Binary",
+                "ANDNOT": "#/components/schemas/Binary",
+                "NOT": "#/components/schemas/Not",
+                "OR": "#/components/schemas/Or",
+                "REQUIRE": "#/components/schemas/Binary",
+                "boost": "#/components/schemas/Boost",
+                "exists": "#/components/schemas/Exists",
+                "fuzzy": "#/components/schemas/Fuzzy",
+                "phrase": "#/components/schemas/Phrase",
+                "prefix": "#/components/schemas/Prefix",
+                "range": "#/components/schemas/Range",
+                "term": "#/components/schemas/Term",
+                "wildcard": "#/components/schemas/Wildcard"
+              }
+            }
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "op",
+          "left",
+          "right"
+        ],
+        "title": "Binary"
+      },
+      "Boost": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "boost",
+            "title": "Op"
+          },
+          "child": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Term"
+              },
+              {
+                "$ref": "#/components/schemas/Phrase"
+              },
+              {
+                "$ref": "#/components/schemas/Prefix"
+              },
+              {
+                "$ref": "#/components/schemas/Wildcard"
+              },
+              {
+                "$ref": "#/components/schemas/Fuzzy"
+              },
+              {
+                "$ref": "#/components/schemas/Range"
+              },
+              {
+                "$ref": "#/components/schemas/Exists"
+              },
+              {
+                "$ref": "#/components/schemas/And"
+              },
+              {
+                "$ref": "#/components/schemas/Or"
+              },
+              {
+                "$ref": "#/components/schemas/Not"
+              },
+              {
+                "$ref": "#/components/schemas/Binary"
+              },
+              {
+                "$ref": "#/components/schemas/Boost"
+              }
+            ],
+            "title": "Child",
+            "discriminator": {
+              "propertyName": "op",
+              "mapping": {
+                "AND": "#/components/schemas/And",
+                "ANDMAYBE": "#/components/schemas/Binary",
+                "ANDNOT": "#/components/schemas/Binary",
+                "NOT": "#/components/schemas/Not",
+                "OR": "#/components/schemas/Or",
+                "REQUIRE": "#/components/schemas/Binary",
+                "boost": "#/components/schemas/Boost",
+                "exists": "#/components/schemas/Exists",
+                "fuzzy": "#/components/schemas/Fuzzy",
+                "phrase": "#/components/schemas/Phrase",
+                "prefix": "#/components/schemas/Prefix",
+                "range": "#/components/schemas/Range",
+                "term": "#/components/schemas/Term",
+                "wildcard": "#/components/schemas/Wildcard"
+              }
+            }
+          },
+          "weight": {
+            "type": "number",
+            "maximum": 10.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Weight"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "op",
+          "child",
+          "weight"
+        ],
+        "title": "Boost"
+      },
+      "CapabilitiesResponse": {
+        "properties": {
+          "contract_version": {
+            "type": "string",
+            "const": "1.0",
+            "title": "Contract Version"
+          },
+          "schema_version": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Schema Version"
+          },
+          "index_generation": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Index Generation",
+            "description": "Opaque OpenSearch index UUID, not the alias or configured index name. Changes when the physical index is recreated. Compare with capabilities for reconciliation."
+          },
+          "checksum_algorithm": {
+            "type": "string",
+            "const": "sha256-canonical-json-v1",
+            "title": "Checksum Algorithm",
+            "description": "SHA-256 lowercase hex of the logical projection: document_id and all PUT fields except source_version. Excludes deleted and all operational metadata. Dates are converted to UTC as YYYY-MM-DDTHH:MM:SS.ffffff+00:00. tag_ids are sorted unique integers. JSON keys are sorted, separators are comma/colon without whitespace, nulls are explicit, integers use decimal notation, Unicode is unescaped UTF-8 without BOM or Unicode normalization. Escape quotes/backslashes and use \\b, \\t, \\n, \\f, \\r for their controls; other U+0000..U+001F controls use lowercase \\u00xx. Forward slashes are unescaped. Text and whitespace are otherwise preserved. public_metadata is omitted when null; when present it includes every nested default and added is canonical UTC like other timestamps. Engine-derived public_search is excluded. See tests/fixtures/payload_checksums.json."
+          },
+          "capabilities": {
+            "$ref": "#/components/schemas/ImplementedCapabilities"
+          },
+          "search_features": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchFeatures"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "contract_version",
+          "schema_version",
+          "index_generation",
+          "checksum_algorithm",
+          "capabilities"
+        ],
+        "title": "CapabilitiesResponse"
+      },
+      "CustomFieldFilter": {
+        "properties": {
+          "field_id": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "exclusiveMinimum": 0.0,
+            "title": "Field Id"
+          },
+          "data_type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "integer",
+              "number",
+              "date",
+              "boolean"
+            ],
+            "title": "Data Type"
+          },
+          "operator": {
+            "type": "string",
+            "enum": [
+              "eq",
+              "gt",
+              "gte",
+              "lt",
+              "lte",
+              "exists"
+            ],
+            "title": "Operator",
+            "default": "eq"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "field_id",
+          "data_type"
+        ],
+        "title": "CustomFieldFilter"
+      },
+      "ErrorDetail": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "details": {
+            "type": "null",
+            "title": "Details"
+          },
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "request_id"
+        ],
+        "title": "ErrorDetail"
+      },
+      "ErrorResponse": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorDetail"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "title": "ErrorResponse"
+      },
+      "Exists": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "exists",
+            "title": "Op"
+          },
+          "field": {
+            "type": "string",
+            "enum": [
+              "title",
+              "content",
+              "correspondent",
+              "document_type",
+              "storage_path",
+              "original_filename",
+              "tag",
+              "checksum",
+              "asn",
+              "page_count",
+              "num_notes",
+              "created",
+              "modified",
+              "added",
+              "notes.note",
+              "notes.user",
+              "custom_fields.name",
+              "custom_fields.value",
+              "barcodes.value",
+              "barcodes.format",
+              "document_id",
+              "correspondent_id",
+              "document_type_id",
+              "tag_ids",
+              "owner_id",
+              "storage_path_id"
+            ],
+            "title": "Field"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "op",
+          "field"
+        ],
+        "title": "Exists"
+      },
+      "Fuzzy": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "fuzzy",
+            "title": "Op"
+          },
+          "field": {
+            "type": "string",
+            "enum": [
+              "title",
+              "content",
+              "correspondent",
+              "document_type",
+              "storage_path",
+              "original_filename",
+              "tag",
+              "checksum",
+              "asn",
+              "page_count",
+              "num_notes",
+              "created",
+              "modified",
+              "added",
+              "notes.note",
+              "notes.user",
+              "custom_fields.name",
+              "custom_fields.value",
+              "barcodes.value",
+              "barcodes.format",
+              "document_id",
+              "correspondent_id",
+              "document_type_id",
+              "tag_ids",
+              "owner_id",
+              "storage_path_id"
+            ],
+            "title": "Field"
+          },
+          "value": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 2,
+            "title": "Value"
+          },
+          "distance": {
+            "type": "integer",
+            "maximum": 2.0,
+            "minimum": 1.0,
+            "title": "Distance",
+            "default": 1
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "op",
+          "field",
+          "value"
+        ],
+        "title": "Fuzzy"
+      },
+      "HealthResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "UP",
+              "READY"
+            ],
+            "title": "Status"
+          },
+          "service": {
+            "type": "string",
+            "title": "Service"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "service"
+        ],
+        "title": "HealthResponse"
+      },
+      "Highlight": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "enum": [
+              "title",
+              "content"
+            ],
+            "title": "Field"
+          },
+          "fragment": {
+            "type": "string",
+            "title": "Fragment",
+            "description": "Plain text, to be rendered as text by consumers."
+          },
+          "spans": {
+            "items": {
+              "$ref": "#/components/schemas/HighlightSpan"
+            },
+            "type": "array",
+            "title": "Spans"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "field",
+          "fragment",
+          "spans"
+        ],
+        "title": "Highlight"
+      },
+      "HighlightSpan": {
+        "properties": {
+          "start": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Start",
+            "description": "Inclusive Unicode code-point offset in fragment, not UTF-16."
+          },
+          "end": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "End",
+            "description": "Exclusive Unicode code-point offset in fragment, not UTF-16."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "HighlightSpan"
+      },
+      "ImplementedCapabilities": {
+        "properties": {
+          "synchronous_indexing": {
+            "type": "boolean",
+            "title": "Synchronous Indexing"
+          },
+          "persistent_tombstones": {
+            "type": "boolean",
+            "title": "Persistent Tombstones"
+          },
+          "monotonic_source_versions": {
+            "type": "boolean",
+            "title": "Monotonic Source Versions"
+          },
+          "idempotent_replay": {
+            "type": "boolean",
+            "title": "Idempotent Replay"
+          },
+          "payload_checksum": {
+            "type": "boolean",
+            "title": "Payload Checksum"
+          },
+          "authorization_before_pagination": {
+            "type": "boolean",
+            "title": "Authorization Before Pagination"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "synchronous_indexing",
+          "persistent_tombstones",
+          "monotonic_source_versions",
+          "idempotent_replay",
+          "payload_checksum",
+          "authorization_before_pagination"
+        ],
+        "title": "ImplementedCapabilities"
+      },
+      "IndexDocumentRequest": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Title"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content",
+            "description": "OCR text. An empty string is allowed."
+          },
+          "created_at": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,6})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "RFC 3339 timestamp with T, Z or a numeric timezone, and up to six fraction digits."
+          },
+          "modified_at": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,6})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+            "format": "date-time",
+            "title": "Modified At",
+            "description": "RFC 3339 timestamp with T, Z or a numeric timezone, and up to six fraction digits."
+          },
+          "correspondent_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correspondent Id",
+            "description": "Required. Null clears the correspondent in the indexed state."
+          },
+          "document_type_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Type Id",
+            "description": "Required. Null clears the document type in the indexed state."
+          },
+          "tag_ids": {
+            "items": {
+              "type": "integer",
+              "maximum": 9.223372036854776e+18,
+              "exclusiveMinimum": 0.0
+            },
+            "type": "array",
+            "title": "Tag Ids",
+            "description": "Required. An empty list clears tags. Projected as sorted unique IDs."
+          },
+          "owner_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Id",
+            "description": "Required. Null represents a document without an owner."
+          },
+          "source_version": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "exclusiveMinimum": 0.0,
+            "title": "Source Version",
+            "description": "Monotonically increasing source revision for this document, shared by upserts and deletions. The producer supplies it. Older revisions and conflicting replays return 409."
+          },
+          "public_metadata": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicSearchMetadata"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional public-search projection. Null/omitted means no public metadata. Omitted from checksum v1 when null to preserve existing producer receipts. A non-null object is included with all explicit nested defaults."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "title",
+          "content",
+          "created_at",
+          "modified_at",
+          "correspondent_id",
+          "document_type_id",
+          "tag_ids",
+          "owner_id",
+          "source_version"
+        ],
+        "title": "IndexDocumentRequest"
+      },
+      "IndexDocumentResponse": {
+        "properties": {
+          "document_id": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "exclusiveMinimum": 0.0,
+            "title": "Document Id"
+          },
+          "source_version": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "exclusiveMinimum": 0.0,
+            "title": "Source Version",
+            "description": "Monotonically increasing source revision for this document, shared by upserts and deletions. The producer supplies it. Older revisions and conflicting replays return 409."
+          },
+          "status": {
+            "type": "string",
+            "const": "completed",
+            "title": "Status"
+          },
+          "payload_checksum": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 64,
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Payload Checksum",
+            "description": "SHA-256 lowercase hex of the logical projection: document_id and all PUT fields except source_version. Excludes deleted and all operational metadata. Dates are converted to UTC as YYYY-MM-DDTHH:MM:SS.ffffff+00:00. tag_ids are sorted unique integers. JSON keys are sorted, separators are comma/colon without whitespace, nulls are explicit, integers use decimal notation, Unicode is unescaped UTF-8 without BOM or Unicode normalization. Escape quotes/backslashes and use \\b, \\t, \\n, \\f, \\r for their controls; other U+0000..U+001F controls use lowercase \\u00xx. Forward slashes are unescaped. Text and whitespace are otherwise preserved. public_metadata is omitted when null; when present it includes every nested default and added is canonical UTC like other timestamps. Engine-derived public_search is excluded. See tests/fixtures/payload_checksums.json."
+          },
+          "index_generation": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Index Generation",
+            "description": "Opaque OpenSearch index UUID, not the alias or configured index name. Changes when the physical index is recreated. Compare with capabilities for reconciliation."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "document_id",
+          "source_version",
+          "status",
+          "payload_checksum",
+          "index_generation"
+        ],
+        "title": "IndexDocumentResponse"
+      },
+      "InventoryItem": {
+        "properties": {
+          "document_id": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "exclusiveMinimum": 0.0,
+            "title": "Document Id"
+          },
+          "source_version": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "exclusiveMinimum": 0.0,
+            "title": "Source Version",
+            "description": "Monotonically increasing source revision for this document, shared by upserts and deletions. The producer supplies it. Older revisions and conflicting replays return 409."
+          },
+          "payload_checksum": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 64,
+                "pattern": "^[0-9a-f]{64}$",
+                "description": "SHA-256 lowercase hex of the logical projection: document_id and all PUT fields except source_version. Excludes deleted and all operational metadata. Dates are converted to UTC as YYYY-MM-DDTHH:MM:SS.ffffff+00:00. tag_ids are sorted unique integers. JSON keys are sorted, separators are comma/colon without whitespace, nulls are explicit, integers use decimal notation, Unicode is unescaped UTF-8 without BOM or Unicode normalization. Escape quotes/backslashes and use \\b, \\t, \\n, \\f, \\r for their controls; other U+0000..U+001F controls use lowercase \\u00xx. Forward slashes are unescaped. Text and whitespace are otherwise preserved. public_metadata is omitted when null; when present it includes every nested default and added is canonical UTC like other timestamps. Engine-derived public_search is excluded. See tests/fixtures/payload_checksums.json."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payload Checksum"
+          },
+          "deleted": {
+            "type": "boolean",
+            "title": "Deleted"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "document_id",
+          "source_version",
+          "payload_checksum",
+          "deleted"
+        ],
+        "title": "InventoryItem"
+      },
+      "InventoryResponse": {
+        "properties": {
+          "index_generation": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Index Generation",
+            "description": "Opaque OpenSearch index UUID, not the alias or configured index name. Changes when the physical index is recreated. Compare with capabilities for reconciliation."
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InventoryItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "index_generation",
+          "items",
+          "next_cursor"
+        ],
+        "title": "InventoryResponse"
+      },
+      "Not": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "NOT",
+            "title": "Op"
+          },
+          "child": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Term"
+              },
+              {
+                "$ref": "#/components/schemas/Phrase"
+              },
+              {
+                "$ref": "#/components/schemas/Prefix"
+              },
+              {
+                "$ref": "#/components/schemas/Wildcard"
+              },
+              {
+                "$ref": "#/components/schemas/Fuzzy"
+              },
+              {
+                "$ref": "#/components/schemas/Range"
+              },
+              {
+                "$ref": "#/components/schemas/Exists"
+              },
+              {
+                "$ref": "#/components/schemas/And"
+              },
+              {
+                "$ref": "#/components/schemas/Or"
+              },
+              {
+                "$ref": "#/components/schemas/Not"
+              },
+              {
+                "$ref": "#/components/schemas/Binary"
+              },
+              {
+                "$ref": "#/components/schemas/Boost"
+              }
+            ],
+            "title": "Child",
+            "discriminator": {
+              "propertyName": "op",
+              "mapping": {
+                "AND": "#/components/schemas/And",
+                "ANDMAYBE": "#/components/schemas/Binary",
+                "ANDNOT": "#/components/schemas/Binary",
+                "NOT": "#/components/schemas/Not",
+                "OR": "#/components/schemas/Or",
+                "REQUIRE": "#/components/schemas/Binary",
+                "boost": "#/components/schemas/Boost",
+                "exists": "#/components/schemas/Exists",
+                "fuzzy": "#/components/schemas/Fuzzy",
+                "phrase": "#/components/schemas/Phrase",
+                "prefix": "#/components/schemas/Prefix",
+                "range": "#/components/schemas/Range",
+                "term": "#/components/schemas/Term",
+                "wildcard": "#/components/schemas/Wildcard"
+              }
+            }
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "op",
+          "child"
+        ],
+        "title": "Not"
+      },
+      "Or": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "OR",
+            "title": "Op"
+          },
+          "children": {
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/Term"
+                },
+                {
+                  "$ref": "#/components/schemas/Phrase"
+                },
+                {
+                  "$ref": "#/components/schemas/Prefix"
+                },
+                {
+                  "$ref": "#/components/schemas/Wildcard"
+                },
+                {
+                  "$ref": "#/components/schemas/Fuzzy"
+                },
+                {
+                  "$ref": "#/components/schemas/Range"
+                },
+                {
+                  "$ref": "#/components/schemas/Exists"
+                },
+                {
+                  "$ref": "#/components/schemas/And"
+                },
+                {
+                  "$ref": "#/components/schemas/Or"
+                },
+                {
+                  "$ref": "#/components/schemas/Not"
+                },
+                {
+                  "$ref": "#/components/schemas/Binary"
+                },
+                {
+                  "$ref": "#/components/schemas/Boost"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "op",
+                "mapping": {
+                  "AND": "#/components/schemas/And",
+                  "ANDMAYBE": "#/components/schemas/Binary",
+                  "ANDNOT": "#/components/schemas/Binary",
+                  "NOT": "#/components/schemas/Not",
+                  "OR": "#/components/schemas/Or",
+                  "REQUIRE": "#/components/schemas/Binary",
+                  "boost": "#/components/schemas/Boost",
+                  "exists": "#/components/schemas/Exists",
+                  "fuzzy": "#/components/schemas/Fuzzy",
+                  "phrase": "#/components/schemas/Phrase",
+                  "prefix": "#/components/schemas/Prefix",
+                  "range": "#/components/schemas/Range",
+                  "term": "#/components/schemas/Term",
+                  "wildcard": "#/components/schemas/Wildcard"
+                }
+              }
+            },
+            "type": "array",
+            "maxItems": 63,
+            "minItems": 2,
+            "title": "Children"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "op",
+          "children"
+        ],
+        "title": "Or"
+      },
+      "Pagination": {
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Page",
+            "default": 1
+          },
+          "page_size": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Page Size",
+            "default": 20
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Pagination"
+      },
+      "Phrase": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "phrase",
+            "title": "Op"
+          },
+          "field": {
+            "type": "string",
+            "enum": [
+              "title",
+              "content",
+              "correspondent",
+              "document_type",
+              "storage_path",
+              "original_filename",
+              "tag",
+              "checksum",
+              "asn",
+              "page_count",
+              "num_notes",
+              "created",
+              "modified",
+              "added",
+              "notes.note",
+              "notes.user",
+              "custom_fields.name",
+              "custom_fields.value",
+              "barcodes.value",
+              "barcodes.format",
+              "document_id",
+              "correspondent_id",
+              "document_type_id",
+              "tag_ids",
+              "owner_id",
+              "storage_path_id"
+            ],
+            "title": "Field"
+          },
+          "value": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Value"
+          },
+          "slop": {
+            "type": "integer",
+            "maximum": 16.0,
+            "minimum": 0.0,
+            "title": "Slop",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "op",
+          "field",
+          "value"
+        ],
+        "title": "Phrase"
+      },
+      "Prefix": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "prefix",
+            "title": "Op"
+          },
+          "field": {
+            "type": "string",
+            "enum": [
+              "title",
+              "content",
+              "correspondent",
+              "document_type",
+              "storage_path",
+              "original_filename",
+              "tag",
+              "checksum",
+              "asn",
+              "page_count",
+              "num_notes",
+              "created",
+              "modified",
+              "added",
+              "notes.note",
+              "notes.user",
+              "custom_fields.name",
+              "custom_fields.value",
+              "barcodes.value",
+              "barcodes.format",
+              "document_id",
+              "correspondent_id",
+              "document_type_id",
+              "tag_ids",
+              "owner_id",
+              "storage_path_id"
+            ],
+            "title": "Field"
+          },
+          "value": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Value"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "op",
+          "field",
+          "value"
+        ],
+        "title": "Prefix"
+      },
+      "PrepareRebuildRequest": {
+        "properties": {
+          "expected_active_generation": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Expected Active Generation",
+            "description": "Opaque OpenSearch index UUID, not the alias or configured index name. Changes when the physical index is recreated. Compare with capabilities for reconciliation."
+          },
+          "require_public_metadata": {
+            "type": "boolean",
+            "title": "Require Public Metadata",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expected_active_generation"
+        ],
+        "title": "PrepareRebuildRequest"
+      },
+      "PublicSearchMetadata": {
+        "properties": {
+          "correspondent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correspondent"
+          },
+          "document_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Type"
+          },
+          "storage_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Storage Path"
+          },
+          "storage_path_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Storage Path Id"
+          },
+          "original_filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Filename"
+          },
+          "tag": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tag"
+          },
+          "checksum": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checksum"
+          },
+          "asn": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asn"
+          },
+          "page_count": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Count"
+          },
+          "added": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,6})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+                "format": "date-time",
+                "description": "RFC 3339 timestamp with T, Z or a numeric timezone, and up to six fraction digits."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Added"
+          },
+          "notes": {
+            "items": {
+              "$ref": "#/components/schemas/SearchNote"
+            },
+            "type": "array",
+            "title": "Notes"
+          },
+          "custom_fields": {
+            "items": {
+              "$ref": "#/components/schemas/SearchCustomField"
+            },
+            "type": "array",
+            "title": "Custom Fields"
+          },
+          "barcodes": {
+            "items": {
+              "$ref": "#/components/schemas/SearchBarcode"
+            },
+            "type": "array",
+            "title": "Barcodes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PublicSearchMetadata",
+        "description": "Optional complete replacement of public-search metadata, never dynamic JSON."
+      },
+      "Range": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "range",
+            "title": "Op"
+          },
+          "field": {
+            "type": "string",
+            "enum": [
+              "title",
+              "content",
+              "correspondent",
+              "document_type",
+              "storage_path",
+              "original_filename",
+              "tag",
+              "checksum",
+              "asn",
+              "page_count",
+              "num_notes",
+              "created",
+              "modified",
+              "added",
+              "notes.note",
+              "notes.user",
+              "custom_fields.name",
+              "custom_fields.value",
+              "barcodes.value",
+              "barcodes.format",
+              "document_id",
+              "correspondent_id",
+              "document_type_id",
+              "tag_ids",
+              "owner_id",
+              "storage_path_id"
+            ],
+            "title": "Field"
+          },
+          "gt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": 0.0
+              },
+              {
+                "$ref": "#/components/schemas/RelativeDate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gt"
+          },
+          "gte": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": 0.0
+              },
+              {
+                "$ref": "#/components/schemas/RelativeDate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gte"
+          },
+          "lt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": 0.0
+              },
+              {
+                "$ref": "#/components/schemas/RelativeDate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lt"
+          },
+          "lte": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": 0.0
+              },
+              {
+                "$ref": "#/components/schemas/RelativeDate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lte"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "op",
+          "field"
+        ],
+        "title": "Range"
+      },
+      "RebuildLockResponse": {
+        "properties": {
+          "operation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operation Id"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,6})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+                "format": "date-time",
+                "description": "RFC 3339 timestamp with T, Z or a numeric timezone, and up to six fraction digits."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "active_generation": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Active Generation",
+            "description": "Opaque OpenSearch index UUID, not the alias or configured index name. Changes when the physical index is recreated. Compare with capabilities for reconciliation."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "operation_id",
+          "created_at",
+          "active_generation"
+        ],
+        "title": "RebuildLockResponse"
+      },
+      "RebuildResponse": {
+        "properties": {
+          "index_generation": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Index Generation",
+            "description": "Opaque OpenSearch index UUID, not the alias or configured index name. Changes when the physical index is recreated. Compare with capabilities for reconciliation."
+          },
+          "source_generation": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Source Generation",
+            "description": "Opaque OpenSearch index UUID, not the alias or configured index name. Changes when the physical index is recreated. Compare with capabilities for reconciliation."
+          },
+          "schema_version": {
+            "type": "integer",
+            "title": "Schema Version"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "prepared",
+              "verified",
+              "active"
+            ],
+            "title": "Status"
+          },
+          "manifest_checksum": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 64,
+                "pattern": "^[0-9a-f]{64}$",
+                "description": "SHA-256 of UTF-8 compact JSON containing rows sorted by document_id. Each row is [document_id,source_version,deleted,payload_checksum]. Tombstone checksums are null. No operational fields enter this manifest."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manifest Checksum"
+          },
+          "documents": {
+            "type": "integer",
+            "title": "Documents",
+            "default": 0
+          },
+          "tombstones": {
+            "type": "integer",
+            "title": "Tombstones",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "index_generation",
+          "source_generation",
+          "schema_version",
+          "status"
+        ],
+        "title": "RebuildResponse"
+      },
+      "RecoverRebuildRequest": {
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$",
+            "title": "Operation Id"
+          },
+          "expected_active_generation": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Expected Active Generation",
+            "description": "Opaque OpenSearch index UUID, not the alias or configured index name. Changes when the physical index is recreated. Compare with capabilities for reconciliation."
+          },
+          "failed_administrator_fenced": {
+            "type": "boolean",
+            "const": true,
+            "title": "Failed Administrator Fenced"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "operation_id",
+          "expected_active_generation",
+          "failed_administrator_fenced"
+        ],
+        "title": "RecoverRebuildRequest"
+      },
+      "RelativeDate": {
+        "properties": {
+          "relative": {
+            "type": "string",
+            "enum": [
+              "now",
+              "today",
+              "yesterday",
+              "tomorrow",
+              "this_week",
+              "this_month",
+              "this_year"
+            ],
+            "title": "Relative"
+          },
+          "offset_days": {
+            "type": "integer",
+            "maximum": 36600.0,
+            "minimum": -36600.0,
+            "title": "Offset Days",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "relative"
+        ],
+        "title": "RelativeDate"
+      },
+      "ResultPagination": {
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Page Size"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total"
+          },
+          "total_relation": {
+            "type": "string",
+            "enum": [
+              "eq",
+              "gte"
+            ],
+            "title": "Total Relation",
+            "default": "eq"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "page",
+          "page_size",
+          "total"
+        ],
+        "title": "ResultPagination"
+      },
+      "SearchBarcode": {
+        "properties": {
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "format": {
+            "type": "string",
+            "title": "Format"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "value",
+          "format"
+        ],
+        "title": "SearchBarcode"
+      },
+      "SearchCustomField": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value",
+            "description": "Producer's value_for_search, including select labels and typed formatting."
+          },
+          "field_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field Id"
+          },
+          "data_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "text",
+                  "integer",
+                  "number",
+                  "date",
+                  "boolean"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Type"
+          },
+          "typed_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Typed Value"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "SearchCustomField"
+      },
+      "SearchFeatures": {
+        "properties": {
+          "public_query_contract_version": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "const": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Public Query Contract Version"
+          },
+          "substring_filters": {
+            "type": "boolean",
+            "title": "Substring Filters",
+            "default": false
+          },
+          "search_language": {
+            "type": "string",
+            "enum": [
+              "none",
+              "English",
+              "Portuguese"
+            ],
+            "title": "Search Language",
+            "default": "none"
+          },
+          "modes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "lexical",
+                "simple",
+                "title",
+                "advanced"
+              ]
+            },
+            "type": "array",
+            "title": "Modes"
+          },
+          "ast_versions": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Ast Versions"
+          },
+          "legacy_public_equivalence": {
+            "type": "boolean",
+            "title": "Legacy Public Equivalence",
+            "default": false
+          },
+          "external": {
+            "type": "boolean",
+            "title": "External",
+            "default": false
+          },
+          "max_depth": {
+            "type": "integer",
+            "title": "Max Depth",
+            "default": 8
+          },
+          "max_nodes": {
+            "type": "integer",
+            "title": "Max Nodes",
+            "default": 64
+          },
+          "max_complexity": {
+            "type": "integer",
+            "title": "Max Complexity",
+            "default": 256
+          },
+          "max_simple_terms": {
+            "type": "integer",
+            "title": "Max Simple Terms",
+            "default": 32
+          },
+          "wildcard_syntax": {
+            "type": "string",
+            "const": "literal-star-question",
+            "title": "Wildcard Syntax",
+            "default": "literal-star-question"
+          },
+          "typed_custom_field_filters": {
+            "type": "boolean",
+            "title": "Typed Custom Field Filters",
+            "default": false
+          },
+          "relative_dates": {
+            "type": "boolean",
+            "title": "Relative Dates",
+            "default": false
+          },
+          "stemming": {
+            "type": "boolean",
+            "title": "Stemming",
+            "default": false
+          },
+          "advanced_cjk": {
+            "type": "boolean",
+            "title": "Advanced Cjk",
+            "default": false
+          },
+          "public_highlights": {
+            "type": "boolean",
+            "title": "Public Highlights",
+            "default": false
+          },
+          "suggest": {
+            "type": "boolean",
+            "title": "Suggest",
+            "default": false
+          },
+          "similar": {
+            "type": "boolean",
+            "title": "Similar",
+            "default": false
+          },
+          "inventory": {
+            "type": "boolean",
+            "title": "Inventory",
+            "default": false
+          },
+          "rebuild": {
+            "type": "boolean",
+            "title": "Rebuild",
+            "default": false
+          },
+          "strategies": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "lexical",
+                "semantic",
+                "hybrid"
+              ]
+            },
+            "type": "array",
+            "title": "Strategies",
+            "default": [
+              "lexical"
+            ]
+          },
+          "embedding_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embedding Model"
+          },
+          "hybrid_combination": {
+            "type": "string",
+            "const": "rrf-60",
+            "title": "Hybrid Combination",
+            "default": "rrf-60"
+          },
+          "hybrid_candidate_window": {
+            "type": "integer",
+            "title": "Hybrid Candidate Window",
+            "default": 1000
+          },
+          "vector_modes": {
+            "items": {
+              "type": "string",
+              "const": "lexical"
+            },
+            "type": "array",
+            "title": "Vector Modes",
+            "default": [
+              "lexical"
+            ]
+          },
+          "embedding_dimensions": {
+            "type": "integer",
+            "title": "Embedding Dimensions",
+            "default": 384
+          },
+          "embedding_normalization": {
+            "type": "string",
+            "const": "l2",
+            "title": "Embedding Normalization",
+            "default": "l2"
+          },
+          "wildcard_versions": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "literal-star-question",
+                "glob-brackets-v1"
+              ]
+            },
+            "type": "array",
+            "title": "Wildcard Versions",
+            "default": [
+              "literal-star-question",
+              "glob-brackets-v1"
+            ]
+          },
+          "max_simple_cjk_bigrams": {
+            "type": "integer",
+            "title": "Max Simple Cjk Bigrams",
+            "default": 64
+          },
+          "advanced_timestamp_precision": {
+            "type": "string",
+            "const": "microseconds",
+            "title": "Advanced Timestamp Precision",
+            "default": "microseconds"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "modes",
+          "ast_versions"
+        ],
+        "title": "SearchFeatures"
+      },
+      "SearchFilters": {
+        "properties": {
+          "text": {
+            "items": {
+              "$ref": "#/components/schemas/TextPredicate"
+            },
+            "type": "array",
+            "maxItems": 32,
+            "title": "Text"
+          },
+          "custom_fields": {
+            "items": {
+              "$ref": "#/components/schemas/CustomFieldFilter"
+            },
+            "type": "array",
+            "maxItems": 32,
+            "title": "Custom Fields"
+          },
+          "correspondent_ids": {
+            "items": {
+              "type": "integer",
+              "maximum": 9.223372036854776e+18,
+              "exclusiveMinimum": 0.0
+            },
+            "type": "array",
+            "title": "Correspondent Ids",
+            "description": "Exact IDs, OR within this field. Empty omits the filter."
+          },
+          "document_type_ids": {
+            "items": {
+              "type": "integer",
+              "maximum": 9.223372036854776e+18,
+              "exclusiveMinimum": 0.0
+            },
+            "type": "array",
+            "title": "Document Type Ids",
+            "description": "Exact IDs, OR within this field. Empty omits the filter."
+          },
+          "tag_ids": {
+            "items": {
+              "type": "integer",
+              "maximum": 9.223372036854776e+18,
+              "exclusiveMinimum": 0.0
+            },
+            "type": "array",
+            "title": "Tag Ids",
+            "description": "ALL selected tag IDs are required. Empty omits the filter. Groups use AND."
+          },
+          "created_at_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,6})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+                "format": "date-time",
+                "description": "RFC 3339 timestamp with T, Z or a numeric timezone, and up to six fraction digits."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At From",
+            "description": "Inclusive lower bound at the index's millisecond precision."
+          },
+          "created_at_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,6})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+                "format": "date-time",
+                "description": "RFC 3339 timestamp with T, Z or a numeric timezone, and up to six fraction digits."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At To",
+            "description": "Inclusive upper bound at the index's millisecond precision."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SearchFilters"
+      },
+      "SearchNote": {
+        "properties": {
+          "note": {
+            "type": "string",
+            "title": "Note"
+          },
+          "user": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "note"
+        ],
+        "title": "SearchNote"
+      },
+      "SearchRequest": {
+        "properties": {
+          "strategy": {
+            "type": "string",
+            "enum": [
+              "lexical",
+              "semantic",
+              "hybrid"
+            ],
+            "title": "Strategy",
+            "default": "lexical"
+          },
+          "include_metadata": {
+            "type": "boolean",
+            "title": "Include Metadata",
+            "default": false
+          },
+          "query": {
+            "type": "string",
+            "maxLength": 4096,
+            "title": "Query",
+            "description": "Unicode text, preserved verbatim. Empty or whitespace-only text requests a filter-only search and requires at least one nonempty metadata filter."
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "lexical",
+              "simple",
+              "title",
+              "advanced"
+            ],
+            "title": "Mode",
+            "description": "Explicit opt-in; omitted preserves the original internal lexical search.",
+            "default": "lexical"
+          },
+          "ast": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdvancedQuery"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "filters": {
+            "$ref": "#/components/schemas/SearchFilters"
+          },
+          "sort": {
+            "$ref": "#/components/schemas/SearchSort"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/Pagination"
+          },
+          "authorization_scope": {
+            "$ref": "#/components/schemas/AuthorizationScope"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "query",
+          "authorization_scope"
+        ],
+        "title": "SearchRequest"
+      },
+      "SearchResponse": {
+        "properties": {
+          "index_generation": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "description": "Opaque OpenSearch index UUID, not the alias or configured index name. Changes when the physical index is recreated. Compare with capabilities for reconciliation."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Index Generation"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/SearchResult"
+            },
+            "type": "array",
+            "title": "Results"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/ResultPagination"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "results",
+          "pagination"
+        ],
+        "title": "SearchResponse"
+      },
+      "SearchResult": {
+        "properties": {
+          "source_version": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "exclusiveMinimum": 0.0,
+                "description": "Monotonically increasing source revision for this document, shared by upserts and deletions. The producer supplies it. Older revisions and conflicting replays return 409."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Version"
+          },
+          "indexed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,6})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+                "format": "date-time",
+                "description": "RFC 3339 timestamp with T, Z or a numeric timezone, and up to six fraction digits."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indexed At"
+          },
+          "document_id": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "exclusiveMinimum": 0.0,
+            "title": "Document Id"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "snippet": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snippet",
+            "description": "Plain text from the first eligible native OCR fragment, or a matching title fragment. Bounded by service settings; null for filter-only queries or absent fragments. Render as text, never as trusted HTML."
+          },
+          "highlights": {
+            "items": {
+              "$ref": "#/components/schemas/Highlight"
+            },
+            "type": "array",
+            "title": "Highlights",
+            "description": "Bounded native matches, OCR first. Spans use Unicode code points relative to each plain-text fragment. Empty for filter-only queries or absent fragments."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "document_id"
+        ],
+        "title": "SearchResult"
+      },
+      "SearchSort": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "enum": [
+              "relevance",
+              "document_id",
+              "title",
+              "created_at",
+              "modified_at"
+            ],
+            "title": "Field",
+            "description": "Title uses the normalized keyword subfield. Missing values sort last. Ties use document_id ascending. Filter-only relevance scores are zero.",
+            "default": "relevance"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "asc",
+              "desc"
+            ],
+            "title": "Direction",
+            "default": "desc"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SearchSort"
+      },
+      "SimilarRequest": {
+        "properties": {
+          "filters": {
+            "$ref": "#/components/schemas/SearchFilters"
+          },
+          "document_id": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "exclusiveMinimum": 0.0,
+            "title": "Document Id"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/Pagination"
+          },
+          "authorization_scope": {
+            "$ref": "#/components/schemas/AuthorizationScope"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "document_id",
+          "authorization_scope"
+        ],
+        "title": "SimilarRequest"
+      },
+      "SuggestRequest": {
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 2,
+            "pattern": "\\S",
+            "title": "Query"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "default": 10
+          },
+          "authorization_scope": {
+            "$ref": "#/components/schemas/AuthorizationScope"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "query",
+          "authorization_scope"
+        ],
+        "title": "SuggestRequest"
+      },
+      "SuggestResponse": {
+        "properties": {
+          "suggestions": {
+            "items": {
+              "type": "string",
+              "maxLength": 256,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Suggestions"
+          },
+          "index_generation": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Index Generation",
+            "description": "Opaque OpenSearch index UUID, not the alias or configured index name. Changes when the physical index is recreated. Compare with capabilities for reconciliation."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "suggestions",
+          "index_generation"
+        ],
+        "title": "SuggestResponse"
+      },
+      "Term": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "term",
+            "title": "Op"
+          },
+          "field": {
+            "type": "string",
+            "enum": [
+              "title",
+              "content",
+              "correspondent",
+              "document_type",
+              "storage_path",
+              "original_filename",
+              "tag",
+              "checksum",
+              "asn",
+              "page_count",
+              "num_notes",
+              "created",
+              "modified",
+              "added",
+              "notes.note",
+              "notes.user",
+              "custom_fields.name",
+              "custom_fields.value",
+              "barcodes.value",
+              "barcodes.format",
+              "document_id",
+              "correspondent_id",
+              "document_type_id",
+              "tag_ids",
+              "owner_id",
+              "storage_path_id"
+            ],
+            "title": "Field"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": 0.0
+              },
+              {
+                "$ref": "#/components/schemas/RelativeDate"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "op",
+          "field",
+          "value"
+        ],
+        "title": "Term"
+      },
+      "TextPredicate": {
+        "properties": {
+          "fields": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "title",
+                "content",
+                "correspondent"
+              ]
+            },
+            "type": "array",
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Fields"
+          },
+          "lookup": {
+            "type": "string",
+            "enum": [
+              "icontains",
+              "istartswith",
+              "iendswith",
+              "iexact"
+            ],
+            "title": "Lookup",
+            "default": "icontains"
+          },
+          "value": {
+            "type": "string",
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Value"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "fields",
+          "value"
+        ],
+        "title": "TextPredicate"
+      },
+      "Wildcard": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "wildcard",
+            "title": "Op"
+          },
+          "field": {
+            "type": "string",
+            "enum": [
+              "title",
+              "content",
+              "correspondent",
+              "document_type",
+              "storage_path",
+              "original_filename",
+              "tag",
+              "checksum",
+              "asn",
+              "page_count",
+              "num_notes",
+              "created",
+              "modified",
+              "added",
+              "notes.note",
+              "notes.user",
+              "custom_fields.name",
+              "custom_fields.value",
+              "barcodes.value",
+              "barcodes.format",
+              "document_id",
+              "correspondent_id",
+              "document_type_id",
+              "tag_ids",
+              "owner_id",
+              "storage_path_id"
+            ],
+            "title": "Field"
+          },
+          "value": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Value"
+          },
+          "syntax": {
+            "type": "string",
+            "enum": [
+              "literal-star-question",
+              "glob-brackets-v1"
+            ],
+            "title": "Syntax",
+            "default": "literal-star-question"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "op",
+          "field",
+          "value"
+        ],
+        "title": "Wildcard"
+      }
+    },
+    "securitySchemes": {
+      "ServiceBearer": {
+        "type": "http",
+        "description": "Opaque service credential in Authorization: Bearer <token>, over HTTPS. Identity and permissions come exclusively from SEARCH_SERVICE_CREDENTIALS. search:read grants authority to supply Paperless document allowlists; grant it only to the trusted monolith component. Tokens do not authenticate end users.",
+        "scheme": "bearer"
+      }
+    }
+  }
+}

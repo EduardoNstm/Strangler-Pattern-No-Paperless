@@ -48,6 +48,8 @@ class Config(BaseModel):
     scenarios: tuple[str, ...] = SCENARIOS
     output: Path = Path("reports/benchmarks")
     baseline: Path | None = None
+    embedding_model_path: Path | None = None
+    strategies: tuple[Literal["lexical", "semantic", "hybrid"], ...] = ("lexical",)
     environment_class: str = Field(default="local-disposable", pattern=r"^[a-zA-Z0-9_-]{1,64}$")
     backend_memory_mb: int = Field(default=2048, ge=1536, le=16384)
     backend_cpus: float = Field(default=2, ge=1, le=8, allow_inf_nan=False)
@@ -61,6 +63,10 @@ class Config(BaseModel):
 
     @model_validator(mode="after")
     def validate_bounds(self) -> Self:
+        if not self.strategies or len(set(self.strategies)) != len(self.strategies):
+            raise ValueError("Choose distinct search strategies.")
+        if any(s != "lexical" for s in self.strategies) and self.embedding_model_path is None:
+            raise ValueError("Semantic benchmarks require the pinned model path.")
         if not self.clients or len(set(self.clients)) != len(self.clients):
             raise ValueError("Choose distinct concurrency levels.")
         if any(type(value) is not int or not 1 <= value <= 25 for value in self.clients):

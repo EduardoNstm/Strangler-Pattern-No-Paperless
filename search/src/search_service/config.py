@@ -100,6 +100,20 @@ class Settings(BaseSettings):
     readiness_timeout_seconds: float = Field(default=2, gt=0, le=30, allow_inf_nan=False)
     snippet_fragment_size: int = Field(default=240, ge=32, le=1000)
     snippet_max_fragments: int = Field(default=3, ge=1, le=5)
+    embedding_model_path: Path | None = None
+    public_search_language: Literal["none", "English", "Portuguese"] = "none"
+
+    @field_validator("public_search_language", mode="before")
+    @classmethod
+    def normalize_search_language(cls, value: object) -> object:
+        return (
+            {"en": "English", "pt": "Portuguese"}.get(value, value)
+            if isinstance(value, str)
+            else value
+        )
+
+    inventory_cursor_secret: SecretStr | None = Field(default=None, min_length=32, repr=False)
+    inventory_cursor_ttl_seconds: int = Field(default=300, ge=10, le=900)
     service_credentials: Annotated[dict[ServiceId, ServiceCredential], NoDecode] = Field(
         default_factory=dict, repr=False
     )

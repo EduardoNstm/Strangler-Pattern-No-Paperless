@@ -181,7 +181,7 @@ def test_get_retains_concurrency_tokens(opensearch_client: MagicMock) -> None:
         "_primary_term": 2,
     }
     result = asyncio.run(OpenSearchStore(opensearch_client, Settings()).get(123))
-    assert result == StoredRevision({"document_id": 123, "source_version": 15}, 5, 2)
+    assert result == StoredRevision({"document_id": 123, "source_version": 15}, 5, 2, INDEX)
 
 
 @pytest.mark.parametrize("exists", [False, True])
@@ -194,13 +194,15 @@ def test_writes_use_stable_id_full_source_and_atomic_preconditions(
     asyncio.run(store.put(source, expected=expected))
     params = {
         "refresh": "wait_for",
-        "require_alias": "true",
         "timeout": "10000ms",
         "request_timeout": 10.0,
         **({"if_seq_no": 7, "if_primary_term": 2} if exists else {"op_type": "create"}),
     }
+    written = opensearch_client.index.call_args.kwargs["body"]
+    assert written["indexed_at"]
+    assert {k: v for k, v in written.items() if k != "indexed_at"} == source
     opensearch_client.index.assert_awaited_once_with(
-        index=ALIAS, id="123", body=source, params=params
+        index=INDEX, id="123", body=written, params=params
     )
 
 
@@ -208,7 +210,9 @@ def test_backend_version_conflict_requests_a_reload(opensearch_client: MagicMock
     opensearch_client.index.side_effect = ConflictError(409, "version_conflict_engine_exception")
     with pytest.raises(ConcurrentWrite):
         asyncio.run(
-            OpenSearchStore(opensearch_client, Settings()).put({"document_id": 123}, expected=None)
+            OpenSearchStore(opensearch_client, Settings()).put(
+                {"document_id": 123, "source_version": 1, "deleted": True}, expected=None
+            )
         )
 
 
@@ -229,7 +233,9 @@ def test_write_failures_are_controlled(
     opensearch_client.index.side_effect = failure
     with pytest.raises(expected, match="^(?!.*private-value)"):
         asyncio.run(
-            OpenSearchStore(opensearch_client, Settings()).put({"document_id": 123}, expected=None)
+            OpenSearchStore(opensearch_client, Settings()).put(
+                {"document_id": 123, "source_version": 1, "deleted": True}, expected=None
+            )
         )
 
 
@@ -243,8 +249,109 @@ def test_unconfirmed_write_is_never_success(
     opensearch_client.index.return_value = response
     with pytest.raises(IndexWriteFailed):
         asyncio.run(
-            OpenSearchStore(opensearch_client, Settings()).put({"document_id": 123}, expected=None)
+            OpenSearchStore(opensearch_client, Settings()).put(
+                {"document_id": 123, "source_version": 1, "deleted": True}, expected=None
+            )
         )
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"_index": "wrong-generation"},
+        {"_id": "456"},
+        {"_shards": None},
+        {"_shards": {"successful": 1}},
+        {"_shards": {"successful": True, "failed": False}},
+        {"_shards": {"successful": 1, "failed": 1}},
+    ],
+)
+def test_incomplete_or_wrong_write_receipt_is_not_a_confirmation(
+    opensearch_client: MagicMock, changes: dict[str, Any]
+) -> None:
+    opensearch_client.index.return_value.update(changes)
+    with pytest.raises(IndexWriteFailed):
+        asyncio.run(
+            OpenSearchStore(opensearch_client, Settings()).put(
+                {"document_id": 123, "source_version": 1, "deleted": True}, expected=None
+            )
+        )
+
+
+@pytest.mark.parametrize("change_at", ["before_write", "after_write"])
+def test_index_recreation_invalidates_confirmation_and_readiness(
+    opensearch_client: MagicMock, change_at: str
+) -> None:
+    async def exercise() -> None:
+        store = OpenSearchStore(opensearch_client, Settings())
+        await store.initialize()
+
+        def replace_generation() -> None:
+            opensearch_client.indices.get.return_value[INDEX]["settings"]["index"]["uuid"] = (
+                "replacement-generation"
+            )
+
+        if change_at == "before_write":
+            replace_generation()
+        else:
+
+            async def index(**kwargs: Any) -> dict[str, Any]:
+                replace_generation()
+                return dict(opensearch_client.index.return_value)
+
+            opensearch_client.index.side_effect = index
+        with pytest.raises(IndexIncompatible):
+            await store.put(
+                {"document_id": 123, "source_version": 1, "deleted": True}, expected=None
+            )
+        assert not await store.is_ready()
+        with pytest.raises(IndexIncompatible):
+            await store.get_generation()
+
+    asyncio.run(exercise())
+    if change_at == "before_write":
+        opensearch_client.index.assert_not_awaited()
+
+
+@pytest.mark.parametrize("method", ["PUT", "DELETE"])
+def test_http_waits_for_real_backend_confirmation(
+    opensearch_client: MagicMock,
+    document_payload: dict[str, Any],
+    auth_headers: dict[str, str],
+    method: str,
+) -> None:
+    import httpx
+
+    async def exercise() -> None:
+        entered = asyncio.Event()
+        release = asyncio.Event()
+        opensearch_client.get.side_effect = NotFoundError(404, "Not Found", {"found": False})
+
+        async def persist(**kwargs: Any) -> dict[str, Any]:
+            entered.set()
+            await release.wait()
+            return dict(opensearch_client.index.return_value)
+
+        opensearch_client.index.side_effect = persist
+        transport = httpx.ASGITransport(app=create_app(Settings(environment="test")))
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://test", headers=auth_headers
+        ) as client:
+            task = asyncio.create_task(
+                client.request(
+                    method,
+                    "/internal/v1/index/documents/123",
+                    json=document_payload if method == "PUT" else None,
+                    params={"source_version": 16} if method == "DELETE" else None,
+                )
+            )
+            await asyncio.wait_for(entered.wait(), timeout=2)
+            assert not task.done()
+            release.set()
+            response = await asyncio.wait_for(task, timeout=2)
+            assert response.status_code == (200 if method == "PUT" else 204)
+
+    asyncio.run(exercise())
 
 
 @pytest.mark.parametrize("stage", ["startup", "write", "read"])

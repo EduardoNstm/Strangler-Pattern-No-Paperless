@@ -12,10 +12,35 @@ from fastapi.testclient import TestClient
 
 from search_service.app import create_app
 from search_service.application.documents import DeleteDocument, IndexDocument, SearchDocuments
+from search_service.application.projections import payload_checksum
 from search_service.config import Settings
-from search_service.contracts import IndexDocumentResponse, ResultPagination, SearchResponse
+from search_service.contracts import (
+    IndexDocumentRequest,
+    IndexDocumentResponse,
+    ResultPagination,
+    SearchResponse,
+)
 from search_service.infrastructure.opensearch.schema import index_definition
 from search_service.security import ServiceCredential, ServicePermission
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    if os.environ.get("OPENSEARCH_REQUIRED") != "1":
+        return
+    if not os.environ.get("OPENSEARCH_TEST_URL"):
+        raise pytest.UsageError("Required OpenSearch integration backend is missing.")
+    if config.option.markexpr == "integration" and not any(
+        item.get_closest_marker("engine_restart") for item in items
+    ):
+        raise pytest.UsageError("Required engine restart tests were not collected.")
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_logreport(report: pytest.TestReport) -> None:
+    if os.environ.get("OPENSEARCH_REQUIRED") == "1" and report.skipped:
+        report.outcome = "failed"
+        report.longrepr = "Required integration run cannot skip selected tests."
 
 
 @pytest.fixture(scope="session")
@@ -55,6 +80,7 @@ def opensearch_client(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     index = "search-documents-v1"
     alias = f"{index}-active"
     definition = index_definition(alias)
+    definition["settings"]["index"]["uuid"] = "test-generation-0001"
     definition["settings"]["index"]["translog"] = {"durability": "request"}
     client = MagicMock()
     client.indices.get = AsyncMock(return_value={index: definition})
@@ -65,7 +91,12 @@ def opensearch_client(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     client.get = AsyncMock(side_effect=ConnectionError("N/A", "connection failed"))
     client.search = AsyncMock(side_effect=ConnectionError("N/A", "connection failed"))
     client.index = AsyncMock(
-        return_value={"result": "updated", "_shards": {"successful": 1, "failed": 0}}
+        return_value={
+            "_index": index,
+            "_id": "123",
+            "result": "updated",
+            "_shards": {"successful": 1, "failed": 0},
+        }
     )
     client.close = AsyncMock()
     monkeypatch.setattr("search_service.app.create_client", lambda settings: client)
@@ -140,11 +171,19 @@ def search_payload() -> dict[str, Any]:
 
 
 @pytest.fixture
-def application_ports(app: FastAPI) -> dict[str, AsyncMock]:
+def application_ports(app: FastAPI, document_payload: dict[str, Any]) -> dict[str, AsyncMock]:
     ports = {
         "index": AsyncMock(
             spec=IndexDocument,
-            return_value=IndexDocumentResponse(document_id=123, status="accepted"),
+            return_value=IndexDocumentResponse(
+                document_id=123,
+                source_version=document_payload["source_version"],
+                status="completed",
+                payload_checksum=payload_checksum(
+                    123, IndexDocumentRequest.model_validate(document_payload)
+                ),
+                index_generation="test-generation-0001",
+            ),
         ),
         "delete": AsyncMock(spec=DeleteDocument, return_value=None),
         "search": AsyncMock(

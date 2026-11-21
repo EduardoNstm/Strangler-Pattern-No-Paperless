@@ -17,6 +17,8 @@ from benchmarks.corpus import corpus_digest, generate_corpus, scenario, search_s
 from benchmarks.environment import OWNER_LABEL, DisposableEnvironment
 from benchmarks.results import Sample, compare_baseline, export_report, percentile, summarize
 from benchmarks.runner import ContractError, Runner, validate_search, wait_ready
+from search_service.application.projections import payload_checksum
+from search_service.contracts import IndexDocumentRequest
 
 RUN_ID = "a" * 32
 TOKEN = "benchmark-unit-test-credential-0000000000"
@@ -36,6 +38,37 @@ def make_runner(config: Config, client: httpx.AsyncClient) -> Runner:
     )
 
 
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"status": "accepted"},
+        {"source_version": 2},
+        {"document_id": 123},
+        {"payload_checksum": "a" * 64},
+        {"index_generation": "replacement-generation"},
+    ],
+)
+def test_benchmark_rejects_ambiguous_or_mismatched_confirmations(changes: dict[str, Any]) -> None:
+    async def exercise() -> None:
+        async with httpx.AsyncClient() as client:
+            runner = make_runner(Config(documents=10), client)
+            document = runner.documents[0]
+            runner.index_generation = "benchmark-generation"
+            receipt = {
+                "document_id": document.document_id,
+                "source_version": 1,
+                "status": "completed",
+                "payload_checksum": payload_checksum(
+                    document.document_id, IndexDocumentRequest.model_validate(document.payload)
+                ),
+                "index_generation": "benchmark-generation",
+            }
+            with pytest.raises(ContractError):
+                runner.validate_put(httpx.Response(200, json={**receipt, **changes}), document, 1)
+
+    asyncio.run(exercise())
+
+
 class SyntheticService:
     def __init__(self) -> None:
         self.active: dict[int, dict[str, Any]] = {}
@@ -47,20 +80,51 @@ class SyntheticService:
         assert request.headers["Authorization"] == f"Bearer {TOKEN}"
         if request.url.path == "/health/ready":
             return httpx.Response(200, json={"status": "READY", "service": "search-service"})
+        if request.url.path == "/internal/v1/capabilities":
+            return httpx.Response(
+                200,
+                json={
+                    "contract_version": "1.0",
+                    "schema_version": 1,
+                    "index_generation": "benchmark-generation",
+                    "checksum_algorithm": "sha256-canonical-json-v1",
+                    "capabilities": {
+                        "synchronous_indexing": True,
+                        "persistent_tombstones": True,
+                        "monotonic_source_versions": True,
+                        "idempotent_replay": True,
+                        "payload_checksum": True,
+                        "authorization_before_pagination": True,
+                    },
+                },
+            )
         if request.method in {"PUT", "DELETE"}:
             document_id = int(request.url.path.rsplit("/", 1)[1])
             payload = json.loads(request.content) if request.method == "PUT" else {}
             version = payload.get(
                 "source_version", int(request.url.params.get("source_version", 0))
             )
-            assert version > self.versions.get(document_id, 0)
+            assert version >= self.versions.get(document_id, 0)
+            if version == self.versions.get(document_id, 0):
+                assert payload == self.active[document_id]
             self.versions[document_id] = version
             self.writes.append((request.method, document_id, version))
             if request.method == "DELETE":
                 self.active.pop(document_id, None)
                 return httpx.Response(204)
             self.active[document_id] = payload
-            return httpx.Response(200, json={"document_id": document_id, "status": "accepted"})
+            return httpx.Response(
+                200,
+                json={
+                    "document_id": document_id,
+                    "source_version": version,
+                    "status": "completed",
+                    "payload_checksum": payload_checksum(
+                        document_id, IndexDocumentRequest.model_validate(payload)
+                    ),
+                    "index_generation": "benchmark-generation",
+                },
+            )
         self.searches += 1
         body = json.loads(request.content)
         filters = body["filters"]
@@ -326,7 +390,7 @@ def test_full_mock_workflow_warmup_exports_and_cleanup(tmp_path: Path) -> None:
             await runner.run()
             report = runner.report
             assert report["loaded_corpus_size"] == 10
-            assert len(report["results"]) == 27
+            assert len(report["results"]) == 28
             searches = [row for row in report["results"] if row["operation"] == "search"]
             assert all(row["requests"] == row["successes"] == 4 for row in searches)
             assert service.searches > sum(row["requests"] for row in searches) + 48
@@ -341,7 +405,7 @@ def test_full_mock_workflow_warmup_exports_and_cleanup(tmp_path: Path) -> None:
             assert json.loads(text)["results"][0]["successes"] == 10
             with csv_path.open(newline="", encoding="utf-8") as stream:
                 rows = list(csv.DictReader(stream))
-            assert len(rows) == 27 and rows[0]["successes"] == "10"
+            assert len(rows) == 28 and rows[0]["successes"] == "10"
 
     asyncio.run(run())
 

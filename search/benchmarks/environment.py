@@ -184,6 +184,8 @@ class DisposableEnvironment:
             PYTHONPATH=str(ROOT / "src"),
             OTEL_TRACES_EXPORTER="none",
         )
+        if self.config.embedding_model_path:
+            env["SEARCH_EMBEDDING_MODEL_PATH"] = str(self.config.embedding_model_path.resolve())
         self.log = (Path(self.state.name) / "service.log").open("w", encoding="utf-8")
         self.process = subprocess.Popen(
             [sys.executable, "-m", "search_service"],
