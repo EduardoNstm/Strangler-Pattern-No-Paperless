@@ -2,10 +2,11 @@
 
 ## 1. Overview & Objectives
 
-During Week 8 (Nov 16 – Nov 22, 2026), the recorded deliverables cover the standalone **Search Microservice** and its operational integration with **Paperless-ngx**, together with the **Laboratory 8 — Activity 1** contract and End-to-End (Playwright) test suite:
+During Week 8 (Nov 16 – Nov 22, 2026), the recorded deliverables cover the standalone **Search Microservice** and its operational integration with **Paperless-ngx**, together with the **Laboratory 8** contract and End-to-End (Playwright) test suite and the migration feature flags:
 
 1. **Search Microservice & Paperless Operational Integration (Allisia França):** Delivered the standalone `search` microservice (FastAPI + OpenSearch, OpenAPI 3.1 contract, M2M Bearer authentication, embeddings/vector search, index lifecycle & benchmarks) and completed its full integration into `paperless` (`documents/search/remote/`, routing/shadow/cutover commands, Docker Compose stacks, CI automation, and integration/UI test suites).
 2. **Laboratory 8 — Activity 1: Contract & Playwright E2E Tests (Rafael Macedo):** Implemented the `prototype/tests/` suite (`contract/` and `e2e/`) covering both **OCR** (Upload → Tesseract OCR → Details) and **Search** (Producer/Service contracts, Search UI, empty state, and user permission isolation), verified end-to-end against the 6-container Docker Compose stack.
+3. **Laboratory 8 - Activity 2: Migration Feature Flags (Marcus Cabral):** Collected the migration switches that were scattered across `os.getenv`, Django settings and the search runtime state into one registry (`src/paperless/feature_flags.py` and `prototype/toggles/`), published the frontend-scoped ones through `/api/ui_settings/`, and made the OCR ACL flag env-driven in Compose instead of hardcoded.
 
 ---
 
@@ -44,9 +45,27 @@ During Week 8 (Nov 16 – Nov 22, 2026), the recorded deliverables cover the sta
 
 ---
 
+### 2.3 Laboratory 8 - Activity 2: Migration Feature Flags (Marcus Cabral)
+
+- **Trello Card:** (a preencher)
+- **Status:** Complete
+- **Key Deliverables & Implementation:**
+  - **Flag Registry (`paperless` repository, branch `feature/lab8-feature-flags`, commit `b3a13ad`):**
+    - Declared the five migration flags (`ocr_acl`, `ocr_shadow`, `search_mode`, `search_external_indexing`, `search_legacy_index_writes`) in `src/paperless/feature_flags.py`, each with default, accepted values, scope and rollback procedure. Resolution order is runtime override in the database, then environment variable, then declared default; a value outside the registry fails instead of silently falling back.
+  - **Operational Tooling (`prototype/toggles/`):**
+    - `flags.yml` mirrors the registry for operations and for Compose, `toggles.py` reports the effective state and generates the Compose environment block without booting Django, and `rollback.sh` runs the rollback drill against the live stack.
+  - **Backend & Frontend Wiring:**
+    - `src/documents/consumer.py` no longer reads `PAPERLESS_OCR_ACL_ENABLED` on its own and calls `feature_flags.habilitado("ocr_acl")`; the frontend-scoped flags are published in `settings.feature_flags` of `/api/ui_settings/`, the payload the SPA already consumes on load.
+    - `docker-compose.ocr-poc-integration.yml`: `PAPERLESS_OCR_ACL_ENABLED` changed from the hardcoded `"true"` to `${PAPERLESS_OCR_ACL_ENABLED:-true}`.
+  - **Verification:** `20 passed` in `src/paperless/tests/test_feature_flags.py`, covering resolution precedence, rejection of invalid values, the rollback drill back to `legacy`, the `ui_settings` payload, and a guard that fails if `flags.yml` and the Python registry diverge.
+- **Documentation & Code:** Documented in [`Laboratories/Lab8/Lab8-Atv2.md`](../../Laboratories/Lab8/Lab8-Atv2.md).
+
+---
+
 ## 3. Team Members & Individual Contributions
 
 | Member | Sprint Role | Primary Focus Area | Primary Activities | Trello Card | Status |
 |--------|-------------|--------------------|--------------------|-------------|--------|
 | **Allisia França** | Fullstack Developer | **Search Microservice & Paperless Integration** | Standalone FastAPI + OpenSearch service (`search`), OpenAPI 3.1 contracts, `documents/search/remote/` client, sync/reconciliation/cutover, Docker Compose & CI integration | [Card #61](https://trello.com/c/i2INqWFU) | Complete |
 | **Rafael Macedo** | Fullstack / Scrum Master | **Lab 8 - Activity 1 (Tests)** & Scrum Master | Contract tests (`test_ocr_contract.py`, `test_search_contract.py`) & Playwright E2E tests (`test_ocr_e2e_playwright.py`, `test_search_e2e_playwright.py`) in `prototype/tests/`, Week 8 Trello & Wiki updates | [Card #60](https://trello.com/c/OzpM2Oig) | Complete |
+| **Marcus Cabral** | Fullstack Developer | **Lab 8 - Activity 2 (Feature Flags)** | Central registry for the five migration flags (`src/paperless/feature_flags.py`), operational tooling and rollback drill in `prototype/toggles/`, flags published to the SPA through `/api/ui_settings/`, OCR ACL flag made env-driven in Compose | (a preencher) | Complete |
