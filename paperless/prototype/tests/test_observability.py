@@ -53,6 +53,9 @@ def test_probe_target_never_exposes_arguments() -> None:
     cmd = ["docker", "compose", "--env-file", ".env", "-f", "c.yml", "exec", "-T",
            "paperless", "python3", "manage.py", "shell", "-c", "set_password('S3nha')"]
     assert observability._probe_target(cmd) == "compose exec paperless python3"
+    cmd = ["docker", "compose", "exec", "-T", "-e", "TOKEN=s3gredo", "-e", "NOME",
+           "paperless", "python", "-"]
+    assert observability._probe_target(cmd) == "compose exec paperless python"
 
 
 def test_summary_counts_errors_and_percentiles() -> None:

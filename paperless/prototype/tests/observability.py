@@ -129,9 +129,9 @@ def _probe_target(cmd: object) -> str:
     for part in args[2:]:
         if skip:
             skip = False
-        elif part in ("--env-file", "-f"):
-            skip = True
-        elif part != "-T":
+        elif part in ("--env-file", "-f", "-e", "--env", "-u", "--user", "-w"):
+            skip = True  # the value may be a secret (-e TOKEN=...)
+        elif not part.startswith("-") and "=" not in part:
             rest.append(part)
     return "compose " + " ".join(rest[:3])
 
@@ -172,13 +172,12 @@ def _on_browser_finished(request) -> None:
 
 def _on_browser_failed(request) -> None:
     try:
-        record(
-            "http_browser",
-            endpoint(request.method, request.url),
-            None,
-            0,
-            error=request.failure or "failed",
-        )
+        target = endpoint(request.method, request.url)
+        if request.failure == "net::ERR_ABORTED":
+            # The browser cancels pending calls on navigation: not a failure.
+            log("http_browser_aborted", target=target)
+            return
+        record("http_browser", target, None, 0, error=request.failure or "failed")
     except Exception as exc:
         log("observability_error", where="browser", error=type(exc).__name__)
 
