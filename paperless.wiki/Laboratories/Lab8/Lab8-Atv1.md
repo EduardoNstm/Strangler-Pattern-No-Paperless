@@ -107,7 +107,7 @@ A observabilidade é um plugin de pytest carregado pelo `conftest.py`. Ele mede 
 | `reports/metrics.json` | Métricas agregadas por alvo | Tempo de resposta, latência e erros |
 | `reports/junit.xml` | Resultado por teste em JUnit | Relatório de testes no GitLab CI |
 
-#### 4.1 Métricas registradas
+#### 4.1 O que é medido
 
 Os testes fazem três tipos de chamada, e cada um é medido na origem:
 
@@ -117,58 +117,134 @@ Os testes fazem três tipos de chamada, e cada um é medido na origem:
 | `http_browser` | Navegações e chamadas XHR/fetch do Chromium | Eventos `requestfinished` e `requestfailed` de todo contexto do navegador | status, tempo total, latência até o primeiro byte |
 | `http_api` | `page.request.get/post` usados no polling e nas verificações | Envolve os métodos de `APIRequestContext` | status, tempo de resposta |
 
-Para cada alvo, por exemplo `GET /api/documents/{id}/`, o `metrics.json` traz quantidade, erros, respostas 4xx, p50, p95 e máximo do tempo de resposta e p50/p95 da latência. Os identificadores numéricos viram `{id}` para as chamadas agregarem.
-
 Decisões:
 
-- **Erro** é chamada que falhou, sonda com código de saída diferente de zero ou HTTP 5xx. Respostas **4xx são contadas à parte**, porque os testes negativos (upload vazio, isolamento de permissão) esperam por elas.
-- **Nada sensível vai para o log.** Query string, corpo, cabeçalho e linha de comando completa nunca são gravados. A linha de comando do `ensure_e2e_user` contém a senha do usuário de teste, então o alvo de uma sonda é reduzido a `compose exec paperless python3`.
+- **Erro** é chamada que falhou, sonda com código de saída diferente de zero ou HTTP 5xx. Respostas **4xx são contadas à parte**, porque os testes negativos esperam por elas.
+- **Nada sensível vai para o log.** Query string, corpo, cabeçalho e linha de comando completa nunca são gravados. O alvo de uma sonda é reduzido a `compose exec paperless python3`. O campo `error` de um teste que falhou é o fim do traceback do próprio pytest, o mesmo texto que ele imprime no terminal.
+- **Requisição cancelada pelo navegador não é erro.** Ao trocar de página o Chromium aborta chamadas pendentes; isso vira um evento `http_browser_aborted`, fora da contagem.
 - **A observabilidade nunca derruba um teste.** Falha ao ler um evento do navegador vira um evento `observability_error` no log.
 
-#### 4.2 Log estruturado
+#### 4.2 Execução real e métricas
 
-Todo evento tem `ts` (UTC), `run_id` da execução, `test` (id do teste em curso) e `event`. Trecho real:
+Executado em **22/11/2026** contra a stack Docker Compose completa (6 contêineres saudáveis: `paperless`, `ocr-mock` com `OCR_ENGINE=tesseract`, `search-service`, `search-backend` OpenSearch, `db` e `broker`; Paperless em modo `shadow`), em Docker Engine 29 no WSL (Ubuntu 24.04, Python 3.12.3, pytest 9.2.0, Chromium headless 159). Artefatos completos da execução: [`metrics.json`](evidencias/Atv1/metrics.json) e [`test-run.jsonl`](evidencias/Atv1/test-run.jsonl).
 
-```json
-{"ts": "2026-11-22T04:31:39.979+00:00", "run_id": "3883cf1ed82d", "test": "test_observability.py::test_playwright_browser_and_api_calls_are_timed", "event": "test_start"}
-{"ts": "2026-11-22T04:31:40.959+00:00", "run_id": "3883cf1ed82d", "test": "test_observability.py::test_playwright_browser_and_api_calls_are_timed", "event": "http_browser", "kind": "http_browser", "target": "GET /documents", "status": 200, "duration_ms": 5.41, "ttfb_ms": 0.54}
-{"ts": "2026-11-22T04:31:40.967+00:00", "run_id": "3883cf1ed82d", "test": "test_observability.py::test_playwright_browser_and_api_calls_are_timed", "event": "http_api", "kind": "http_api", "target": "GET /api/documents/{id}/", "status": 404, "duration_ms": 7.85}
-{"ts": "2026-11-22T04:31:40.972+00:00", "run_id": "3883cf1ed82d", "test": "test_observability.py::test_playwright_browser_and_api_calls_are_timed", "event": "test_end", "outcome": "passed", "duration_ms": 985.66}
-{"ts": "2026-11-22T04:31:41.739+00:00", "run_id": "3883cf1ed82d", "test": null, "event": "session_end", "exitstatus": 0, "total": 5, "passed": 5, "failed": 0, "skipped": 0}
+| Indicador | Valor |
+|-----------|-------|
+| Testes | 10 executados, 10 aprovados, 0 falhas |
+| Duração da suíte | 46,36 s |
+| Chamadas medidas | 110 (84 do navegador, 18 de API, 8 sondas) |
+| Erros (falha, 5xx ou sonda com saída ≠ 0) | 0 |
+| Respostas 4xx | 4, todas esperadas por testes negativos |
+| Eventos no log estruturado | 133 |
+
+Tempo por teste:
+
+| Teste | Duração |
+|-------|--------:|
+| `test_ocr_service_health_contract` | 0,40 s |
+| `test_ocr_service_rejects_unauthenticated_job_creation` | 0,38 s |
+| `test_paperless_acl_routing_contract` | 3,88 s |
+| `test_search_producer_contract_and_checksums` | 3,60 s |
+| `test_search_service_http_contract_and_auth` | 0,48 s |
+| `test_upload_and_ocr_processing_e2e` | 8,33 s |
+| `test_upload_empty_file_error_handling_e2e` | 1,14 s |
+| `test_search_indexed_document_and_clear_e2e` | 7,98 s |
+| `test_search_no_results_state_e2e` | 2,81 s |
+| `test_search_permission_isolation_e2e` | 8,31 s |
+
+Tempo de resposta e latência nos fluxos críticos (ms):
+
+| Fluxo | Alvo | Tipo | n | p50 | p95 | Latência p50 | Latência p95 |
+|-------|------|------|--:|----:|----:|-------------:|-------------:|
+| Upload | `POST /api/documents/post_document/` | navegador | 3 | 65,7 | 515,8 | 64,1 | 514,1 |
+| OCR (polling da tarefa) | `GET /api/tasks/` | API | 12 | 32,0 | 46,3 | — | — |
+| OCR (polling da tarefa) | `GET /api/tasks/` | navegador | 9 | 40,8 | 131,5 | 39,7 | 130,1 |
+| Busca | `GET /api/documents/` | navegador | 5 | 90,9 | 246,9 | 89,7 | 245,7 |
+| Busca | `GET /api/documents/` | API | 3 | 63,0 | 84,2 | — | — |
+| Busca global | `GET /api/search/` | navegador | 1 | 50,7 | 50,7 | 49,6 | 49,6 |
+| Detalhe do documento | `GET /api/documents/{id}/` | navegador | 1 | 335,3 | 335,3 | 272,0 | 272,0 |
+| Login | `POST /accounts/login/` | navegador | 6 | 185,2 | 332,2 | 183,8 | 330,4 |
+| Sonda Django | `compose exec paperless python3` | sonda | 4 | 3881,3 | 3922,7 | — | — |
+| Sonda OCR | `compose exec ocr-mock python` | sonda | 2 | 381,2 | 401,0 | — | — |
+
+Leituras:
+
+- **A sonda Django é o item mais lento da suíte**, quase 4 s cada, por subir o `manage.py shell` dentro do contêiner. São quatro chamadas, cerca de um terço do tempo total. É o primeiro lugar a otimizar se a suíte precisar ficar mais rápida.
+- **O primeiro upload custa 516 ms e os seguintes cerca de 66 ms.** O p95 alto vem da primeira chamada, não de instabilidade.
+- **Latência e tempo total quase coincidem** nas chamadas do navegador à API: o tempo está no processamento do servidor, não na transferência.
+- **As quatro respostas 4xx são as esperadas**: `403` no upload de arquivo vazio e, no teste de isolamento de permissão, `403` em `ui_settings` e `saved_views` para o usuário sem privilégio e `404` no documento privado.
+
+Resumo impresso pelo pytest ao fim da execução, ordenado pelo p95 (primeiras linhas):
+
+```text
+=============== observabilidade: tempo de resposta por alvo (ms) ===============
+tipo            n erros      p50      p95      max  alvo
+probe           4     0   3881.3   3922.7   3922.7  compose exec paperless python3
+http_browser    3     0     65.7    515.8    515.8  POST /api/documents/post_document/
+http_browser    1     0    418.7    418.7    418.7  GET /api/documents/{id}/metadata/
+probe           2     0    381.2    401.0    401.0  compose exec ocr-mock python
+probe           1     0    352.6    352.6    352.6  compose exec paperless python
+http_browser    3     0    244.1    337.7    337.7  GET /api/users/
+http_browser    1     0    335.3    335.3    335.3  GET /api/documents/{id}/
+http_browser    6     0    185.2    332.2    332.2  POST /accounts/login/
+...
+======================== 10 passed, 1 warning in 46.35s ========================
 ```
 
-Quando um teste falha, o `test_end` leva o campo `error` com o fim do traceback. Para depurar:
+#### 4.3 Log estruturado
+
+Todo evento tem `ts` (UTC), `run_id` da execução, `test` (id do teste em curso) e `event`. Trecho real do teste de upload e OCR, com o campo `test` abreviado para caber na página:
+
+```json
+{"ts": "2026-11-22T05:02:38.524+00:00", "run_id": "dbaf3ecfdd97", "test": "…::test_upload_and_ocr_processing_e2e[chromium]", "event": "test_start"}
+{"ts": "2026-11-22T05:02:43.448+00:00", "run_id": "dbaf3ecfdd97", "test": "…", "event": "probe", "kind": "probe", "target": "compose exec paperless python3", "status": 0, "duration_ms": 3922.68}
+{"ts": "2026-11-22T05:02:45.556+00:00", "run_id": "dbaf3ecfdd97", "test": "…", "event": "http_browser", "kind": "http_browser", "target": "POST /api/documents/post_document/", "status": 200, "duration_ms": 515.78, "ttfb_ms": 514.08}
+{"ts": "2026-11-22T05:02:45.605+00:00", "run_id": "dbaf3ecfdd97", "test": "…", "event": "http_api", "kind": "http_api", "target": "GET /api/tasks/", "status": 200, "duration_ms": 48.68}
+{"ts": "2026-11-22T05:02:47.140+00:00", "run_id": "dbaf3ecfdd97", "test": "…", "event": "http_api", "kind": "http_api", "target": "GET /api/tasks/", "status": 200, "duration_ms": 33.62}
+{"ts": "2026-11-22T05:02:52.491+00:00", "run_id": "dbaf3ecfdd97", "test": "…", "event": "test_end", "outcome": "passed", "duration_ms": 8326.85}
+```
+
+Dá para ler o fluxo: a sonda cria o usuário, o navegador envia o documento, a API é consultada até a tarefa de OCR terminar e o teste fecha em 8,3 s.
+
+#### 4.4 Depuração de uma falha real
+
+Entre duas execuções o contêiner do Paperless parou, e a suíte seguinte terminou com 3 falhas e 5 erros. O log mostrou a causa sem precisar reexecutar nada:
+
+```json
+{"ts": "2026-11-22T05:00:41.491+00:00", "run_id": "9218477dfa95", "test": "contract/test_ocr_contract.py::test_paperless_acl_routing_contract", "event": "test_start"}
+{"ts": "2026-11-22T05:00:41.636+00:00", "run_id": "9218477dfa95", "test": "…", "event": "probe", "kind": "probe", "target": "compose exec paperless python3", "status": 1, "duration_ms": 143.31}
+{"ts": "2026-11-22T05:00:41.668+00:00", "run_id": "9218477dfa95", "test": "…", "event": "test_end", "outcome": "failed", "duration_ms": 144.88, "error": "… AssertionError: service \"paperless\" is not running …"}
+```
+
+A sonda saiu com código 1 em 143 ms, contra os 3,9 s normais, e o resumo acusou erro só nos alvos `compose exec paperless`, com as sondas do `ocr-mock` passando. Isso isolou o problema no contêiner do Paperless, e não nos testes nem no OCR. Subir a stack de novo resolveu.
+
+Comandos usados:
 
 ```bash
-grep 'test_search_permission_isolation_e2e' logs/test-run.jsonl   # tudo o que o teste fez
+grep 'test_paperless_acl_routing_contract' logs/test-run.jsonl    # tudo o que o teste fez
 grep -E '"outcome": "failed"|"error"' logs/test-run.jsonl         # só o que deu errado
 ```
 
-#### 4.3 Resumo no terminal
+#### 4.5 O que a execução real corrigiu no plugin
 
-Ao fim de cada execução o pytest imprime a tabela de tempos, ordenada pelo p95:
+A primeira execução contra a stack revelou dois defeitos, corrigidos no commit `e31100b`:
 
-```text
-============== observabilidade: tempo de resposta por alvo (ms) ===============
-tipo            n erros      p50      p95      max  alvo
-probe           1     1     75.4     75.4     75.4  python.exe
-http_api        1     0      7.8      7.8      7.8  GET /api/documents/{id}/
-http_browser    1     0      5.4      5.4      5.4  GET /documents
-```
+| Defeito | Correção |
+|---------|----------|
+| O rótulo de uma sonda carregava o valor de uma opção `-e VAR=valor` do `docker compose exec` | Opções e seus valores são descartados do rótulo |
+| Requisições abortadas pelo navegador na troca de página contavam como erro | Viram evento próprio, fora da contagem de erros |
 
-#### 4.4 Validação
+#### 4.6 Autoteste do plugin
 
-O plugin tem autoteste em `prototype/tests/test_observability.py`, que não depende de Docker: sobe um servidor HTTP local, abre o Chromium real pelo Playwright e confere o que foi medido e gravado.
+O plugin tem autoteste em `prototype/tests/test_observability.py`, que não depende de Docker: sobe um servidor HTTP local, abre o Chromium real e confere o que foi medido e gravado.
 
 | \# | Teste | O que valida |
 |----|-------|--------------|
 | O1 | `test_endpoint_drops_query_and_collapses_ids` | Query string descartada e ids agregados em `{id}` |
-| O2 | `test_probe_target_never_exposes_arguments` | Senha na linha de comando não chega ao log |
+| O2 | `test_probe_target_never_exposes_arguments` | Senha e valores de `-e` na linha de comando não chegam ao log |
 | O3 | `test_summary_counts_errors_and_percentiles` | Contagem de erros, 4xx à parte e percentis |
 | O4 | `test_subprocess_is_timed_and_logged` | Sonda cronometrada e evento JSON com `run_id` e teste |
 | O5 | `test_playwright_browser_and_api_calls_are_timed` | Requisição do navegador com latência e `page.request` com status, sem vazar a query |
-
-Executado em **22/11/2026** (Windows, Python 3.12.3, pytest 9.2.0, pytest-playwright 0.10.0, Chromium headless 159):
 
 ```text
 test_observability.py::test_endpoint_drops_query_and_collapses_ids PASSED [ 20%]
@@ -177,9 +253,5 @@ test_observability.py::test_summary_counts_errors_and_percentiles PASSED [ 60%]
 test_observability.py::test_subprocess_is_timed_and_logged PASSED        [ 80%]
 test_observability.py::test_playwright_browser_and_api_calls_are_timed PASSED [100%]
 
-======================== 5 passed, 1 warning in 1.87s =========================
+======================== 5 passed, 1 warning in 1.95s =========================
 ```
-
-Com o plugin ativo, a suíte de contrato e E2E continua sendo coletada inteira (`10 tests collected`).
-
-**Pendente:** os números acima são do autoteste, contra um servidor local. As métricas reais de OCR e busca (tempo de upload, polling de `/api/tasks/`, consulta ao serviço de busca) saem na próxima execução da suíte completa contra a stack Docker Compose. Basta rodar `.venv/bin/pytest` na branch e anexar `reports/metrics.json` e a tabela do terminal.
