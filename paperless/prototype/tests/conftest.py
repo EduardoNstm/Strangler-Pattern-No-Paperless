@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+pytest_plugins = ["observability"]  # logs estruturados e métricas da execução
+
 TESTS_ROOT = Path(__file__).resolve().parent
 PAPERLESS_ROOT = TESTS_ROOT.parent.parent
 COMPOSE_FILE = PAPERLESS_ROOT / "docker/compose/docker-compose.ocr-poc-integration.yml"

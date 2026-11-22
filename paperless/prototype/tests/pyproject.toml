@@ -13,4 +13,4 @@ dependencies = [
 
 [tool.pytest.ini_options]
 testpaths = ["contract", "e2e"]
-addopts = "-v --tb=short"
+addopts = "-v --tb=short --junitxml=reports/junit.xml"
