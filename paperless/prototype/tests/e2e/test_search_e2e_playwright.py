@@ -234,7 +234,22 @@ def test_search_permission_isolation_e2e(
         # 1. Busca global na UI não pode retornar o documento privado
         search_box = viewer_page.get_by_role("textbox", name="Search", exact=True)
         expect(search_box).to_be_visible(timeout=20_000)
-        search_box.fill(private_token)
+        with viewer_page.expect_response(
+            lambda response: (
+                urlsplit(response.url).path == "/api/search/"
+                and private_token
+                in parse_qs(urlsplit(response.url).query).get("query", [])
+            ),
+            timeout=30_000,
+        ) as pending_search:
+            search_box.fill(private_token)
+        global_response = pending_search.value
+        assert global_response.status == 200, (
+            f"Busca global retornou HTTP {global_response.status}"
+        )
+        assert global_response.json()["documents"] == [], (
+            "A busca global retornou documentos para o termo privado"
+        )
         dropdown = viewer_page.locator("pngx-global-search [ngbDropdownMenu]")
         expect(dropdown).to_be_visible(timeout=10_000)
         expect(dropdown).to_contain_text("No results")

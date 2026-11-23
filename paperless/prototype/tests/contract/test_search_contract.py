@@ -50,6 +50,7 @@ def test_search_producer_contract_and_checksums() -> None:
         input=probe_code,
         capture_output=True,
         text=True,
+        encoding="utf-8",
         timeout=60,
         check=False,
     )
