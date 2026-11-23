@@ -23,17 +23,13 @@ from test_acl_parser import live_mock_server as live_mock_server
 from test_acl_parser import local_ocr_config as local_ocr_config
 from test_acl_parser import mock_server
 
-OPENAPI = json.loads(
-    (Path(mock_server.__file__).parent / "openapi.json").read_text(encoding="utf-8")
-)
-
+OPENAPI = json.loads((Path(mock_server.__file__).parent / "openapi.json").read_text(encoding="utf-8"))
 
 def assert_schema(name: str, payload: object) -> None:
     Draft202012Validator(
         {"$ref": f"#/components/schemas/{name}", "components": OPENAPI["components"]},
         format_checker=FormatChecker(),
     ).validate(payload)
-
 
 @pytest.fixture()
 def wire(monkeypatch):
@@ -55,13 +51,11 @@ def wire(monkeypatch):
     monkeypatch.setattr(handler, "_send_json", record_response)
     return seen
 
-
 @pytest.fixture()
 def source(tmp_path) -> Path:
     path = tmp_path / "fatura-2026.pdf"
     path.write_bytes(mock_server.PDF_ARTIFACT)
     return path
-
 
 def test_outbound_request_matches_ocr_request_schema(acl_settings, wire, source):
     """Legacy -> modern: ParserProtocol arguments become a valid OcrRequest."""
