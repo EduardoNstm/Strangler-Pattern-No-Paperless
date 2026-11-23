@@ -47,7 +47,7 @@ During Week 8 (Nov 16 – Nov 22, 2026), the recorded deliverables cover the sta
 
 ### 2.3 Laboratory 8 - Activity 2: Migration Feature Flags (Marcus Cabral)
 
-- **Trello Card:** (a preencher)
+- **Trello Card:** [Lab S8 - Atividade 2: Feature Flags de Migração e Rollback (Marcus)](https://trello.com/c/UBmjzFXk)
 - **Status:** Complete
 - **Key Deliverables & Implementation:**
   - **Flag Registry (`paperless` repository, branch `feature/lab8-feature-flags`, commit `b3a13ad`):**
@@ -64,7 +64,7 @@ During Week 8 (Nov 16 – Nov 22, 2026), the recorded deliverables cover the sta
 
 ### 2.4 Laboratory 8 — Test Observability & Performance Metrics (André Filgueira)
 
-- **Trello Card:** (a preencher)
+- **Trello Card:** [Lab S8 - Atividade 1: Observabilidade de Testes e Métricas de Performance (André)](https://trello.com/c/0rD8QSTq)
 - **Status:** Complete
 - **Key Deliverables & Implementation:**
   - **Observability Plugin (`prototype/tests/observability.py`, branch `feature/lab8-test-observability`):**
@@ -76,7 +76,7 @@ During Week 8 (Nov 16 – Nov 22, 2026), the recorded deliverables cover the sta
 
 ### 2.5 Laboratory 8 - Activity 2: Hybrid Integration Retrospective & Critical Learning Report (Eduardo Nascimento)
 
-- **Trello Card:** (a preencher)
+- **Trello Card:** [Lab S8 - Atividade 2: Retrospectiva Híbrida e Relatório de Aprendizado Crítico (Eduardo)](https://trello.com/c/xkTigzxI)
 - **Status:** Complete
 - **Key Deliverables & Implementation:**
   - **Hybrid Integration Retrospective:**
@@ -93,7 +93,7 @@ During Week 8 (Nov 16 – Nov 22, 2026), the recorded deliverables cover the sta
 |--------|-------------|--------------------|--------------------|-------------|--------|
 | **Allisia França** | Fullstack Developer | **Search Microservice & Paperless Integration** | Standalone FastAPI + OpenSearch service (`search`), OpenAPI 3.1 contracts, `documents/search/remote/` client, sync/reconciliation/cutover, Docker Compose & CI integration | [Card #61](https://trello.com/c/i2INqWFU) | Complete |
 | **Rafael Macedo** | Fullstack / Scrum Master | **Lab 8 - Activity 1 (Tests)** & Scrum Master | Contract tests (`test_ocr_contract.py`, `test_search_contract.py`) & Playwright E2E tests (`test_ocr_e2e_playwright.py`, `test_search_e2e_playwright.py`) in `prototype/tests/`, Week 8 Trello & Wiki updates | [Card #60](https://trello.com/c/OzpM2Oig) | Complete |
-| **Marcus Cabral** | Fullstack Developer | **Lab 8 - Activity 2 (Feature Flags)** | Central registry for the five migration flags (`src/paperless/feature_flags.py`), operational tooling and rollback drill in `prototype/toggles/`, flags published to the SPA through `/api/ui_settings/`, OCR ACL flag made env-driven in Compose | (a preencher) | Complete |
-| **André Filgueira** | Fullstack Developer | **Lab 8 - Activity 1 (Observability)** | Pytest observability plugin (`prototype/tests/observability.py`), structured JSONL logging, p50/p95 latency metrics collection, failure diagnosis and 5 self-tests | (a preencher) | Complete |
-| **Eduardo Nascimento** | Fullstack Developer | **Lab 8 - Activity 2 (Retrospective & Learning Report)** | Hybrid integration retrospective (JWT session expiration, search consistency lag, distributed network latency), mitigation strategies, and critical learning reflection report | (a preencher) | Complete |
+| **Marcus Cabral** | Fullstack Developer | **Lab 8 - Activity 2 (Feature Flags)** | Central registry for the five migration flags (`src/paperless/feature_flags.py`), operational tooling and rollback drill in `prototype/toggles/`, flags published to the SPA through `/api/ui_settings/`, OCR ACL flag made env-driven in Compose | [Card #62](https://trello.com/c/UBmjzFXk) | Complete |
+| **André Filgueira** | Fullstack Developer | **Lab 8 - Activity 1 (Observability)** | Pytest observability plugin (`prototype/tests/observability.py`), structured JSONL logging, p50/p95 latency metrics collection, failure diagnosis and 5 self-tests | [Card #63](https://trello.com/c/0rD8QSTq) | Complete |
+| **Eduardo Nascimento** | Fullstack Developer | **Lab 8 - Activity 2 (Retrospective & Learning Report)** | Hybrid integration retrospective (JWT session expiration, search consistency lag, distributed network latency), mitigation strategies, and critical learning reflection report | [Card #64](https://trello.com/c/xkTigzxI) | Complete |
 
