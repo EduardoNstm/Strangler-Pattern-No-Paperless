@@ -62,6 +62,31 @@ During Week 8 (Nov 16 – Nov 22, 2026), the recorded deliverables cover the sta
 
 ---
 
+### 2.4 Laboratory 8 — Test Observability & Performance Metrics (André Filgueira)
+
+- **Trello Card:** (a preencher)
+- **Status:** Complete
+- **Key Deliverables & Implementation:**
+  - **Observability Plugin (`prototype/tests/observability.py`, branch `feature/lab8-test-observability`):**
+    - Built a non-intrusive pytest plugin generating structured logs (`logs/test-run.jsonl`), aggregated metrics (`reports/metrics.json`) and JUnit reports (`reports/junit.xml`).
+    - Measures execution times, p50/p95 latency percentiles across browser, API, and container probe targets, with sanitization preventing secret leakage and 5 automated self-tests passing.
+- **Documentation & Code:** Documented in [`Laboratories/Lab8/Lab8-Atv1.md`](../../Laboratories/Lab8/Lab8-Atv1.md).
+
+---
+
+### 2.5 Laboratory 8 - Activity 2: Hybrid Integration Retrospective & Critical Learning Report (Eduardo Nascimento)
+
+- **Trello Card:** (a preencher)
+- **Status:** Complete
+- **Key Deliverables & Implementation:**
+  - **Hybrid Integration Retrospective:**
+    - Documented root-cause analysis and architectural mitigations for the three critical distributed issues: session/JWT M2M token expiration during long OCR jobs, indexed data eventual consistency lag & out-of-order race conditions, and distributed latency overhead across Docker bridge networks (cold-start 515.8 ms p95 vs. 65.7 ms p50).
+  - **Critical Learning & AI Reflection Report:**
+    - Synthesized operational trade-offs of the Strangler Fig pattern, defensive rollback drills, metric-driven observability, and ethical/critical evaluation of AI tool usage during development.
+- **Documentation & Code:** Documented in [`Laboratories/Lab8/Lab8-Atv2.md`](../../Laboratories/Lab8/Lab8-Atv2.md).
+
+---
+
 ## 3. Team Members & Individual Contributions
 
 | Member | Sprint Role | Primary Focus Area | Primary Activities | Trello Card | Status |
@@ -69,3 +94,6 @@ During Week 8 (Nov 16 – Nov 22, 2026), the recorded deliverables cover the sta
 | **Allisia França** | Fullstack Developer | **Search Microservice & Paperless Integration** | Standalone FastAPI + OpenSearch service (`search`), OpenAPI 3.1 contracts, `documents/search/remote/` client, sync/reconciliation/cutover, Docker Compose & CI integration | [Card #61](https://trello.com/c/i2INqWFU) | Complete |
 | **Rafael Macedo** | Fullstack / Scrum Master | **Lab 8 - Activity 1 (Tests)** & Scrum Master | Contract tests (`test_ocr_contract.py`, `test_search_contract.py`) & Playwright E2E tests (`test_ocr_e2e_playwright.py`, `test_search_e2e_playwright.py`) in `prototype/tests/`, Week 8 Trello & Wiki updates | [Card #60](https://trello.com/c/OzpM2Oig) | Complete |
 | **Marcus Cabral** | Fullstack Developer | **Lab 8 - Activity 2 (Feature Flags)** | Central registry for the five migration flags (`src/paperless/feature_flags.py`), operational tooling and rollback drill in `prototype/toggles/`, flags published to the SPA through `/api/ui_settings/`, OCR ACL flag made env-driven in Compose | (a preencher) | Complete |
+| **André Filgueira** | Fullstack Developer | **Lab 8 - Activity 1 (Observability)** | Pytest observability plugin (`prototype/tests/observability.py`), structured JSONL logging, p50/p95 latency metrics collection, failure diagnosis and 5 self-tests | (a preencher) | Complete |
+| **Eduardo Nascimento** | Fullstack Developer | **Lab 8 - Activity 2 (Retrospective & Learning Report)** | Hybrid integration retrospective (JWT session expiration, search consistency lag, distributed network latency), mitigation strategies, and critical learning reflection report | (a preencher) | Complete |
+
