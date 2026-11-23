@@ -17,6 +17,8 @@ def validate_result_window(pagination: Pagination) -> None:
 class TextSearch(Protocol):
     async def search(self, request: SearchRequest) -> SearchResponse: ...
 
+    async def get_generation(self) -> str: ...
+
 
 class DocumentSearcher:
     def __init__(self, backend: TextSearch) -> None:
@@ -27,6 +29,11 @@ class DocumentSearcher:
         if query.authorization_scope.allowed_document_ids:
             return await self.backend.search(query)
         return SearchResponse(
+            # Empty scopes still need the active generation for Paperless's
+            # external-read validation. Read metadata without querying documents.
+            index_generation=(
+                await self.backend.get_generation() if query.include_metadata else None
+            ),
             results=[],
             pagination=ResultPagination(**query.pagination.model_dump(), total=0),
         )

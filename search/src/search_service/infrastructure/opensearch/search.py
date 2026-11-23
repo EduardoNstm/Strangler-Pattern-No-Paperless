@@ -21,6 +21,9 @@ class OpenSearchTextSearch:
     def __init__(self, store: OpenSearchStore) -> None:
         self.store = store
 
+    async def get_generation(self) -> str:
+        return await self.store.get_generation()
+
     async def search(self, request: SearchRequest) -> SearchResponse:
         validate_result_window(request.pagination)
         timeout = self.store.settings.opensearch_timeout_seconds

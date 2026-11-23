@@ -316,6 +316,28 @@ def test_empty_scope_denies_all_without_querying_engine() -> None:
     backend.search.assert_not_awaited()
 
 
+@pytest.mark.parametrize("include_metadata", [False, True])
+def test_empty_scope_preserves_requested_generation_and_pagination(
+    client: TestClient, opensearch_client: MagicMock, include_metadata: bool
+) -> None:
+    response = client.post(
+        "/internal/v1/search",
+        json=request_payload(
+            pagination={"page": 1, "page_size": 3},
+            include_metadata=include_metadata,
+        ),
+    )
+    assert response.status_code == 200
+    expected = {
+        "results": [],
+        "pagination": {"page": 1, "page_size": 3, "total": 0},
+    }
+    if include_metadata:
+        expected["index_generation"] = "test-generation-0001"
+    assert response.json() == expected
+    opensearch_client.search.assert_not_awaited()
+
+
 @pytest.mark.parametrize(
     "changes,status,code",
     [
