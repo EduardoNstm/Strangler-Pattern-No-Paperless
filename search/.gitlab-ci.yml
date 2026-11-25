@@ -12,6 +12,7 @@ stages:
 
 default:
   image: python:3.14.5-slim-bookworm
+  tags: [paperless-runner]
   interruptible: true
   timeout: 15m
   cache:
@@ -28,6 +29,7 @@ default:
     - uv cache prune --ci
 
 variables:
+  GIT_CLONE_PATH: "$CI_BUILDS_DIR/$CI_CONCURRENT_ID/$CI_PROJECT_PATH"
   UV_CACHE_DIR: "$CI_PROJECT_DIR/.uv-cache"
   UV_LINK_MODE: copy
   UV_PYTHON_DOWNLOADS: never
@@ -63,19 +65,12 @@ components:
 opensearch:
   stage: test
   timeout: 30m
-  services:
-    - name: docker:28.5.1-dind
-      alias: docker
-      variables:
-        HEALTHCHECK_TCP_PORT: "2375"
-      command: ["--tls=false"]
   variables:
-    DOCKER_HOST: "tcp://docker:2375"
-    DOCKER_TLS_CERTDIR: ""
     OPENSEARCH_TEST_HOST: docker
     OPENSEARCH_TEST_BIND: "0.0.0.0"
   before_script:
-    - apt-get update && apt-get install -y --no-install-recommends docker.io
+    - apt-get update && apt-get install -y --no-install-recommends docker.io iproute2
+    - ip route show default | awk '{print $3, "docker"}' >> /etc/hosts
     - python -m pip install --disable-pip-version-check uv==0.11.11
     - uv sync --locked --all-extras
   script:
@@ -99,7 +94,7 @@ package:
       - dist/*.whl
       - dist/*.tar.gz
 
-image:
+container-image:
   stage: build
   image:
     name: moby/buildkit:v0.23.2-rootless
