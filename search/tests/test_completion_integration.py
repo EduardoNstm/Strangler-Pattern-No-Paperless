@@ -97,7 +97,11 @@ def test_known_schema_upgrade_preserves_revisions_tombstones_and_source(
     document_payload: dict[str, Any],
     opensearch_test_connection: dict[str, Any],
 ) -> None:
-    from search_service.application.projections import document_projection, tombstone_projection
+    from search_service.application.projections import (
+        document_projection,
+        payload_checksum,
+        tombstone_projection,
+    )
     from search_service.contracts import IndexDocumentRequest
     from search_service.infrastructure.opensearch.schema import index_definition
     from search_service.migrate import migrate
@@ -136,7 +140,9 @@ def test_known_schema_upgrade_preserves_revisions_tombstones_and_source(
             migrated = (await connection.get(index=target, id="1"))["_source"]
             assert migrated["source_version"] == document_payload["source_version"]
             assert migrated["raw_search"]["content"] == document_payload["content"].upper()
-            assert migrated["payload_checksum"] == source["payload_checksum"]
+            assert migrated["payload_checksum"] == payload_checksum(
+                1, IndexDocumentRequest.model_validate(document_payload)
+            )
             assert (await connection.get(index=target, id="2"))["_source"]["source_version"] == 19
             assert (await connection.get(index=target, id="2"))["_source"]["deleted"]
             assert await connection.indices.exists(index=settings.opensearch_index)

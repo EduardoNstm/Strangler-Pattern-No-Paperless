@@ -23,7 +23,7 @@ def test_projection_preserves_types_and_ocr(document_payload: dict[str, Any]) ->
     assert {
         key: value
         for key, value in source.items()
-        if key not in {"public_search", "suggestions", "typed_custom_fields"}
+        if key not in {"public_search", "raw_search", "suggestions", "typed_custom_fields"}
     } == {
         **document_payload,
         "document_id": 123,
