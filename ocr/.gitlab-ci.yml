@@ -37,7 +37,7 @@ variables:
 ocr-contract:
   extends: .ocr-reports
   tags:
-    - ocr-docker
+    - paperless-runner
   parallel:
     matrix:
       - OCR_ENGINE: [mock, tesseract]
@@ -48,7 +48,7 @@ ocr-contract:
 ocr-acl:
   extends: .ocr-reports
   tags:
-    - ocr-linux
+    - paperless-runner
   parallel:
     matrix:
       - OCR_ENGINE: [mock, tesseract]
