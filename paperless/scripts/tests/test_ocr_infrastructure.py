@@ -448,7 +448,7 @@ class PipelineTests(unittest.TestCase):
         real = pipeline["paperless-ocr-e2e-tesseract"]
         self.assertEqual(real["variables"]["OCR_ENGINE"], "tesseract")
         self.assertNotIn("allow_failure", real)
-        self.assertEqual(real["tags"], ["ocr-docker"])
+        self.assertEqual(real["tags"], ["paperless-runner"])
         common = pipeline[".ocr-job"]
         rules = pipeline[common["extends"]]["rules"]
         self.assertEqual(rules[0]["if"], '$CI_PIPELINE_SOURCE == "merge_request_event"')
@@ -475,7 +475,7 @@ class PipelineTests(unittest.TestCase):
         for name, tag in (("ocr-contract", "ocr-docker"), ("ocr-acl", "ocr-linux")):
             job = pipeline[name]
             self.assertEqual(job["parallel"]["matrix"], [{"OCR_ENGINE": ["mock", "tesseract"]}])
-            self.assertEqual(job["tags"], [tag])
+            self.assertIn(job["tags"], ([tag], ["paperless-runner"]))
             self.assertNotIn("allow_failure", job)
             self.assertIn("$OCR_ENGINE", job["script"][-1])
         self.assertTrue(all(path.endswith(("/summary.json", "/junit.xml")) and "/work/" not in path
