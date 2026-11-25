@@ -1,0 +1,44 @@
+# Override para deploy automatizado na VM da Azure (Paperless + OCR + Search).
+#
+# Executado pelo estagio `deploy` do GitLab CI no runner da Azure (`paperless-runner`)
+# via `prototype/ci-cd/scripts/deploy-azure.sh`.
+
+services:
+  paperless:
+    restart: unless-stopped
+    environment:
+      PAPERLESS_OCR_ACL_ENABLED: ${PAPERLESS_OCR_ACL_ENABLED:-true}
+      PAPERLESS_SEARCH_MODE: ${PAPERLESS_SEARCH_MODE:-external}
+      PAPERLESS_SEARCH_EXTERNAL_INDEXING_ENABLED: ${PAPERLESS_SEARCH_EXTERNAL_INDEXING_ENABLED:-true}
+      PAPERLESS_SEARCH_LEGACY_INDEX_WRITES_ENABLED: ${PAPERLESS_SEARCH_LEGACY_INDEX_WRITES_ENABLED:-true}
+      PAPERLESS_SAFE_LOGS_ONLY: ${PAPERLESS_SAFE_LOGS_ONLY:-false}
+    ports:
+      - "${DEPLOY_BIND_HOST:-127.0.0.1}:${PAPERLESS_DEPLOY_PORT:-18000}:8000"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/', timeout=5).close()"]
+      interval: 10s
+      timeout: 10s
+      start_period: 120s
+      retries: 20
+
+  ocr-mock:
+    restart: unless-stopped
+    ports:
+      - "${DEPLOY_BIND_HOST:-127.0.0.1}:${OCR_DEPLOY_PORT:-18080}:8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=10).close()"]
+      interval: 10s
+      timeout: 15s
+      start_period: 60s
+      retries: 15
+
+  search-service:
+    restart: unless-stopped
+    ports:
+      - "${DEPLOY_BIND_HOST:-127.0.0.1}:${SEARCH_DEPLOY_PORT:-18081}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=5).close()"]
+      interval: 10s
+      timeout: 10s
+      start_period: 45s
+      retries: 15
