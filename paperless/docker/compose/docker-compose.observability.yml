@@ -8,6 +8,9 @@ services:
       PAPERLESS_OCR_SHADOW_MODE: ${PAPERLESS_OCR_SHADOW_MODE:-false}
       PAPERLESS_OCR_ERROR_POLICY: ${PAPERLESS_OCR_ERROR_POLICY:-error}
   ocr-mock:
+    depends_on:
+      search-backend:
+        condition: service_healthy
     environment:
       OCR_MONITORING_TOKEN: ${OCR_MONITORING_TOKEN:?Set a distinct OCR monitoring token}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318

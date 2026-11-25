@@ -340,19 +340,23 @@ def main(argv=None):
     if args.build:
         from source_fingerprint import fingerprint
 
+        ocr_repo = Path(args.ocr_repo or env.get("OCR_REPO", checks.ROOT.parent / "ocr"))
+        search_repo = Path(
+            args.search_repo
+            or env.get("SEARCH_REPO", checks.ROOT.parent / "search"),
+        )
+        env.setdefault(
+            "OCR_REVISION",
+            subprocess.check_output(
+                ["git", "rev-parse", "HEAD"],
+                cwd=ocr_repo,
+                text=True,
+            ).strip(),
+        )
         for repo, variable in (
             (checks.ROOT, "PAPERLESS_SOURCE_SHA256"),
-            (
-                Path(args.ocr_repo or env.get("OCR_REPO", checks.ROOT.parent / "ocr")),
-                "OCR_SOURCE_SHA256",
-            ),
-            (
-                Path(
-                    args.search_repo
-                    or env.get("SEARCH_REPO", checks.ROOT.parent / "search"),
-                ),
-                "SEARCH_SOURCE_SHA256",
-            ),
+            (ocr_repo, "OCR_SOURCE_SHA256"),
+            (search_repo, "SEARCH_SOURCE_SHA256"),
         ):
             env[variable] = fingerprint(repo)
     private = checks.ROOT / "tmp/.private-composition"
@@ -364,7 +368,7 @@ def main(argv=None):
             value = uuid.uuid4().hex + uuid.uuid4().hex
             filename = private / (project + "-" + service + "-metrics.token")
             filename.write_text(value, encoding="utf-8")
-            filename.chmod(0o600)
+            filename.chmod(0o644)  # Prometheus uid 65534; private parent protects host access.
             env[service.upper() + "_METRICS_TOKEN_FILE"] = filename.resolve().as_posix()
             if service == "paperless":
                 env["PAPERLESS_METRICS_TOKEN"] = value

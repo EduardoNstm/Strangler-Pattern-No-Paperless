@@ -274,9 +274,12 @@ class TelemetryMiddleware:
             return response
 
 
+SAFE_LOGGERS = frozenset({"paperless.telemetry", "paperless.parsing.ocr_acl"})
+
+
 class SafeOperationalLogs(logging.Filter):
     def filter(self, record):
-        return not settings.SAFE_LOGS_ONLY or record.name == "paperless.telemetry"
+        return not settings.SAFE_LOGS_ONLY or record.name in SAFE_LOGGERS
 
 
 def metrics(request):
@@ -324,7 +327,7 @@ def install():
 
     def safe_record(*args, **kwargs):
         record = previous_factory(*args, **kwargs)
-        if settings.SAFE_LOGS_ONLY and record.name != "paperless.telemetry":
+        if settings.SAFE_LOGS_ONLY and record.name not in SAFE_LOGGERS:
             record.msg, record.args = "event=ApplicationLogSuppressed", ()
             record.exc_info = record.exc_text = record.stack_info = None
         return record

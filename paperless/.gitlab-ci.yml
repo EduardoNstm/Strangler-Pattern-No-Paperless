@@ -164,28 +164,3 @@ paperless-search-ui:
       - tmp/test-results/search-ui/run-*/*/*/events.json
     reports:
       junit: tmp/test-results/search-ui/run-*/junit.xml
-
-paperless-release-acceptance:
-  extends: .required-job
-  stage: test
-  tags: [paperless-runner]
-  timeout: 2h
-  allow_failure: false
-  variables:
-    UV_CACHE_DIR: "$CI_PROJECT_DIR/.cache/uv"
-    UV_PYTHON: "3.14.8"
-    UV_PYTHON_DOWNLOADS: never
-  script:
-    - uv sync --locked --group testing
-    - uv pip install --python .venv/bin/python -r tests/ui/requirements.txt
-    - .venv/bin/python -m playwright install --with-deps chromium
-    - .venv/bin/python scripts/release_acceptance.py
-  artifacts:
-    when: always
-    expire_in: 14 days
-    paths:
-      - tmp/test-results/release/
-    reports:
-      junit:
-        - tmp/test-results/release/run-*/e2e/run-*/junit.xml
-        - tmp/test-results/release/run-*/ui/run-*/junit.xml

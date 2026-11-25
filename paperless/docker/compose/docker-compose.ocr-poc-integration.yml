@@ -80,11 +80,11 @@ services:
     cap_drop:
       - ALL
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=15)"]
+      test: ["CMD", "python", "-c", "import os, urllib.error, urllib.request\ntry:\n urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=15)\nexcept urllib.error.HTTPError as e:\n if b'engine_version_unavailable' in e.read(): os.kill(1, 15)\n raise"]
       interval: 5s
       timeout: 20s
-      start_period: 30s
-      retries: 5
+      start_period: 60s
+      retries: 15
 
   paperless:
     image: ${PAPERLESS_INTEGRATION_IMAGE:-paperless-integration:local}

@@ -4,11 +4,16 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import math
 import re
+import select
+import socket
+import socketserver
 import sys
 import tempfile
+import threading
 import time
 import uuid
 import xml.etree.ElementTree as ET
@@ -22,6 +27,66 @@ sys.path.insert(0, str(ROOT / "tests/ui"))
 from support.host import invoke  # noqa: E402
 from support.search_e2e_harness import wait_paperless  # noqa: E402
 from ui import login  # noqa: E402
+
+
+@contextlib.contextmanager
+def loopback_tunnel(compose, project, host_port, environment):
+    host, port_str = host_port.split(":", 1)
+    port_num = int(port_str)
+    try:
+        with socket.create_connection((host, port_num), timeout=1):
+            reachable = True
+    except OSError:
+        reachable = False
+    if reachable:
+        yield
+        return
+    net = f"{project}_ocr-poc-ui"
+    self_id = socket.gethostname()
+    cid = infra.checked([*compose, "ps", "-q", "paperless"], env=environment).strip()
+    target_ip = infra.checked(
+        [
+            "docker",
+            "inspect",
+            "-f",
+            f'{{{{(index .NetworkSettings.Networks "{net}").IPAddress}}}}',
+            cid,
+        ],
+        env=environment,
+    ).strip()
+    infra.run(["docker", "network", "connect", net, self_id], env=environment)
+
+    class Handler(socketserver.BaseRequestHandler):
+        def handle(self):
+            with socket.create_connection((target_ip, 8000), timeout=10) as upstream:
+                sockets = [self.request, upstream]
+                while True:
+                    readable, _, _ = select.select(sockets, [], [], 30)
+                    if not readable:
+                        break
+                    for src in readable:
+                        data = src.recv(65536)
+                        if not data:
+                            return
+                        dst = upstream if src is self.request else self.request
+                        dst.sendall(data)
+
+    class Server(socketserver.ThreadingTCPServer):
+        allow_reuse_address = True
+        daemon_threads = True
+
+    server = Server((host, port_num), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        server.shutdown()
+        server.server_close()
+        infra.run(
+            ["docker", "network", "disconnect", "-f", net, self_id],
+            env=environment,
+        )
 
 
 def probe_search(image, environment):
@@ -384,59 +449,60 @@ def main(argv=None):
                 )
                 corpus = invoke(compose, environment, "prepare")
                 environment["SEARCH_UI_CORPUS"] = json.dumps(corpus)
-                # Validate the actual SPA and session before selecting UI scenarios.
-                from playwright.sync_api import Error as BrowserError
+                with loopback_tunnel(compose, project, port, environment):
+                    # Validate the actual SPA and session before selecting UI scenarios.
+                    from playwright.sync_api import Error as BrowserError
 
-                with sync_playwright() as playwright:
-                    browser = playwright.chromium.launch()
-                    context = browser.new_context(
-                        base_url=environment["SEARCH_UI_BASE_URL"],
-                        locale="en-US",
-                    )
-                    try:
-                        page = context.new_page()
-                        login(
-                            page,
-                            (
-                                environment["SEARCH_UI_USER_A"],
-                                environment["SEARCH_UI_PASSWORD_A"],
-                            ),
+                    with sync_playwright() as playwright:
+                        browser = playwright.chromium.launch()
+                        context = browser.new_context(
+                            base_url=environment["SEARCH_UI_BASE_URL"],
+                            locale="en-US",
                         )
-                        if page.request.get("/api/documents/").status != 200:
-                            raise infra.RunnerError(
-                                "UI_AUTHENTICATED_API_PREREQUISITE_FAILED",
+                        try:
+                            page = context.new_page()
+                            login(
+                                page,
+                                (
+                                    environment["SEARCH_UI_USER_A"],
+                                    environment["SEARCH_UI_PASSWORD_A"],
+                                ),
                             )
-                        summary["angular_version"] = page.locator(
-                            "pngx-root",
-                        ).get_attribute("ng-version")
-                    except BrowserError:
-                        raise infra.RunnerError(
-                            "UI_FRONTEND_AUTH_PREREQUISITE_FAILED",
-                        ) from None
-                    finally:
-                        context.close()
-                        browser.close()
-                mode_dir = directory / mode
-                mode_dir.mkdir()
-                environment["SEARCH_UI_REPORTS"] = str(mode_dir)
-                junit = mode_dir / "junit.xml"
-                raw_junit = work / (mode + "-raw-junit.xml")
-                print(f"[{mode}] Running Playwright browser scenarios", flush=True)
-                result = infra.run(
-                    [
-                        sys.executable,
-                        "-m",
-                        "pytest",
-                        "-c",
-                        str(ROOT / "tests/ui/pytest.ini"),
-                        "-q",
-                        "--tb=no",
-                        f"--junitxml={raw_junit}",
-                        str(ROOT / "tests/ui"),
-                    ],
-                    env=environment,
-                    timeout=args.timeout * len(manifest),
-                )
+                            if page.request.get("/api/documents/").status != 200:
+                                raise infra.RunnerError(
+                                    "UI_AUTHENTICATED_API_PREREQUISITE_FAILED",
+                                )
+                            summary["angular_version"] = page.locator(
+                                "pngx-root",
+                            ).get_attribute("ng-version")
+                        except BrowserError:
+                            raise infra.RunnerError(
+                                "UI_FRONTEND_AUTH_PREREQUISITE_FAILED",
+                            ) from None
+                        finally:
+                            context.close()
+                            browser.close()
+                    mode_dir = directory / mode
+                    mode_dir.mkdir()
+                    environment["SEARCH_UI_REPORTS"] = str(mode_dir)
+                    junit = mode_dir / "junit.xml"
+                    raw_junit = work / (mode + "-raw-junit.xml")
+                    print(f"[{mode}] Running Playwright browser scenarios", flush=True)
+                    result = infra.run(
+                        [
+                            sys.executable,
+                            "-m",
+                            "pytest",
+                            "-c",
+                            str(ROOT / "tests/ui/pytest.ini"),
+                            "-q",
+                            "--tb=no",
+                            f"--junitxml={raw_junit}",
+                            str(ROOT / "tests/ui"),
+                        ],
+                        env=environment,
+                        timeout=args.timeout * len(manifest),
+                    )
                 (mode_dir / "console.log").write_text(
                     "pytest_exit=" + str(result.returncode) + "\n", encoding="utf-8",
                 )

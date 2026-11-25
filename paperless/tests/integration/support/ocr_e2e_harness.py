@@ -251,7 +251,7 @@ def run_worker(compose, worker, timeout, values, *, entrypoint="main"):
         "PROCESS_MARGIN_MUST_BE_AT_LEAST_30_SECONDS",
     )
     values = {**values, "OCR_E2E_TIMEOUT_SECONDS": str(timeout)}
-    arguments = ["exec", "-T"]
+    arguments = ["exec", "-T", "--user", "paperless"]
     for name in values:
         arguments += ["-e", name]
     # The deadline lives inside the container too. Killing the Docker client alone
