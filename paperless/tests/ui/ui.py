@@ -9,7 +9,10 @@ import zipfile
 from urllib.parse import parse_qs
 from urllib.parse import urlsplit
 
-from playwright.sync_api import expect
+try:
+    from playwright.sync_api import expect
+except ModuleNotFoundError:  # pragma: no cover - host helper tests without browser deps
+    expect = None
 
 
 def document_response(response):

@@ -6,6 +6,7 @@ Adapter-only tests live separately in test_remote_documents.py.
 
 import json
 from datetime import date
+from unittest import mock
 
 import pytest
 
@@ -15,6 +16,7 @@ from documents.search.cutover import cutover_report
 from documents.search.remote.authorization import SearchAuthorizationScopeResolver
 from documents.search.remote.documents import ExternalSearchAPIError
 from documents.search.remote.documents import translate_document_query
+from documents.search.remote.exceptions import SearchConnectionError
 from documents.search.routing import SearchRoutingService
 from paperless_testing.factories import DocumentFactory
 from paperless_testing.factories import UserFactory
@@ -31,6 +33,11 @@ def configuration(settings, paperless_dirs):
     settings.SEARCH_LEGACY_INDEX_WRITES_ENABLED = False
     settings.SEARCH_SERVICE_URL = "http://127.0.0.1:1/"
     settings.SEARCH_SERVICE_TOKEN = "query-contract-test-token"
+    with mock.patch(
+        "documents.search.cutover.SearchClient.get_capabilities",
+        side_effect=SearchConnectionError("unreachable"),
+    ):
+        yield
 
 
 @pytest.fixture

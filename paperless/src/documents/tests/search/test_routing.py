@@ -528,7 +528,12 @@ def test_external_has_no_legacy_fallback(
     remote.assert_called_once()
 
 
+@mock.patch(
+    "documents.search.cutover.SearchClient.get_capabilities",
+    side_effect=SearchConnectionError("unreachable"),
+)
 def test_external_activation_blocked_even_with_empty_local_backlog(
+    _capabilities,
     api,
     documents,
     remote,
@@ -558,7 +563,12 @@ def test_external_activation_blocked_even_with_empty_local_backlog(
     remote.assert_not_called()
 
 
+@mock.patch(
+    "documents.search.cutover.SearchClient.get_capabilities",
+    side_effect=SearchConnectionError("unreachable"),
+)
 def test_cutover_reports_pending_deletes_failures_and_missing_backfill(
+    _capabilities,
     settings,
     documents,
 ):
@@ -581,7 +591,14 @@ def test_cutover_reports_pending_deletes_failures_and_missing_backfill(
         ensure_external_ready()
 
 
-def test_cutover_command_reports_json_without_changing_documents(documents):
+@mock.patch(
+    "documents.search.cutover.SearchClient.get_capabilities",
+    side_effect=SearchConnectionError("unreachable"),
+)
+def test_cutover_command_reports_json_without_changing_documents(
+    _capabilities,
+    documents,
+):
     before = list(Document.objects.values())
     output = StringIO()
     with pytest.raises(CommandError):
@@ -804,7 +821,11 @@ def test_connection_probe_failure_is_sanitized(capabilities, user, remote):
     assert "private token" not in json.dumps(report)
 
 
-def test_failed_reconciliation_cannot_be_hidden_by_new_backfill():
+@mock.patch(
+    "documents.search.cutover.SearchClient.get_capabilities",
+    side_effect=SearchConnectionError("unreachable"),
+)
+def test_failed_reconciliation_cannot_be_hidden_by_new_backfill(_capabilities):
     SearchSyncRun.objects.create(operation="reconcile", status="failed")
     SearchSyncRun.objects.create(operation="backfill", status="completed")
     report = cutover_report("external")

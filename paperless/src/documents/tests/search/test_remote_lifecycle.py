@@ -416,6 +416,7 @@ def test_empty_trash_uses_bounded_batches_and_preserves_all_tombstones():
     assert SearchSyncState.objects.filter(desired_operation="DELETE").count() == 501
 
 
+@pytest.mark.django_db(transaction=True)
 def test_expired_trash_cleanup_preserves_files_until_hard_delete(
     paperless_dirs,
     remote,

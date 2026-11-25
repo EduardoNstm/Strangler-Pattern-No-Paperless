@@ -53,7 +53,14 @@ def isolated_environment(work: Path, host: str, port: int) -> dict[str, str]:
         key: value
         for key, value in os.environ.items()
         if not key.startswith(("PAPERLESS_", "CELERY_", "DJANGO_", "PYTEST_", "PG"))
-        and key not in {"PYTHONPATH", "PYTHONHOME", "DATABASE_URL"}
+        and key
+        not in {
+            "PYTHONPATH",
+            "PYTHONHOME",
+            "DATABASE_URL",
+            "PNGX_CONTAINERIZED",
+            "KUBERNETES_SERVICE_HOST",
+        }
     }
     config = work / "empty.conf"
     config.touch()
