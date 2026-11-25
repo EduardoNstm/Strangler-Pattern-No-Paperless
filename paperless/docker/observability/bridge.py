@@ -6,6 +6,7 @@ import math
 import os
 import queue
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -49,6 +50,23 @@ def enqueue(path, payload):
     except queue.Full:
         pass
 
+
+if shutil.which("ocrmypdf"):
+    for warmup_cmd in (["ocrmypdf", "--version"], ["tesseract", "--list-langs"]):
+        for _ in range(3):
+            try:
+                if (
+                    subprocess.run(
+                        warmup_cmd,
+                        capture_output=True,
+                        timeout=30,
+                        check=False,
+                    ).returncode
+                    == 0
+                ):
+                    break
+            except Exception:
+                pass
 
 process = subprocess.Popen(
     sys.argv[1:],

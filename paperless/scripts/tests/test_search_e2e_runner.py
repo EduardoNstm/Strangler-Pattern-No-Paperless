@@ -138,6 +138,50 @@ class SearchE2ERunnerTests(unittest.TestCase):
                 with self.assertRaises(runner.RunnerError):
                     runner.audit_config(config, "test01-isolated")
 
+    def test_only_expected_readonly_script_mounts_are_allowed(self):
+        for service, source, target in (
+            (
+                "search-service",
+                ROOT / "docker/search_bootstrap.py",
+                "/operational/search_bootstrap.py",
+            ),
+            (
+                "search-proxy",
+                runner.SUPPORT / "search_fault_proxy.py",
+                "/e2e/proxy.py",
+            ),
+        ):
+            mount = {
+                "type": "bind",
+                "source": str(source),
+                "target": target,
+                "read_only": True,
+            }
+            config = normalized_config("test01-isolated")
+            config["services"][service]["volumes"] = [mount]
+            runner.audit_config(config, "test01-isolated")
+            for changes in (
+                {"source": str(ROOT / "data")},
+                {"source": ""},
+                {"target": "/unexpected.py"},
+                {"read_only": False},
+                {"read_only": None},
+            ):
+                with self.subTest(service=service, changes=changes):
+                    config["services"][service]["volumes"] = [mount | changes]
+                    with self.assertRaisesRegex(
+                        runner.RunnerError,
+                        "SHARED_BIND_MOUNT_REFUSED",
+                    ):
+                        runner.audit_config(config, "test01-isolated")
+            config["services"][service].pop("volumes")
+            config["services"]["paperless"]["volumes"] = [mount]
+            with self.assertRaisesRegex(
+                runner.RunnerError,
+                "SHARED_BIND_MOUNT_REFUSED",
+            ):
+                runner.audit_config(config, "test01-isolated")
+
     def test_environment_discards_personal_configuration_and_pytest_selection(self):
         with mock.patch.dict(
             os.environ,
@@ -217,6 +261,8 @@ class SearchE2ERunnerTests(unittest.TestCase):
         interrupt=False,
         no_xml=False,
         failure=False,
+        fail_build=False,
+        wrong_base=False,
     ):
         calls = []
 
@@ -226,6 +272,15 @@ class SearchE2ERunnerTests(unittest.TestCase):
             status = 0
             if command[:3] == ["docker", "image", "inspect"]:
                 output = "sha256:" + "a" * 64
+                if wrong_base and command[3].endswith("-paperless-base:local"):
+                    output = "sha256:" + "b" * 64
+            elif command[:2] == ["docker", "build"]:
+                dockerfile = Path(command[command.index("-f") + 1]).read_text()
+                tag_command = next(
+                    c for c, _ in calls if c[:3] == ["docker", "image", "tag"]
+                )
+                self.assertEqual(dockerfile.splitlines()[0], "FROM " + tag_command[4])
+                status = 1 if fail_build else 0
             elif command[:2] == ["docker", "inspect"]:
                 status = 1  # --rm already removed the offline probe container.
             elif command[:2] == ["docker", "run"]:
@@ -306,6 +361,32 @@ class SearchE2ERunnerTests(unittest.TestCase):
             )
         report = next(Path(directory).glob("run-*/summary.json"))
         return status, json.loads(report.read_text(encoding="utf-8")), calls
+
+    def test_base_tag_is_verified_and_removed_on_success_and_failure(self):
+        for kwargs, blocker in (
+            ({}, None),
+            ({"fail_build": True}, "TEST_IMAGE_BUILD_FAILED"),
+            ({"wrong_base": True}, "BASE_IMAGE_TAG_MISMATCH"),
+        ):
+            with (
+                self.subTest(kwargs=kwargs),
+                tempfile.TemporaryDirectory() as directory,
+            ):
+                status, summary, calls = self.simulate(directory, **kwargs)
+                tag = next(c for c, _ in calls if c[:3] == ["docker", "image", "tag"])
+                self.assertEqual(tag[3], summary["images"]["paperless_base"]["id"])
+                self.assertIn(
+                    (["docker", "image", "rm", tag[4]]), [c for c, _ in calls],
+                )
+                if blocker:
+                    self.assertNotEqual(status, 0)
+                    self.assertIn(blocker, summary["blockers"])
+                else:
+                    self.assertEqual(status, 0)
+                if kwargs.get("wrong_base"):
+                    self.assertFalse(
+                        any(c[:2] == ["docker", "build"] for c, _ in calls),
+                    )
 
     def test_missing_docker_creates_a_failing_report_without_start_or_cleanup(self):
         with (

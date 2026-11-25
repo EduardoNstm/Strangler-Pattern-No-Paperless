@@ -28,7 +28,7 @@ def main():
         path = args.output.resolve() / (service + "-metrics.token")
         with path.open("x", encoding="utf-8") as output:
             output.write(token)
-        path.chmod(0o600)
+        path.chmod(0o644)  # Prometheus uid 65534; private parent protects host access.
         tokens[service] = token
         values[service.upper() + "_METRICS_TOKEN_FILE"] = path.as_posix()
     values["PAPERLESS_METRICS_TOKEN"] = tokens["paperless"]

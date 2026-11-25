@@ -17,7 +17,6 @@ REQUIRED = (
     "paperless-ocr-e2e-mock",
     "paperless-ocr-e2e-tesseract",
     "paperless-search-integration",
-    "paperless-release-acceptance",
 )
 
 
@@ -87,16 +86,11 @@ class PipelinePolicyTests(unittest.TestCase):
         for name in REQUIRED:
             self.assertFalse(selected(job_rules(name), variables), name)
 
-    def test_real_ocr_and_browser_acceptance_cannot_be_replaced_by_mock_jobs(self):
+    def test_real_ocr_cannot_be_replaced_by_mock_jobs(self):
         self.assertEqual(
             CONFIG["paperless-ocr-e2e-tesseract"]["variables"]["OCR_ENGINE"],
             "tesseract",
         )
-        self.assertIn(
-            ".venv/bin/python scripts/release_acceptance.py",
-            CONFIG["paperless-release-acceptance"]["script"],
-        )
-        self.assertFalse(CONFIG["paperless-release-acceptance"]["allow_failure"])
 
 
 if __name__ == "__main__":

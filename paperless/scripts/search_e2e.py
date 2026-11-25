@@ -260,13 +260,22 @@ def audit_config(config, project):
             project + "_",
         ):
             raise RunnerError("SHARED_NETWORK_REFUSED")
+    allowed_binds = {
+        "search-proxy": (SUPPORT / "search_fault_proxy.py", "/e2e/proxy.py"),
+        "search-service": (
+            ROOT / "docker/search_bootstrap.py",
+            "/operational/search_bootstrap.py",
+        ),
+    }
     for service, value in config["services"].items():
         for mount in value.get("volumes", []):
             if mount.get("type") == "bind" and not (
-                service == "search-proxy"
-                and mount.get("read_only")
+                service in allowed_binds
+                and mount.get("read_only") is True
+                and mount.get("source")
                 and Path(mount["source"]).resolve()
-                == (SUPPORT / "search_fault_proxy.py").resolve()
+                == allowed_binds[service][0].resolve()
+                and mount.get("target") == allowed_binds[service][1]
             ):
                 raise RunnerError("SHARED_BIND_MOUNT_REFUSED")
         for port in value.get("ports", []):
@@ -486,6 +495,8 @@ def main(argv=None):
     reports = Path(tempfile.mkdtemp(prefix="run-", dir=args.reports_dir.resolve()))
     project = "test01-" + uuid.uuid4().hex[:16]
     image = project + "-paperless:local"
+    base_image = project + "-paperless-base:local"
+    base_tagged = False
     started = time.monotonic()
     environment = clean_environment()
     status, outcomes, blockers = 2, {}, []
@@ -588,8 +599,14 @@ def main(argv=None):
                 ("paperless_base", args.paperless_image),
                 ("ocr", args.ocr_image),
                 ("backend", args.backend_image),
-                ("db", "postgres:16-alpine"),
-                ("broker", "valkey/valkey:9-alpine"),
+                (
+                    "db",
+                    "docker.io/postgres:16-alpine@sha256:cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685",
+                ),
+                (
+                    "broker",
+                    "docker.io/valkey/valkey:9-alpine@sha256:48332870af354a799964c0012ae1194a0bf2bf894eb508f945810596dc2d8d11",
+                ),
             ):
                 identifier = checked(
                     ["docker", "image", "inspect", reference, "--format", "{{.Id}}"],
@@ -673,10 +690,31 @@ def main(argv=None):
             ).strip():
                 raise RunnerError("PROJECT_ALREADY_EXISTS")
             dockerfile = work / "Dockerfile"
+            # BuildKit treats a bare image ID in FROM as a registry name.
+            # Give the verified local image a name scoped to this execution.
+            checked(
+                [
+                    "docker",
+                    "image",
+                    "tag",
+                    summary["images"]["paperless_base"]["id"],
+                    base_image,
+                ],
+                env=environment,
+                code="BASE_IMAGE_TAG_FAILED",
+            )
+            base_tagged = True
+            base_id = checked(
+                ["docker", "image", "inspect", base_image, "--format", "{{.Id}}"],
+                env=environment,
+                code="BASE_IMAGE_TAG_INSPECT_FAILED",
+            ).strip()
+            if base_id != summary["images"]["paperless_base"]["id"]:
+                raise RunnerError("BASE_IMAGE_TAG_MISMATCH")
             # No RUN/download; compatible compiled dependencies and ACL come from
             # the selected runtime, all backend source comes from this checkout.
             dockerfile.write_text(
-                f"FROM {args.paperless_image}\nCOPY --chown=1000:1000 src/ /usr/src/paperless/src/\nLABEL paperless.test01={project}\n",
+                f"FROM {base_image}\nCOPY --chown=1000:1000 src/ /usr/src/paperless/src/\nLABEL paperless.test01={project}\n",
                 encoding="utf-8",
             )
             checked(
@@ -694,6 +732,7 @@ def main(argv=None):
                 ],
                 env=environment,
                 timeout=300,
+                code="TEST_IMAGE_BUILD_FAILED",
             )
             built = True
             summary["images"]["paperless_test"] = {
@@ -875,6 +914,12 @@ def main(argv=None):
                     checked(["docker", "image", "rm", image], env=environment)
                 except RunnerError:
                     blockers.append("TEST_IMAGE_CLEANUP_FAILED")
+                    status = status or 2
+            if base_tagged:
+                try:
+                    checked(["docker", "image", "rm", base_image], env=environment)
+                except RunnerError:
+                    blockers.append("BASE_IMAGE_TAG_CLEANUP_FAILED")
                     status = status or 2
             summary.update(
                 exit_code=status if status >= 0 else 128 - status,

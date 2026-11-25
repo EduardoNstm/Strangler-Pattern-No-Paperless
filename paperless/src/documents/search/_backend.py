@@ -848,6 +848,7 @@ class TantivyBackend:
         except Exception:
             notes_text_query = user_query
 
+        self._index.reload()
         searcher = self._index.searcher()
 
         # Fetch all requested docs in a single search: user_query MUST match
@@ -964,6 +965,7 @@ class TantivyBackend:
         user_query = self._parse_query(query, search_mode)
         final_query = self._apply_permission_filter(user_query, user)
 
+        self._index.reload()
         searcher = self._index.searcher()
         effective_limit = limit if limit is not None else searcher.num_docs
         if effective_limit <= 0:

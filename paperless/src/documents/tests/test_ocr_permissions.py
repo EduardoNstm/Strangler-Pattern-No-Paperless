@@ -193,6 +193,7 @@ def test_private_result_routes_follow_grant_and_revocation(
     request_as(viewer, denied_status)
 
 
+@pytest.mark.django_db(transaction=True)
 def test_private_result_list_and_body_search_follow_object_permissions(
     identities,
     private_result,

@@ -228,11 +228,17 @@ def main(argv=None):
         summary["failure"] = (
             str(error) if isinstance(error, RuntimeError) else type(error).__name__
         )
-        for report in run.glob("composition/run-*/summary.json"):
+        for report in [
+            *run.glob("composition/run-*/summary.json"),
+            *run.glob("e2e/run-*/summary.json"),
+            *run.glob("ui/run-*/summary.json"),
+        ]:
             try:
                 failed = json.loads(report.read_text(encoding="utf-8"))
                 code = failed.get("failure", "")
-                if re.fullmatch(r"[A-Z][A-Z0-9_]{0,99}", code):
+                if not code and failed.get("blockers"):
+                    code = str(failed["blockers"][0]).split(":")[0]
+                if re.fullmatch(r"[A-Z][A-Z0-9_:]{0,99}", code):
                     summary["cause"] = code
             except (OSError, ValueError, TypeError):
                 pass
@@ -241,7 +247,14 @@ def main(argv=None):
             json.dumps(summary, indent=2) + "\n",
             encoding="utf-8",
         )
-    print("Release acceptance: " + summary["status"])
+    details = " ".join(
+        f"{k}={summary[k]}" for k in ("failure", "cause") if summary.get(k)
+    )
+    print(
+        "Release acceptance: "
+        + summary["status"]
+        + (" (" + details + ")" if details else ""),
+    )
     return summary["exit_code"]
 
 

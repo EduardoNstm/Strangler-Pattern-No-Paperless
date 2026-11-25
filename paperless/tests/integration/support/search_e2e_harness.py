@@ -208,7 +208,7 @@ def run_case(compose, case, authentication, *, action=None, values=None):
         "E2E_CONTROL_TOKEN": os.environ["E2E_CONTROL_TOKEN"],
         **(values or {}),
     }
-    arguments = ["exec", "-T"]
+    arguments = ["exec", "-T", "--user", "paperless"]
     for key in environment:
         arguments += ["-e", key]
     arguments += [
