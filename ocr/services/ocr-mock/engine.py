@@ -25,7 +25,7 @@ MAX_TEXT_BYTES = int(os.getenv("OCR_MOCK_MAX_TEXT_BYTES", 1024 * 1024))
 MAX_IMAGE_PIXELS = int(os.getenv("OCR_ENGINE_MAX_IMAGE_PIXELS", 25_000_000))
 _EXECUTION = contextvars.ContextVar("ocr_execution", default=None)
 READINESS_CACHE_SECONDS = 30.0
-PROBE_TIMEOUT_SECONDS = 3.0
+PROBE_TIMEOUT_SECONDS = 15.0
 # Ghostscript rasterizes PDF pages; the other optional OCRmyPDF optimizers
 # (unpaper, pngquant, jbig2) are not required by this pipeline's options.
 REQUIRED_TOOLS = ("ocrmypdf", "tesseract", "pdftotext", "pdfinfo", "gs")
@@ -325,7 +325,9 @@ def nome_do_motor() -> str:
 
 @lru_cache(maxsize=2)
 def _versao_identificada(motor: str) -> str | None:
-    # Resolve once per process, including failures. Never expose raw tool output.
+    # Cache successes only. Caching a failure let one transient timeout
+    # pin /health at 503 for the rest of the process lifetime.
+    # Never expose raw tool output.
     if motor == "mock":
         return "1.0"
     if motor != "tesseract":
@@ -336,12 +338,14 @@ def _versao_identificada(motor: str) -> str | None:
             timeout=min(PROBE_TIMEOUT_SECONDS, _remaining()),
         )
     except (OSError, subprocess.TimeoutExpired, OverflowError):
+        _versao_identificada.cache_clear()
         return None
     version = saida.stdout.decode("utf-8", errors="replace").strip()
     if saida.returncode == 0 and len(version) <= 64 and re.fullmatch(
         r"[0-9]+(?:\.[0-9]+){1,3}(?:(?:a|b|rc|\.post|\.dev)[0-9]+)?", version
     ):
         return version
+    _versao_identificada.cache_clear()
     return None
 
 
