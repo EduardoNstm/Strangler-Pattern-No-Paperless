@@ -57,10 +57,34 @@ Enquanto isso não for corrigido do lado do serviço de busca, passe a geração
 
 A entrega ao índice externo é assíncrona. Um documento recém-enviado pode não aparecer na busca por alguns segundos. Em demonstração ao vivo vale subir o documento, mostrar outra coisa, e só então pesquisar.
 
-### Rollback
+### Rollback, e por que a variável não basta
 
 ```bash
 python3 manage.py search_cutover legacy --apply
 ```
 
-Grava o override no banco e passa a valer sem reiniciar processo. Funciona porque `search_legacy_index_writes` fica em `true` durante toda a migração: o índice legado continua sendo escrito e está pronto para voltar a responder.
+Depois do cutover, **mudar `PAPERLESS_SEARCH_MODE` de volta para `legacy` não tem efeito**. Em `search_mode()` o override gravado no banco é lido primeiro, e a variável de ambiente só vale quando não existe `SearchRuntimeState`:
+
+```python
+runtime = SearchRuntimeState.objects.filter(pk=1).first()
+mode = runtime.mode if runtime else settings.SEARCH_MODE
+```
+
+Na prática: depois de um cutover, derrubar o contêiner e subir de novo com a variável em `legacy` continua servindo busca externa. Quem estiver demonstrando vê a tela do legado com os resultados vindo do microsserviço, sem nenhum aviso. O comando acima é o único jeito de voltar.
+
+O rollback é seguro porque `search_legacy_index_writes` fica em `true` durante toda a migração: o índice legado continua sendo escrito e está pronto para responder de novo.
+
+### Como conferir de qual índice veio o resultado
+
+O log do contêiner `search-service` não serve para isso: depois de alguns reinícios o `docker logs` para de devolver as linhas novas, inclusive com `--since`. O teste que não depende de log é tirar um documento do índice externo e repetir a busca.
+
+```bash
+docker exec <search-backend> curl -s -X DELETE \
+  "http://localhost:9200/search-documents-v1/_doc/<id>?refresh=true"
+```
+
+Se o documento sumir do resultado da API, a busca está vindo do microsserviço. Depois é só recolocar:
+
+```bash
+python3 manage.py search_index_sync backfill
+```
