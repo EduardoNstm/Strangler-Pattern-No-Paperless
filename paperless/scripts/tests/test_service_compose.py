@@ -135,6 +135,30 @@ class ComposeTests(unittest.TestCase):
         )
         self.assertTrue(model["services"]["loki"]["volumes"])
 
+    def test_cadvisor_host_binds_are_skipped_inside_container_ci(self):
+        model = {
+            "services": {
+                "paperless": {"image": "paperless:git-" + REVISION},
+                "cadvisor": {
+                    "image": "gcr.io/cadvisor/cadvisor:v0.55.1",
+                    "volumes": [
+                        {"type": "bind", "source": "/var/lib/docker", "target": "/var/lib/docker"},
+                    ],
+                },
+            },
+        }
+        orig_exists = checks.Path.exists
+
+        def fake_exists(path_obj):
+            if str(path_obj) == "/.dockerenv":
+                return True
+            if str(path_obj) == "/var/lib/docker":
+                return False
+            return orig_exists(path_obj)
+
+        with mock.patch.object(checks.Path, "exists", fake_exists):
+            checks.validate_paths(model)
+
     def test_release_pins_every_runtime_image_and_never_rebuilds_or_pulls(self):
         images = {
             name: "sha256:" + f"{number:064x}"

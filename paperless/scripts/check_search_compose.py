@@ -498,6 +498,13 @@ def validate_paths(model):
                 )
         for mount in service.get("volumes", []):
             if mount["type"] == "bind":
+                if (
+                    name == "cadvisor"
+                    and Path("/.dockerenv").exists()
+                    and mount["source"]
+                    in {"/", "/var/run", "/sys", "/var/lib/docker"}
+                ):
+                    continue
                 require(
                     Path(mount["source"]).exists(),
                     f"Bind source unavailable: {name}.",
