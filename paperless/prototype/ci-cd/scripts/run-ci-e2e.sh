@@ -14,6 +14,26 @@ OCR_ENV_FILE="${WORK_DIR}/.env.ocr-poc"
 SEARCH_ENV_FILE="${WORK_DIR}/.env.search-integration"
 NETWORK_NAME="${PROJECT_NAME}_ocr-poc-ui"
 CONNECTED_SELF=false
+SELF_CID=""
+
+resolve_self_container_id() {
+  local cid=""
+  cid="$(grep -oE '/containers/[0-9a-f]{64}/' /proc/self/mountinfo 2>/dev/null | head -n 1 | grep -oE '[0-9a-f]{64}' || true)"
+  if [[ -z "${cid}" ]]; then
+    cid="$(grep -oE '[0-9a-f]{64}' /proc/self/cgroup 2>/dev/null | head -n 1 || true)"
+  fi
+  if [[ -z "${cid}" ]]; then
+    local host
+    host="$(hostname)"
+    cid="$(docker ps --no-trunc -q 2>/dev/null | while read -r id; do
+      if [[ "$(docker inspect -f '{{.Config.Hostname}}' "${id}" 2>/dev/null || true)" == "${host}" ]]; then
+        printf '%s\n' "${id}"
+        break
+      fi
+    done)"
+  fi
+  printf '%s' "${cid}"
+}
 
 COMPOSE_FILES=(
   -f "${PAPERLESS_ROOT}/docker/compose/docker-compose.ocr-poc-integration.yml"
@@ -22,8 +42,8 @@ COMPOSE_FILES=(
 
 cleanup() {
   set +e
-  if [[ "${CONNECTED_SELF}" == "true" && -f /.dockerenv ]]; then
-    docker network disconnect -f "${NETWORK_NAME}" "$(hostname)" >/dev/null 2>&1 || true
+  if [[ "${CONNECTED_SELF}" == "true" && -n "${SELF_CID}" ]]; then
+    docker network disconnect -f "${NETWORK_NAME}" "${SELF_CID}" >/dev/null 2>&1 || true
   fi
   if [[ -f "${OCR_ENV_FILE}" && -f "${SEARCH_ENV_FILE}" ]]; then
     (
@@ -117,8 +137,13 @@ echo "[ci-e2e] Subindo stack isolada ${PROJECT_NAME}..."
 )
 
 if [[ -f /.dockerenv ]]; then
-  echo "[ci-e2e] Conectando container CI na rede ${NETWORK_NAME}..."
-  docker network connect "${NETWORK_NAME}" "$(hostname)"
+  SELF_CID="$(resolve_self_container_id)"
+  if [[ -z "${SELF_CID}" ]]; then
+    echo "Erro: nao foi possivel resolver o ID do container CI no Docker." >&2
+    exit 1
+  fi
+  echo "[ci-e2e] Conectando container CI (${SELF_CID:0:12}) na rede ${NETWORK_NAME}..."
+  docker network connect "${NETWORK_NAME}" "${SELF_CID}"
   CONNECTED_SELF=true
   export PAPERLESS_URL="http://paperless:8000"
 else

@@ -76,76 +76,6 @@ build-search-image:
   script:
     - SEARCH_SERVICE_IMAGE="$SEARCH_IMAGE" SEARCH_REVISION="$SEARCH_CI_REVISION" bash prototype/ci-cd/scripts/build-images.sh search-service
 
-test-ocr-focused:
-  extends: .strict-gate
-  stage: test
-  needs: [validate-compose-and-scripts]
-  script:
-    - python3 scripts/ocr_integration_ci.py focused
-  artifacts:
-    when: always
-    expire_in: 14 days
-    reports:
-      junit:
-        - tmp/test-results/*/focused/junit.xml
-
-test-ocr-e2e-mock:
-  extends: .strict-gate
-  stage: test
-  needs: [build-paperless-image]
-  variables:
-    OCR_ENGINE: mock
-  script:
-    - python3 scripts/ocr_integration_ci.py integration
-  artifacts:
-    when: always
-    expire_in: 14 days
-    reports:
-      junit:
-        - tmp/test-results/*/run-*/integration/junit.xml
-
-test-ocr-e2e-tesseract:
-  extends: .strict-gate
-  stage: test
-  needs: [build-paperless-image]
-  variables:
-    OCR_ENGINE: tesseract
-  script:
-    - python3 scripts/ocr_integration_ci.py integration
-  artifacts:
-    when: always
-    expire_in: 14 days
-    reports:
-      junit:
-        - tmp/test-results/*/run-*/integration/junit.xml
-
-test-search-integration:
-  extends: .strict-gate
-  stage: test
-  needs: [validate-compose-and-scripts]
-  services:
-    - name: "docker.io/postgres:16-alpine@sha256:cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685"
-      alias: search-test-db
-      variables:
-        POSTGRES_DB: paperless_search_ci
-        POSTGRES_USER: paperless_search_ci
-        POSTGRES_PASSWORD: search-ci-only
-        HEALTHCHECK_TCP_PORT: "5432"
-  variables:
-    FF_NETWORK_PER_BUILD: "true"
-    UV_CACHE_DIR: "$CI_PROJECT_DIR/.cache/uv"
-    UV_PROJECT_ENVIRONMENT: "$CI_PROJECT_DIR/.ci/search-venv"
-    UV_PYTHON: "3.14.8"
-    UV_PYTHON_DOWNLOADS: never
-  script:
-    - uv run --locked --group testing python -m unittest discover -s scripts/tests -p test_ci_pipeline.py
-    - bash scripts/test-search-integration.sh --db-host search-test-db --db-port 5432
-  artifacts:
-    when: always
-    expire_in: 14 days
-    reports:
-      junit: tmp/test-results/search/run-*/junit.xml
-
 test-contract-and-e2e-suite:
   extends: .strict-gate
   stage: test
@@ -179,10 +109,10 @@ push-docker-images:
     - build-paperless-image
     - build-ocr-image
     - build-search-image
-    - test-ocr-focused
-    - test-ocr-e2e-mock
-    - test-ocr-e2e-tesseract
-    - test-search-integration
+    - paperless-ocr-focused
+    - paperless-ocr-e2e-mock
+    - paperless-ocr-e2e-tesseract
+    - paperless-search-integration
     - test-contract-and-e2e-suite
   before_script:
     - echo "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
