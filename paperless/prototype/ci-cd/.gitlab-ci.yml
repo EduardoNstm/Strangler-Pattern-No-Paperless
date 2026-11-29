@@ -47,109 +47,34 @@ validate-compose-and-scripts:
     - bash -n prototype/ci-cd/scripts/deploy-azure.sh
     - bash -n prototype/ci-cd/scripts/healthcheck.sh
     - bash -n prototype/ci-cd/scripts/run-tests.sh
+    - bash -n prototype/ci-cd/scripts/build-images.sh
+    - bash -n prototype/ci-cd/scripts/checkout-service.sh
+    - bash -n prototype/ci-cd/scripts/validate-observability.sh
+    - bash -n prototype/ci-cd/scripts/run-ci-e2e.sh
     - bash -n prototype/ci-cd/scripts/stop-stack.sh
     - python3 scripts/ocr_integration_ci.py compose
+    - bash prototype/ci-cd/scripts/validate-observability.sh
 
 build-paperless-image:
   extends: .strict-gate
   stage: build
   needs: [validate-compose-and-scripts]
   script:
-    - docker build -f poc/Dockerfile.paperless-ocr-poc --build-arg PAPERLESS_REVISION="$CI_COMMIT_SHA" -t "$PAPERLESS_IMAGE" .
+    - PAPERLESS_INTEGRATION_IMAGE="$PAPERLESS_IMAGE" PAPERLESS_REVISION="$CI_COMMIT_SHA" bash prototype/ci-cd/scripts/build-images.sh paperless
 
 build-ocr-image:
   extends: .strict-gate
   stage: build
   needs: [validate-compose-and-scripts]
   script:
-    - |
-      if [ -d "../ocr/services/ocr-mock" ]; then
-        docker build --build-arg OCR_ENGINE=tesseract -t "$OCR_IMAGE" ../ocr/services/ocr-mock
-      else
-        echo "Checkout irmao ../ocr ausente; usando OCR_CI_REPOSITORY_URL no job integrado."
-      fi
+    - OCR_SERVICE_IMAGE="$OCR_IMAGE" OCR_ENGINE=tesseract OCR_REVISION="$OCR_CI_REVISION" bash prototype/ci-cd/scripts/build-images.sh ocr-mock
 
 build-search-image:
   extends: .strict-gate
   stage: build
   needs: [validate-compose-and-scripts]
   script:
-    - |
-      if [ -d "../search" ]; then
-        docker build -t "$SEARCH_IMAGE" ../search
-      else
-        echo "Checkout irmao ../search ausente; build de imagem validado no pipeline do repositorio search."
-      fi
-
-test-ocr-focused:
-  extends: .strict-gate
-  stage: test
-  needs: [validate-compose-and-scripts]
-  script:
-    - python3 scripts/ocr_integration_ci.py focused
-  artifacts:
-    when: always
-    expire_in: 14 days
-    reports:
-      junit:
-        - tmp/test-results/*/focused/junit.xml
-
-test-ocr-e2e-mock:
-  extends: .strict-gate
-  stage: test
-  needs: [build-paperless-image]
-  variables:
-    OCR_ENGINE: mock
-  script:
-    - python3 scripts/ocr_integration_ci.py integration
-  artifacts:
-    when: always
-    expire_in: 14 days
-    reports:
-      junit:
-        - tmp/test-results/*/run-*/integration/junit.xml
-
-test-ocr-e2e-tesseract:
-  extends: .strict-gate
-  stage: test
-  needs: [build-paperless-image]
-  variables:
-    OCR_ENGINE: tesseract
-  script:
-    - python3 scripts/ocr_integration_ci.py integration
-  artifacts:
-    when: always
-    expire_in: 14 days
-    reports:
-      junit:
-        - tmp/test-results/*/run-*/integration/junit.xml
-
-test-search-integration:
-  extends: .strict-gate
-  stage: test
-  needs: [validate-compose-and-scripts]
-  services:
-    - name: "docker.io/postgres:16-alpine@sha256:cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685"
-      alias: search-test-db
-      variables:
-        POSTGRES_DB: paperless_search_ci
-        POSTGRES_USER: paperless_search_ci
-        POSTGRES_PASSWORD: search-ci-only
-        HEALTHCHECK_TCP_PORT: "5432"
-  variables:
-    FF_NETWORK_PER_BUILD: "true"
-    UV_CACHE_DIR: "$CI_PROJECT_DIR/.cache/uv"
-    UV_PROJECT_ENVIRONMENT: "$CI_PROJECT_DIR/.ci/search-venv"
-    UV_PYTHON: "3.14.8"
-    UV_PYTHON_DOWNLOADS: never
-  script:
-    - uv run --locked --group testing python -m unittest discover -s scripts/tests -p test_ci_pipeline.py
-    - bash scripts/test-search-integration.sh --db-host search-test-db --db-port 5432
-  artifacts:
-    when: always
-    expire_in: 14 days
-    reports:
-      junit: tmp/test-results/search/run-*/junit.xml
+    - SEARCH_SERVICE_IMAGE="$SEARCH_IMAGE" SEARCH_REVISION="$SEARCH_CI_REVISION" bash prototype/ci-cd/scripts/build-images.sh search-service
 
 test-contract-and-e2e-suite:
   extends: .strict-gate
@@ -158,13 +83,21 @@ test-contract-and-e2e-suite:
     - build-paperless-image
     - build-ocr-image
     - build-search-image
+  variables:
+    UV_CACHE_DIR: "$CI_PROJECT_DIR/.cache/uv"
   script:
-    - bash prototype/ci-cd/scripts/run-tests.sh --suite contract
+    - >
+      PAPERLESS_INTEGRATION_IMAGE="$PAPERLESS_IMAGE"
+      OCR_SERVICE_IMAGE="$OCR_IMAGE"
+      SEARCH_SERVICE_IMAGE="$SEARCH_IMAGE"
+      bash prototype/ci-cd/scripts/run-ci-e2e.sh
   artifacts:
     when: always
     expire_in: 14 days
     paths:
       - prototype/ci-cd/reports/
+      - prototype/tests/logs/
+      - prototype/tests/reports/
     reports:
       junit:
         - prototype/ci-cd/reports/junit-*.xml
@@ -173,10 +106,13 @@ push-docker-images:
   extends: .release-only
   stage: push
   needs:
-    - test-ocr-focused
-    - test-ocr-e2e-mock
-    - test-ocr-e2e-tesseract
-    - test-search-integration
+    - build-paperless-image
+    - build-ocr-image
+    - build-search-image
+    - paperless-ocr-focused
+    - paperless-ocr-e2e-mock
+    - paperless-ocr-e2e-tesseract
+    - paperless-search-integration
     - test-contract-and-e2e-suite
   before_script:
     - echo "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
@@ -184,18 +120,12 @@ push-docker-images:
     - docker push "$PAPERLESS_IMAGE"
     - docker tag "$PAPERLESS_IMAGE" "$CI_REGISTRY_IMAGE/paperless:latest"
     - docker push "$CI_REGISTRY_IMAGE/paperless:latest"
-    - |
-      if docker image inspect "$OCR_IMAGE" >/dev/null 2>&1; then
-        docker push "$OCR_IMAGE"
-        docker tag "$OCR_IMAGE" "$CI_REGISTRY_IMAGE/ocr-service:latest"
-        docker push "$CI_REGISTRY_IMAGE/ocr-service:latest"
-      fi
-    - |
-      if docker image inspect "$SEARCH_IMAGE" >/dev/null 2>&1; then
-        docker push "$SEARCH_IMAGE"
-        docker tag "$SEARCH_IMAGE" "$CI_REGISTRY_IMAGE/search-service:latest"
-        docker push "$CI_REGISTRY_IMAGE/search-service:latest"
-      fi
+    - docker push "$OCR_IMAGE"
+    - docker tag "$OCR_IMAGE" "$CI_REGISTRY_IMAGE/ocr-service:latest"
+    - docker push "$CI_REGISTRY_IMAGE/ocr-service:latest"
+    - docker push "$SEARCH_IMAGE"
+    - docker tag "$SEARCH_IMAGE" "$CI_REGISTRY_IMAGE/search-service:latest"
+    - docker push "$CI_REGISTRY_IMAGE/search-service:latest"
   after_script:
     - docker logout "$CI_REGISTRY" || true
 
@@ -206,5 +136,9 @@ deploy-azure-vm:
   environment:
     name: azure-staging
   script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
+    - export PAPERLESS_INTEGRATION_IMAGE="$PAPERLESS_IMAGE" OCR_SERVICE_IMAGE="$OCR_IMAGE" SEARCH_SERVICE_IMAGE="$SEARCH_IMAGE"
     - bash prototype/ci-cd/scripts/deploy-azure.sh --no-build
     - bash prototype/ci-cd/scripts/healthcheck.sh --timeout 120
+  after_script:
+    - docker logout "$CI_REGISTRY" || true

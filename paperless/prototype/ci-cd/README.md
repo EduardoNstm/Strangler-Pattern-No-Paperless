@@ -25,7 +25,7 @@ prototype/ci-cd/
 
 ## 2. Arquitetura do Pipeline CI/CD
 
-O pipeline definido em `prototype/ci-cd/.gitlab-ci.yml` executa no **GitLab Runner dedicado na VM da Azure** (`ds6-vm`, `tag: paperless-runner`) utilizando executor Docker com acesso ao Docker Engine da própria VM. Todos os estágios seguem uma cadeia estrita de dependência (`needs:`), garantindo que nenhuma imagem seja publicada ou implantada caso qualquer verificação ou teste falhe.
+O pipeline definido em `prototype/ci-cd/.gitlab-ci.yml` é incluído pelo `.gitlab-ci.yml` da raiz e executa no **GitLab Runner dedicado na VM da Azure** (`ds6-vm`, `tag: paperless-runner`) utilizando executor Docker com acesso ao Docker Engine da própria VM. Todos os estágios seguem uma cadeia estrita de dependência (`needs:`), garantindo que nenhuma imagem seja publicada ou implantada caso qualquer build ou teste falhe.
 
 ```mermaid
 flowchart LR
@@ -48,8 +48,8 @@ flowchart LR
 | Estágio | Jobs | Objetivo |
 | --- | --- | --- |
 | **1. `validate`** | `validate-compose-and-scripts` | Valida sintaxe (`bash -n`) dos scripts de automação e configuração do Docker Compose (`scripts/ocr_integration_ci.py compose`). |
-| **2. `build`** | `build-paperless-image`, `build-ocr-image`, `build-search-image` | Constrói as imagens Docker do monolito Paperless-ngx (com ACL de OCR/Search) e dos microsservicos OCR e Search. |
-| **3. `test`** | `test-ocr-focused`, `test-ocr-e2e-mock`, `test-ocr-e2e-tesseract`, `test-search-integration`, `test-contract-and-e2e-suite` | Executa testes unitários/focados, testes de integração com PostgreSQL/OCR/Search e suítes de contrato/E2E (`prototype/tests/`), exportando relatórios JUnit XML. |
+| **2. `build`** | `build-paperless-image`, `build-ocr-image`, `build-search-image` | Constrói as imagens versionadas pelo SHA do commit usando os contextos declarados nos Compose files, incluindo o contexto adicional da ACL. |
+| **3. `test`** | `test-ocr-focused`, `test-ocr-e2e-mock`, `test-ocr-e2e-tesseract`, `test-search-integration`, `test-contract-and-e2e-suite` | Executa testes focados, E2E OCR com mock e Tesseract, integração Search com PostgreSQL e a suíte de contrato/E2E (`prototype/tests/`), exportando relatórios JUnit XML. |
 | **4. `push`** | `push-docker-images` | Autentica no GitLab Container Registry e publica as imagens versionadas (`$CI_COMMIT_SHORT_SHA` e `latest`). Executa apenas em `develop`, `main` ou tags. |
 | **5. `deploy`** | `deploy-azure-vm` | Implanta a stack integrada diretamente na **VM da Azure** via `deploy-azure.sh --no-build` e valida os endpoints com `healthcheck.sh --timeout 120`. |
 
@@ -74,6 +74,8 @@ Os pipelines dos três repositórios (`paperless`, `ocr`, `search`) e o deploy d
 - **GitLab Runner** com executor `docker`, montando `/var/run/docker.sock` e `/builds:/builds` para orquestrar builds e o deploy dos containers diretamente no daemon Docker da VM.
 
 O arquivo `prototype/ci-cd/cloud-init-azure-runner.yaml` documenta o provisionamento reproduzível (IaC) da VM:
+
+O job integrado faz checkout dos repositórios privados OCR e Search em revisões completas fixadas em `.gitlab-ci.yml`, usando `CI_JOB_TOKEN`. Antes de habilitar o include em um GitLab novo, permita o projeto Paperless na **job-token allowlist** dos projetos OCR e Search. O token não é incluído nas URLs nem salvo no workspace após o job.
 
 ```bash
 az vm create \

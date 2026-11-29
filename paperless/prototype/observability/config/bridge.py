@@ -94,6 +94,57 @@ operations = {
     "search.rebuild.activate",
     "telemetry.start",
 }
+safe_statuses = {
+    "accepted",
+    "completed",
+    "error",
+    "failed",
+    "ok",
+    "rejected",
+    "success",
+    "unavailable",
+}
+
+
+def log_record(record, operation, end, *, trace_id=None, span_id=None):
+    entry = {
+        "timeUnixNano": str(end),
+        "body": {"stringValue": operation},
+        "attributes": [{"key": "operation", "value": {"stringValue": operation}}],
+    }
+    status = record.get("status")
+    if isinstance(status, str) and status in safe_statuses:
+        entry["attributes"].append(
+            {"key": "status", "value": {"stringValue": status}},
+        )
+    duration = record.get("duration_ms")
+    if (
+        isinstance(duration, (int, float))
+        and math.isfinite(duration)
+        and 0 <= duration <= 3600000
+    ):
+        entry["attributes"].append(
+            {"key": "duration_ms", "value": {"doubleValue": duration}},
+        )
+    http_status = record.get("http_status")
+    if isinstance(http_status, int) and 100 <= http_status <= 599:
+        entry["attributes"].append(
+            {"key": "http_status", "value": {"intValue": str(http_status)}},
+        )
+    level = record.get("level")
+    if isinstance(level, str) and level in {
+        "DEBUG",
+        "INFO",
+        "WARNING",
+        "ERROR",
+        "CRITICAL",
+    }:
+        entry["severityText"] = level
+    if trace_id and span_id:
+        entry.update(traceId=trace_id, spanId=span_id)
+    return entry
+
+
 for line in process.stdout:
     try:
         offset = line.index("{")
@@ -128,7 +179,7 @@ for line in process.stdout:
                 ),
                 flush=True,
             )
-        entry = {"timeUnixNano": str(end), "body": {"stringValue": record["operation"]}}
+        trace_ids = None
         if all(
             isinstance(record.get(key), str) and re.fullmatch(pattern, record[key])
             for key, pattern in (
@@ -136,7 +187,14 @@ for line in process.stdout:
                 ("span_id", r"[0-9a-f]{16}"),
             )
         ):
-            entry.update(traceId=record["trace_id"], spanId=record["span_id"])
+            trace_ids = (record["trace_id"], record["span_id"])
+        entry = log_record(
+            record,
+            record["operation"],
+            end,
+            trace_id=trace_ids[0] if trace_ids else None,
+            span_id=trace_ids[1] if trace_ids else None,
+        )
         enqueue(
             "/v1/logs",
             {
@@ -191,12 +249,13 @@ for line in process.stdout:
                     "scopeLogs": [
                         {
                             "logRecords": [
-                                {
-                                    "timeUnixNano": str(end),
-                                    "body": {"stringValue": record["name"]},
-                                    "traceId": record["trace_id"],
-                                    "spanId": record["span_id"],
-                                },
+                                log_record(
+                                    record,
+                                    record["name"],
+                                    end,
+                                    trace_id=record["trace_id"],
+                                    span_id=record["span_id"],
+                                ),
                             ],
                         },
                     ],

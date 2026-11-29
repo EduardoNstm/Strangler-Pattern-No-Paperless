@@ -196,7 +196,7 @@ def main(argv=None):
                 "--workdir",
                 "/rules",
                 "--volume",
-                str(ROOT / "docker/observability") + ":/rules:ro",
+                str(ROOT / "prototype/observability/config") + ":/rules:ro",
                 images["prometheus"],
                 "test",
                 "rules",

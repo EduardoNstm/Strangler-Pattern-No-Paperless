@@ -51,6 +51,19 @@ class ComposeTests(unittest.TestCase):
             OCR_REVISION=REVISION,
             PAPERLESS_REVISION=REVISION,
         )
+        cls.observability_env = dict(cls.env)
+        for service in ("paperless", "ocr", "search"):
+            token_path = cls.directory / f"{service}-metrics.token"
+            token_path.write_text(f"{service}-metrics-token\n", encoding="utf-8")
+            cls.observability_env[f"{service.upper()}_METRICS_TOKEN_FILE"] = str(
+                token_path,
+            )
+        cls.observability_env.update(
+            PAPERLESS_METRICS_TOKEN="paperless-metrics-token",
+            OCR_MONITORING_TOKEN="ocr-metrics-token",
+            GRAFANA_ADMIN_PASSWORD="validation-only-password",
+            GRAFANA_PORT="13000",
+        )
         cls.model = cls.resolve(prebuilt=True)
 
     @classmethod
@@ -64,6 +77,7 @@ class ComposeTests(unittest.TestCase):
         build=False,
         prebuilt=False,
         tls_mode=False,
+        observability=False,
         env=None,
         cwd=None,
     ):
@@ -74,6 +88,7 @@ class ComposeTests(unittest.TestCase):
                     build=build,
                     prebuilt=prebuilt,
                     tls=tls_mode,
+                    observability=observability,
                 ),
                 "config",
                 "--format",
@@ -99,6 +114,50 @@ class ComposeTests(unittest.TestCase):
         checks.validate_paths(model)
         self.assertNotIn("build", model["services"]["paperless"])
         self.assertNotIn("build", model["services"]["ocr-mock"])
+
+    def test_observability_overlay_adds_loki_cadvisor_and_grafana(self):
+        model = self.resolve(
+            prebuilt=True,
+            observability=True,
+            env=self.observability_env,
+        )
+        expected_services = {
+            "loki",
+            "cadvisor",
+            "otel-collector",
+            "prometheus",
+            "grafana",
+        }
+        self.assertTrue(expected_services.issubset(model["services"]))
+        self.assertEqual(
+            model["services"]["grafana"]["ports"][0]["published"],
+            "13000",
+        )
+        self.assertTrue(model["services"]["loki"]["volumes"])
+
+    def test_cadvisor_host_binds_are_skipped_inside_container_ci(self):
+        model = {
+            "services": {
+                "paperless": {"image": "paperless:git-" + REVISION},
+                "cadvisor": {
+                    "image": "gcr.io/cadvisor/cadvisor:v0.55.1",
+                    "volumes": [
+                        {"type": "bind", "source": "/var/lib/docker", "target": "/var/lib/docker"},
+                    ],
+                },
+            },
+        }
+        orig_exists = checks.Path.exists
+
+        def fake_exists(path_obj):
+            if str(path_obj) == "/.dockerenv":
+                return True
+            if str(path_obj) == "/var/lib/docker":
+                return False
+            return orig_exists(path_obj)
+
+        with mock.patch.object(checks.Path, "exists", fake_exists):
+            checks.validate_paths(model)
 
     def test_release_pins_every_runtime_image_and_never_rebuilds_or_pulls(self):
         images = {

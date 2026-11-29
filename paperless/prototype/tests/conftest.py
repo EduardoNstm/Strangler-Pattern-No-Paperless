@@ -1,4 +1,5 @@
 """Fixtures compartilhadas para os testes de Contrato e E2E (Lab Semana 8)."""
+# ruff: noqa: INP001
 
 from __future__ import annotations
 
@@ -14,8 +15,11 @@ TESTS_ROOT = Path(__file__).resolve().parent
 PAPERLESS_ROOT = TESTS_ROOT.parent.parent
 COMPOSE_FILE = PAPERLESS_ROOT / "docker/compose/docker-compose.ocr-poc-integration.yml"
 SEARCH_COMPOSE_FILE = PAPERLESS_ROOT / "docker/compose/docker-compose.search-integration.yml"
-ENV_FILE = PAPERLESS_ROOT / ".env.ocr-poc"
-SEARCH_ENV_FILE = PAPERLESS_ROOT / ".env.search-integration"
+ENV_FILE = Path(os.environ.get("PAPERLESS_POC_ENV_FILE") or (PAPERLESS_ROOT / ".env.ocr-poc"))
+SEARCH_ENV_FILE = Path(
+    os.environ.get("PAPERLESS_SEARCH_ENV_FILE")
+    or (PAPERLESS_ROOT / ".env.search-integration"),
+)
 
 DEFAULT_BASE_URL = os.environ.get("PAPERLESS_URL", "http://127.0.0.1:18000").rstrip("/")
 DEFAULT_E2E_USER = os.environ.get("PAPERLESS_E2E_USER", "e2e_ocr_user")
@@ -43,7 +47,7 @@ def _compose_base_args() -> list[str]:
                 str(SEARCH_ENV_FILE),
                 "-f",
                 str(SEARCH_COMPOSE_FILE),
-            ]
+            ],
         )
     return args
 
