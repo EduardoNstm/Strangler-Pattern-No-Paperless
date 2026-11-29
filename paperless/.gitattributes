@@ -2,4 +2,8 @@ scripts/test-ocr-integration.sh text eol=lf
 scripts/check-search-compose.sh text eol=lf
 scripts/test-search-integration.sh text eol=lf
 src/documents/tests/search/fixtures/search-producer-contract-1.0.json text eol=lf
-docker/rootfs/etc/s6-overlay/s6-rc.d/*/run text eol=lf
+
+# O s6 le estes arquivos byte a byte. Com CRLF o conteudo do type deixa de ser
+# longrun e o init aborta com "must be oneshot, longrun, or bundle". So quebra
+# em checkout Windows com core.autocrlf=true, por isso nao aparece na CI.
+docker/rootfs/** text eol=lf
