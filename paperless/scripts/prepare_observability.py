@@ -6,17 +6,27 @@ import json
 import secrets
 from pathlib import Path
 
-from dotenv import dotenv_values
-
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--search-env-file", type=Path, required=True)
     parser.add_argument(
-        "--output", type=Path, default=Path("tmp/observability-private"),
+        "--output",
+        type=Path,
+        default=Path("tmp/observability-private"),
     )
     args = parser.parse_args()
-    values = dict(dotenv_values(args.search_env_file))
+    values = {}
+    for line in args.search_env_file.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or "=" not in stripped:
+            continue
+        key, value = stripped.split("=", 1)
+        if key == "SEARCH_SERVICE_CREDENTIALS":
+            value = value.strip()
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+                value = value[1:-1].replace("\\'", "'").replace('\\"', '"')
+            values[key] = value
     registry = json.loads(values.get("SEARCH_SERVICE_CREDENTIALS") or "{}")
     if not registry:
         parser.error("The private SEARCH environment must contain its M2M registry.")

@@ -19,6 +19,8 @@ exporters:
     rotation:
       max_megabytes: 10
       max_backups: 3
+  otlphttp/loki:
+    endpoint: http://loki:3100/otlp
 extensions:
   health_check:
     endpoint: 0.0.0.0:13133
@@ -32,4 +34,4 @@ service:
     logs:
       receivers: [otlp]
       processors: [memory_limiter, batch]
-      exporters: [file/safe_logs]
+      exporters: [file/safe_logs, otlphttp/loki]

@@ -20,3 +20,6 @@ scrape_configs:
       credentials_file: /run/secrets/ocr_metrics
     static_configs:
       - targets: [ocr-mock:8080]
+  - job_name: cadvisor
+    static_configs:
+      - targets: [cadvisor:8080]

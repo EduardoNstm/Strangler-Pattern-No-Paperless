@@ -47,39 +47,34 @@ validate-compose-and-scripts:
     - bash -n prototype/ci-cd/scripts/deploy-azure.sh
     - bash -n prototype/ci-cd/scripts/healthcheck.sh
     - bash -n prototype/ci-cd/scripts/run-tests.sh
+    - bash -n prototype/ci-cd/scripts/build-images.sh
+    - bash -n prototype/ci-cd/scripts/checkout-service.sh
+    - bash -n prototype/ci-cd/scripts/validate-observability.sh
+    - bash -n prototype/ci-cd/scripts/run-ci-e2e.sh
     - bash -n prototype/ci-cd/scripts/stop-stack.sh
     - python3 scripts/ocr_integration_ci.py compose
+    - bash prototype/ci-cd/scripts/validate-observability.sh
 
 build-paperless-image:
   extends: .strict-gate
   stage: build
   needs: [validate-compose-and-scripts]
   script:
-    - docker build -f poc/Dockerfile.paperless-ocr-poc --build-arg PAPERLESS_REVISION="$CI_COMMIT_SHA" -t "$PAPERLESS_IMAGE" .
+    - PAPERLESS_INTEGRATION_IMAGE="$PAPERLESS_IMAGE" PAPERLESS_REVISION="$CI_COMMIT_SHA" bash prototype/ci-cd/scripts/build-images.sh paperless
 
 build-ocr-image:
   extends: .strict-gate
   stage: build
   needs: [validate-compose-and-scripts]
   script:
-    - |
-      if [ -d "../ocr/services/ocr-mock" ]; then
-        docker build --build-arg OCR_ENGINE=tesseract -t "$OCR_IMAGE" ../ocr/services/ocr-mock
-      else
-        echo "Checkout irmao ../ocr ausente; usando OCR_CI_REPOSITORY_URL no job integrado."
-      fi
+    - OCR_SERVICE_IMAGE="$OCR_IMAGE" OCR_ENGINE=tesseract OCR_REVISION="$OCR_CI_REVISION" bash prototype/ci-cd/scripts/build-images.sh ocr-mock
 
 build-search-image:
   extends: .strict-gate
   stage: build
   needs: [validate-compose-and-scripts]
   script:
-    - |
-      if [ -d "../search" ]; then
-        docker build -t "$SEARCH_IMAGE" ../search
-      else
-        echo "Checkout irmao ../search ausente; build de imagem validado no pipeline do repositorio search."
-      fi
+    - SEARCH_SERVICE_IMAGE="$SEARCH_IMAGE" SEARCH_REVISION="$SEARCH_CI_REVISION" bash prototype/ci-cd/scripts/build-images.sh search-service
 
 test-ocr-focused:
   extends: .strict-gate
@@ -158,13 +153,21 @@ test-contract-and-e2e-suite:
     - build-paperless-image
     - build-ocr-image
     - build-search-image
+  variables:
+    UV_CACHE_DIR: "$CI_PROJECT_DIR/.cache/uv"
   script:
-    - bash prototype/ci-cd/scripts/run-tests.sh --suite contract
+    - >
+      PAPERLESS_INTEGRATION_IMAGE="$PAPERLESS_IMAGE"
+      OCR_SERVICE_IMAGE="$OCR_IMAGE"
+      SEARCH_SERVICE_IMAGE="$SEARCH_IMAGE"
+      bash prototype/ci-cd/scripts/run-ci-e2e.sh
   artifacts:
     when: always
     expire_in: 14 days
     paths:
       - prototype/ci-cd/reports/
+      - prototype/tests/logs/
+      - prototype/tests/reports/
     reports:
       junit:
         - prototype/ci-cd/reports/junit-*.xml
@@ -173,6 +176,9 @@ push-docker-images:
   extends: .release-only
   stage: push
   needs:
+    - build-paperless-image
+    - build-ocr-image
+    - build-search-image
     - test-ocr-focused
     - test-ocr-e2e-mock
     - test-ocr-e2e-tesseract
@@ -184,18 +190,12 @@ push-docker-images:
     - docker push "$PAPERLESS_IMAGE"
     - docker tag "$PAPERLESS_IMAGE" "$CI_REGISTRY_IMAGE/paperless:latest"
     - docker push "$CI_REGISTRY_IMAGE/paperless:latest"
-    - |
-      if docker image inspect "$OCR_IMAGE" >/dev/null 2>&1; then
-        docker push "$OCR_IMAGE"
-        docker tag "$OCR_IMAGE" "$CI_REGISTRY_IMAGE/ocr-service:latest"
-        docker push "$CI_REGISTRY_IMAGE/ocr-service:latest"
-      fi
-    - |
-      if docker image inspect "$SEARCH_IMAGE" >/dev/null 2>&1; then
-        docker push "$SEARCH_IMAGE"
-        docker tag "$SEARCH_IMAGE" "$CI_REGISTRY_IMAGE/search-service:latest"
-        docker push "$CI_REGISTRY_IMAGE/search-service:latest"
-      fi
+    - docker push "$OCR_IMAGE"
+    - docker tag "$OCR_IMAGE" "$CI_REGISTRY_IMAGE/ocr-service:latest"
+    - docker push "$CI_REGISTRY_IMAGE/ocr-service:latest"
+    - docker push "$SEARCH_IMAGE"
+    - docker tag "$SEARCH_IMAGE" "$CI_REGISTRY_IMAGE/search-service:latest"
+    - docker push "$CI_REGISTRY_IMAGE/search-service:latest"
   after_script:
     - docker logout "$CI_REGISTRY" || true
 
@@ -206,5 +206,9 @@ deploy-azure-vm:
   environment:
     name: azure-staging
   script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
+    - export PAPERLESS_INTEGRATION_IMAGE="$PAPERLESS_IMAGE" OCR_SERVICE_IMAGE="$OCR_IMAGE" SEARCH_SERVICE_IMAGE="$SEARCH_IMAGE"
     - bash prototype/ci-cd/scripts/deploy-azure.sh --no-build
     - bash prototype/ci-cd/scripts/healthcheck.sh --timeout 120
+  after_script:
+    - docker logout "$CI_REGISTRY" || true

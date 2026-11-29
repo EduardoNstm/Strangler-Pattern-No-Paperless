@@ -432,7 +432,10 @@ class PipelineTests(unittest.TestCase):
         import yaml
 
         pipeline = yaml.safe_load((ROOT / ".gitlab-ci.yml").read_text(encoding="utf-8"))
-        self.assertEqual(pipeline["stages"], ["validate", "test"])
+        self.assertEqual(
+            pipeline["stages"],
+            ["validate", "build", "test", "push", "deploy"],
+        )
         for name in (
             "paperless-ocr-compose",
             "paperless-ocr-focused",

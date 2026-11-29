@@ -72,14 +72,15 @@ def compose_arguments(
     for path in env_files:
         args.extend(["--env-file", str(Path(path).resolve())])
     args.extend(["-f", str(BASE), "-f", str(OVERLAY)])
-    for enabled, filename in (
-        (build, "docker-compose.search-build.yml"),
-        (prebuilt, "docker-compose.prebuilt.yml"),
-        (tls, "docker-compose.search-tls.yml"),
-        (observability, "docker-compose.observability.yml"),
-    ):
+    overlays = (
+        (build, BASE.with_name("docker-compose.search-build.yml")),
+        (prebuilt, BASE.with_name("docker-compose.prebuilt.yml")),
+        (tls, BASE.with_name("docker-compose.search-tls.yml")),
+        (observability, ROOT / "prototype/observability/docker-compose.yml"),
+    )
+    for enabled, path in overlays:
         if enabled:
-            args.extend(["-f", str(BASE.with_name(filename))])
+            args.extend(["-f", str(path)])
     return args
 
 

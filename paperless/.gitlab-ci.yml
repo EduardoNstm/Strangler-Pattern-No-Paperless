@@ -1,6 +1,12 @@
 stages:
   - validate
+  - build
   - test
+  - push
+  - deploy
+
+include:
+  - local: /prototype/ci-cd/.gitlab-ci.yml
 
 workflow:
   rules: &pipeline-rules
@@ -17,19 +23,25 @@ default:
   image:
     name: "registry.gitlab.com/jala-university1/cohort-3/pt.cssd-365.ga.t2.26.m2/sb/grupo2/paperless/ci-tools@sha256:fb82a877c4047d699be4fa8d46490f04f38093e5acda6e033b7c8e7da5efbd20"
     entrypoint: [""]
+  tags: [paperless-runner]
+  interruptible: true
 
 # Docker executor: pin the published ci-tools:20261102 image by digest.
 # It provides Bash, Git, timeout, Python 3.14.8, uv 0.11.11 and native tools.
 # The administrator configures daemon access and /builds sharing for ocr-docker.
 # No DinD or privileged mode is enabled by this YAML.
-# Required variables: OCR_CI_REPOSITORY_URL (HTTPS .git without credentials),
-# OCR_CI_REVISION (full commit SHA). Authorize the Paperless CI_JOB_TOKEN in
-# the private OCR project's allowlist externally. No fallback branch is used.
+# OCR and Search sources are checked out by pinned SHA using CI_JOB_TOKEN.
+# Add the Paperless project to both private services' job-token allowlists.
+# No fallback branch or credential-bearing repository URL is used.
 
 variables:
   GIT_DEPTH: "1"
   GIT_CLONE_PATH: "$CI_BUILDS_DIR/$CI_CONCURRENT_ID/$CI_PROJECT_PATH"
   OCR_E2E_TIMEOUT_SECONDS: "360"
+  OCR_CI_REPOSITORY_URL: "https://gitlab.com/jala-university1/cohort-3/PT.CSSD-365.GA.T2.26.M2/SB/grupo2/ocr.git"
+  OCR_CI_REVISION: "abad8bc87c9e11626f9711945d84bd430234b3da"
+  SEARCH_CI_REPOSITORY_URL: "https://gitlab.com/jala-university1/cohort-3/PT.CSSD-365.GA.T2.26.M2/SB/grupo2/search.git"
+  SEARCH_CI_REVISION: "05ae0d4f49a1e7ec40a0b2ae4f3cd7ec6608c994"
 
 .ocr-job:
   extends: .required-job
