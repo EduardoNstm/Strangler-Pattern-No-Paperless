@@ -68,7 +68,9 @@ SEARCH_PORT="${SEARCH_DEPLOY_PORT:-$(read_env_var SEARCH_DEPLOY_PORT 18081)}"
 http_status() {
   local url="$1"
   if command -v curl >/dev/null 2>&1; then
-    curl -sS -o /dev/null -w '%{http_code}' --max-time 5 "${url}" 2>/dev/null || printf '000'
+    local code
+    code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5 "${url}" 2>/dev/null || true)"
+    printf '%s' "${code:-000}"
   else
     python3 - "${url}" <<'PY'
 import sys

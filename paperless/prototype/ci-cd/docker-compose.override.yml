@@ -23,6 +23,9 @@ services:
 
   ocr-mock:
     restart: unless-stopped
+    networks:
+      - ocr-poc-integration
+      - ocr-poc-ui
     ports:
       - "${DEPLOY_BIND_HOST:-127.0.0.1}:${OCR_DEPLOY_PORT:-18080}:8080"
     healthcheck:
@@ -34,6 +37,9 @@ services:
 
   search-service:
     restart: unless-stopped
+    networks:
+      - ocr-poc-integration
+      - ocr-poc-ui
     ports:
       - "${DEPLOY_BIND_HOST:-127.0.0.1}:${SEARCH_DEPLOY_PORT:-18081}:8000"
     healthcheck:
