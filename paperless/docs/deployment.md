@@ -40,6 +40,11 @@ flowchart LR
 
 ## Deploy integrado
 
+No runner Azure, configure `PAPERLESS_PERSISTENT_ENV_FILE` e
+`PAPERLESS_PERSISTENT_OBS_ENV_FILE` com os caminhos dos arquivos privados
+disponíveis no executor Docker. O script reaproveita esses arquivos quando
+o checkout do job é limpo, preservando as credenciais dos volumes existentes.
+
 Na raiz do Paperless, confira primeiro o estado da stack atual e a branch/revisão. O deploy atualiza os containers sem remover volumes:
 
 ```bash
@@ -106,3 +111,17 @@ bash prototype/ci-cd/scripts/stop-stack.sh
 - Relatório de troubleshooting preenchido com uma falha reproduzida na VM.
 
 Use capturas reais, sem mostrar segredos, tokens, documentos pessoais ou conteúdo sensível.
+
+## Execução do Laboratório 9
+
+O pipeline `#3129787440` de `develop` aprovou os cinco estágios e reportou
+1.662 testes na execução do merge `6a5b45b3`. Depois da implantação,
+Paperless, OCR e Search foram inspecionados na VM usando a tag `6a5b45b3`.
+
+O Collector envia logs OTLP ao Loki e mantém uma cópia rotacionada no volume
+Docker `paperless-otel-logs`. No staging, o nome resolvido é
+`capstone-azure-staging-v1-paperless-otel-logs`.
+
+O ensaio de indisponibilidade e recuperação está em
+[troubleshooting-lab9.md](troubleshooting-lab9.md). As páginas e capturas
+da execução estão em `Laboratories/Lab9` na Wiki.

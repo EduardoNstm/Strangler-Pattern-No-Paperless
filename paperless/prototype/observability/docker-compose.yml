@@ -39,7 +39,7 @@ services:
         condition: service_completed_successfully
       loki:
         condition: service_started
-    image: otel/opentelemetry-collector-contrib@sha256:ffc818ee108d0b934fd14207fd87ff247c9b64f344ed349b7c8e7da5efbd20
+    image: otel/opentelemetry-collector-contrib@sha256:1ab0baba0ee3695d823c46653d8a6e8894896e668ce8bd7ebe002e948d827bc7
     command: ["--config=/etc/otelcol/config.yml"]
     volumes:
       - ../../prototype/observability/config/collector.yml:/etc/otelcol/config.yml:ro
