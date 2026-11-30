@@ -40,6 +40,11 @@ flowchart LR
 
 ## Deploy integrado
 
+No runner Azure, configure `PAPERLESS_PERSISTENT_ENV_FILE` e
+`PAPERLESS_PERSISTENT_OBS_ENV_FILE` com os caminhos dos arquivos privados
+disponíveis no executor Docker. O script reaproveita esses arquivos quando
+o checkout do job é limpo, preservando as credenciais dos volumes existentes.
+
 Na raiz do Paperless, confira primeiro o estado da stack atual e a branch/revisão. O deploy atualiza os containers sem remover volumes:
 
 ```bash
