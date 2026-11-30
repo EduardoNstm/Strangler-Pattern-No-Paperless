@@ -2,180 +2,133 @@
 
 ### Objetivo
 
-Configurar pipelines de CI/CD containerizados para o projeto capstone, automatizando build, validação, testes (unitários, integração, contrato e E2E), publicação de imagens Docker e deploy automatizado com verificação de saúde na VM da Azure.
+Automatizar a validação, a construção das imagens, os testes e o deploy integrado do Paperless-ngx, OCR e Search. O pipeline usa a mesma revisão de entrega para identificar as três imagens e bloquear a publicação caso um build ou teste obrigatório falhe.
 
----
+Para assistir à demonstração, siga as [instruções de acesso à VM e ao Paperless](Lab9-Atv3.md#acesso-para-o-professor-e-os-colegas).
+
+## Parte do Rafael Macedo — Preparação e Validação Inicial
+
+### 1. Provisionamento do Runner na Azure
+
+O Rafael preparou o runner dedicado `paperless-runner` na VM Ubuntu 24.04 `ds6-vm` para executar os pipelines de Paperless, OCR e Search. O provisionamento em `prototype/ci-cd/cloud-init-azure-runner.yaml` instala Docker Engine, Docker Compose v2 e GitLab Runner. O executor monta `/var/run/docker.sock` e `/builds:/builds` para que os jobs usem o Docker da VM. A configuração documentada tinha 4 vCPUs, 16 GB de RAM, 64 GB de disco e `concurrent = 1` para acomodar builds, OpenSearch e Tesseract.
+
+A preparação incluiu padronizar a tag do runner nos três projetos e configurar o job de integração do Search para usar o daemon da VM pelo gateway Docker. Os seguintes jobs faziam parte da validação inicial.
+
+| Repositório | Execução inicial em `develop` |
+|---|---|
+| Paperless | Validação do Compose, testes focados do OCR, E2E com mock e Tesseract e integração do Search com PostgreSQL. A suíte de UI também tinha execução manual agendada. |
+| OCR | Jobs `ocr-contract` e `ocr-acl`, cada um com uma matriz para `mock` e `tesseract`. |
+| Search | Checagem de qualidade, testes de componentes e de integração com OpenSearch e construção dos pacotes Python e da imagem OCI. |
+
+Os registros da preparação estão nas revisões [Paperless `88d8a61`](https://gitlab.com/jala-university1/cohort-3/PT.CSSD-365.GA.T2.26.M2/SB/grupo2/paperless/-/commit/88d8a61), [Paperless `20e46ee`](https://gitlab.com/jala-university1/cohort-3/PT.CSSD-365.GA.T2.26.M2/SB/grupo2/paperless/-/commit/20e46ee), [OCR `1d8da50`](https://gitlab.com/jala-university1/cohort-3/PT.CSSD-365.GA.T2.26.M2/SB/grupo2/ocr/-/commit/1d8da50) e [Search `05ae0d4`](https://gitlab.com/jala-university1/cohort-3/PT.CSSD-365.GA.T2.26.M2/SB/grupo2/search/-/commit/05ae0d4).
+
+### 2. Protótipo de CI/CD, Compose e Healthchecks
+
+O protótipo em `prototype/ci-cd/` definiu a sequência de validação, build, testes, publicação e deploy. O `docker-compose.override.yml` acrescentou a política de reinício, portas locais e healthchecks aos três serviços. Os scripts automatizaram o início e a verificação da composição, com relatórios JUnit para as suítes de teste.
+
+| Serviço | Porta da VM → porta do contêiner | Healthcheck interno |
+|---|---|---|
+| Paperless | `18000 → 8000` | `/` |
+| OCR | `18080 → 8080` | `/health` |
+| Search | `18081 → 8000` | `/health/ready` |
+
+O arquivo `.env.example` ficou como modelo, com credenciais geradas em execução e acesso restrito ao arquivo real. PostgreSQL, Valkey e OpenSearch permaneceram na rede interna do Compose. As portas da aplicação e dos serviços ficaram em loopback na VM.
+
+### 3. Evidências da Validação Inicial
+
+As primeiras capturas registram os pipelines dos três projetos, a execução da suíte de contrato e a verificação manual de saúde na Azure.
+
+**Pipeline do Paperless**
+
+![Pipeline inicial do Paperless no GitLab](evidencias/Atv1/pipeline-paperless.png)
+
+**Pipelines de OCR e Search**
+
+![Pipeline do OCR com validação de contrato e ACL](evidencias/Atv1/pipeline-ocr.png)
+
+![Pipeline do Search com validação, testes e build](evidencias/Atv1/pipeline-search.png)
+
+**Relatório de testes e healthcheck na VM**
+
+![Relatório dos cinco testes de contrato executados na VM](evidencias/Atv1/relatorio-testes.png)
+
+![Composição em execução e healthchecks na Azure](evidencias/Atv1/deploy-healthcheck.png)
+
+## Complemento do Eduardo — Pipeline Integrado e Deploy Automatizado
 
 ### Estrutura Implementada
 
-Código consolidado na branch `develop` dos três repositórios do projeto:
+O [MR !19](https://gitlab.com/jala-university1/cohort-3/PT.CSSD-365.GA.T2.26.M2/SB/grupo2/paperless/-/merge_requests/19) integrou o workflow a `develop` no commit `6a5b45b3`. O [`.gitlab-ci.yml` da raiz](https://gitlab.com/jala-university1/cohort-3/PT.CSSD-365.GA.T2.26.M2/SB/grupo2/paperless/-/blob/6a5b45b3/.gitlab-ci.yml) inclui `prototype/ci-cd/.gitlab-ci.yml`.
 
-- **`paperless`** (merges [`88d8a61`](https://gitlab.com/jala-university1/cohort-3/PT.CSSD-365.GA.T2.26.M2/SB/grupo2/paperless/-/commit/88d8a61) e [`20e46ee`](https://gitlab.com/jala-university1/cohort-3/PT.CSSD-365.GA.T2.26.M2/SB/grupo2/paperless/-/commit/20e46ee), commit [`2d5f0fe`](https://gitlab.com/jala-university1/cohort-3/PT.CSSD-365.GA.T2.26.M2/SB/grupo2/paperless/-/commit/2d5f0fe)): [`prototype/ci-cd/`](https://gitlab.com/jala-university1/cohort-3/PT.CSSD-365.GA.T2.26.M2/SB/grupo2/paperless/-/tree/develop/prototype/ci-cd) e [`.gitlab-ci.yml`](https://gitlab.com/jala-university1/cohort-3/PT.CSSD-365.GA.T2.26.M2/SB/grupo2/paperless/-/blob/develop/.gitlab-ci.yml)
-- **`ocr`** (merge [`1d8da50`](https://gitlab.com/jala-university1/cohort-3/PT.CSSD-365.GA.T2.26.M2/SB/grupo2/ocr/-/commit/1d8da50), commit [`4036898`](https://gitlab.com/jala-university1/cohort-3/PT.CSSD-365.GA.T2.26.M2/SB/grupo2/ocr/-/commit/4036898)): [`.gitlab-ci.yml`](https://gitlab.com/jala-university1/cohort-3/PT.CSSD-365.GA.T2.26.M2/SB/grupo2/ocr/-/blob/develop/.gitlab-ci.yml)
-- **`search`** (merge [`05ae0d4`](https://gitlab.com/jala-university1/cohort-3/PT.CSSD-365.GA.T2.26.M2/SB/grupo2/search/-/commit/05ae0d4), commit [`6a7fdf9`](https://gitlab.com/jala-university1/cohort-3/PT.CSSD-365.GA.T2.26.M2/SB/grupo2/search/-/commit/6a7fdf9)): [`.gitlab-ci.yml`](https://gitlab.com/jala-university1/cohort-3/PT.CSSD-365.GA.T2.26.M2/SB/grupo2/search/-/blob/develop/.gitlab-ci.yml)
+| Arquivo ou diretório | Finalidade |
+|---|---|
+| `prototype/ci-cd/.gitlab-ci.yml` | Define os jobs de build, testes de contrato e E2E, publicação e deploy, além de suas dependências. |
+| `prototype/ci-cd/docker-compose.override.yml` | Configura portas, healthchecks e opções de execução para staging. |
+| `prototype/ci-cd/cloud-init-azure-runner.yaml` | Registra o provisionamento do runner Azure. |
+| `prototype/ci-cd/scripts/build-images.sh` e `checkout-service.sh` | Obtêm as revisões fixadas de OCR e Search e constroem as imagens com os contextos do Compose. |
+| `prototype/ci-cd/scripts/run-ci-e2e.sh` e `run-tests.sh` | Preparam uma composição de teste isolada e executam as suítes do [Lab 8](../Lab8/Lab8-Atv1.md), com relatório JUnit. |
+| `prototype/ci-cd/scripts/deploy-azure.sh` e `healthcheck.sh` | Atualizam a composição de staging e verificam os endpoints. |
 
-```text
-prototype/ci-cd/
-├── .gitlab-ci.yml                  # Pipeline consolidado (validate -> build -> test -> push -> deploy)
-├── docker-compose.override.yml     # Override de deploy automatizado na VM da Azure com healthchecks
-├── .env.example                    # Template de variáveis da VM (sem segredos reais)
-├── .gitignore                      # Ignora .env gerado na VM e relatórios JUnit
-├── cloud-init-azure-runner.yaml    # Provisionamento IaC (cloud-init) da VM Azure + GitLab Runner
-├── README.md                       # Documentação operacional do protótipo de CI/CD
-└── scripts/
-    ├── deploy-azure.sh             # Sobe a stack integrada na VM, gera .env seguro e valida saúde
-    ├── healthcheck.sh              # Verifica containers Docker e endpoints HTTP (OCR, Search, Paperless)
-    ├── run-tests.sh                # Executa suíte de contrato/E2E com exportação JUnit XML
-    └── stop-stack.sh               # Encerra a stack implantada (com opção -v/--volumes)
-```
+### 1. Fluxo do Pipeline Integrado
 
----
-
-### 1. Provisionamento e Infraestrutura do Runner (Azure VM)
-
-Os pipelines dos três repositórios (`paperless`, `ocr`, `search`) e o deploy da stack executam em um GitLab Runner dedicado hospedado em uma VM Ubuntu 24.04 na Azure (`ds6-vm`, tag `paperless-runner`):
-
-- **Provisionamento reproduzível (IaC):** definido em `prototype/ci-cd/cloud-init-azure-runner.yaml`, instalando Docker Engine, Docker Compose v2, GitLab Runner e configurando permissões do usuário `gitlab-runner` no grupo `docker` com diretório compartilhado `/builds`.
-- **Executor Docker sem DinD privilegiado:** o runner monta `/var/run/docker.sock` e `/builds:/builds`, permitindo que os jobs orquestrem builds e containers diretamente no daemon Docker da VM.
-- **Dimensionamento da VM:** configurada com 4 vCPUs, 16 GB de RAM, 64 GB de disco e `concurrent = 1` no `/etc/gitlab-runner/config.toml` para suportar simultaneamente builds de containers, OpenSearch, Tesseract e deploy sem contenção ou OOM.
-
----
-
-### 2. Arquitetura do Pipeline CI/CD
-
-O `.gitlab-ci.yml` da raiz inclui `prototype/ci-cd/.gitlab-ci.yml`, que organiza a entrega em 5 estágios sequenciais com dependências explícitas (`needs:`):
+O runner `paperless-runner` usa Docker e Compose na VM Azure. O job obtém os fontes privados de OCR e Search por SHA fixado, com `CI_JOB_TOKEN` autorizado nos dois projetos. A camada de adaptação (ACL) do OCR entra como contexto adicional na construção do Paperless.
 
 ```mermaid
 flowchart LR
-    V["1. validate<br/>validate-compose-and-scripts"] --> B1["2. build<br/>build-paperless-image"]
-    V --> B2["2. build<br/>build-ocr-image"]
-    V --> B3["2. build<br/>build-search-image"]
-
-    V --> T1["3. test<br/>paperless-ocr-focused"]
-    V --> T4["3. test<br/>paperless-search-integration"]
-    B1 --> T2["3. test<br/>paperless-ocr-e2e-mock"]
-    B1 --> T3["3. test<br/>paperless-ocr-e2e-tesseract"]
-    B1 & B2 & B3 --> T5["3. test<br/>test-contract-and-e2e-suite"]
-
-    T1 & T2 & T3 & T4 & T5 --> P["4. push<br/>push-docker-images<br/>(develop / main / tag)"]
-    P --> D["5. deploy<br/>deploy-azure-vm<br/>+ healthcheck"]
+  V["Validate: Compose e scripts"] --> B["Build: Paperless, OCR e Search"]
+  B --> T["Test: integração, contrato e E2E"]
+  T --> P["Push: GitLab Container Registry"]
+  P --> D["Deploy: Azure staging"]
+  D --> H["Healthchecks"]
 ```
 
-| Estágio | Jobs | Responsabilidade |
-|---|---|---|
-| **1. `validate`** | `validate-compose-and-scripts` | Valida sintaxe (`bash -n`) dos 4 scripts de automação em `prototype/ci-cd/scripts/` e a configuração do Docker Compose (`scripts/ocr_integration_ci.py compose`). |
-| **2. `build`** | `build-paperless-image`, `build-ocr-image`, `build-search-image` | Constrói as imagens Docker versionadas por `$CI_COMMIT_SHORT_SHA` para o Paperless-ngx (com ACL de OCR/Search), microsserviço de OCR (`OCR_ENGINE=tesseract`) e microsserviço de Search. |
-| **3. `test`** | `paperless-ocr-focused`, `paperless-ocr-e2e-mock`, `paperless-ocr-e2e-tesseract`, `paperless-search-integration`, `test-contract-and-e2e-suite` | Executa testes focados de OCR, E2E integrados (mock e Tesseract real), testes de integração do Search com PostgreSQL 16 e suíte de contrato/E2E (`prototype/tests/`), exportando relatórios JUnit XML. |
-| **4. `push`** | `push-docker-images` | Autentica no GitLab Container Registry (`$CI_REGISTRY`) e publica as imagens com tags `$CI_COMMIT_SHORT_SHA` e `latest` (com logout automático em `after_script`). |
-| **5. `deploy`** | `deploy-azure-vm` | Implanta a stack integrada no ambiente `azure-staging` via `deploy-azure.sh --no-build` e valida os endpoints com `healthcheck.sh --timeout 120`. |
+| Estágio | O que foi executado |
+|---|---|
+| `validate` | Validação do Compose integrado, da sintaxe dos scripts e da configuração de observabilidade. |
+| `build` | Construção das imagens Paperless, OCR com Tesseract e Search. |
+| `test` | Testes focados de OCR, cenários E2E com mock e Tesseract, integração do Search e a suíte de contrato e Playwright. |
+| `push` | Publicação das três imagens no GitLab Container Registry, com a tag da revisão de entrega e `latest`. |
+| `deploy` | Aplicação das imagens da revisão pelo job `deploy-azure-vm`, seguida das sondas HTTP. |
 
----
+O job de publicação depende dos builds e dos cinco jobs de teste obrigatórios. O deploy depende da publicação. As regras de entrega limitam push de imagens e deploy a `develop`, `main` e tags. Cada microsserviço também mantém seu pipeline de validação no próprio repositório.
 
-### 3. Pipelines Ativos nos Três Repositórios (`develop`)
+Os testes de contrato verificam, por exemplo, se o OCR aceita e rejeita requisições conforme o contrato, se a ACL escolhe o serviço correto e se o Search respeita o contrato da API. Os testes E2E iniciam uma composição isolada e percorrem cenários de upload, extração de texto, busca e permissões. Se o teste detectar uma quebra na API ou no fluxo do usuário, o job falha e o GitLab interrompe a sequência antes da publicação. Os relatórios JUnit ficam disponíveis na aba **Tests** do pipeline.
 
-Além do workflow integrado definido em `prototype/ci-cd/.gitlab-ci.yml`, os pipelines reais dos três repositórios foram unificados na branch `develop` para rodar no mesmo runner da Azure (`tags: [paperless-runner]`):
+### 2. Matriz de Execução e Evidências
 
-| Repositório | Branch / Merge | Estágios e Jobs Ativos | Ajustes realizados para o Runner Azure |
-|---|---|---|---|
-| **`paperless`** | `develop` (`88d8a61`, `20e46ee`) | `validate`: `paperless-ocr-compose`<br>`test`: `paperless-ocr-focused`, `paperless-ocr-e2e-mock`, `paperless-ocr-e2e-tesseract`, `paperless-search-integration`, `paperless-search-ui` (manual/schedule) | Unificação das tags (`ocr-docker`/`ocr-linux` → `paperless-runner`), correção dos testes de infraestrutura/integração de OCR e Search e adição de `prototype/ci-cd/`. |
-| **`ocr`** | `develop` (`1d8da50`) | `test`: `ocr-contract` (matrix `mock`, `tesseract`) e `ocr-acl` (matrix `mock`, `tesseract`) | Unificação das tags para `paperless-runner` e alinhamento de `scripts/tests/test_ci_docker_executor.py`. |
-| **`search`** | `develop` (`05ae0d4`) | `validate`: `quality`<br>`test`: `components` (unit + contract), `opensearch` (integração)<br>`build`: `package` (wheel/sdist), `container-image` (BuildKit rootless OCI tar) | Remoção do serviço `docker:dind` no job `opensearch` (usando o daemon Docker da própria VM via gateway `docker` em `/etc/hosts`), tag `paperless-runner` e `GIT_CLONE_PATH` compartilhado. |
+| Verificação | Resultado observado |
+|---|---|
+| [Pipeline #3129787440](https://gitlab.com/jala-university1/cohort-3/PT.CSSD-365.GA.T2.26.M2/SB/grupo2/paperless/-/pipelines/3129787440) | Aprovado em `develop`, no commit `6a5b45b3`, com os cinco estágios e **1.662 testes registrados** na aba *Tests*. |
+| [Job de deploy #18471333724](https://gitlab.com/jala-university1/cohort-3/PT.CSSD-365.GA.T2.26.M2/SB/grupo2/paperless/-/jobs/18471333724) | Aprovado na Azure. OCR e Search responderam HTTP 200 e a API protegida do Paperless respondeu HTTP 401 sem autenticação. |
+| Imagens no staging | A inspeção da VM confirmou a tag `6a5b45b3` nos três contêineres. |
 
----
+**Pipeline integrado em develop**
 
-### 4. Build, Deploy e Healthchecks
+![Pipeline com os cinco estágios aprovados](evidencias/Atv1/pipeline-develop-5stages.png)
 
-#### 4.1 Override de Deploy (`prototype/ci-cd/docker-compose.override.yml`)
+**Deploy disparado pelo GitLab Runner**
 
-O arquivo sobrescreve os compose files base (`docker-compose.ocr-poc-integration.yml`, `docker-compose.search-integration.yml` e `docker-compose.search-build.yml`) para operação automatizada na VM:
+![Saída do job deploy-azure-vm](evidencias/Atv1/deploy-azure-vm-passed.jpg)
 
-- **Política de reinício:** `restart: unless-stopped` em `paperless`, `ocr-mock` e `search-service`.
-- **Feature flags de integração:** `PAPERLESS_OCR_ACL_ENABLED=true`, `PAPERLESS_SEARCH_MODE=legacy`, `PAPERLESS_SEARCH_EXTERNAL_INDEXING_ENABLED=true`, `PAPERLESS_SEARCH_LEGACY_INDEX_WRITES_ENABLED=true`.
-- **Bind seguro configurável:** portas publicadas em `${DEPLOY_BIND_HOST:-127.0.0.1}` (`18000` Paperless, `18080` OCR, `18081` Search), evitando exposição pública acidental fora de túnel SSH ou reverse proxy.
-- **Healthchecks nativos nos containers:**
+O link para o job de deploy registra a execução pelo runner. A inspeção na VM confirmou as imagens dessa revisão em uso. A [Atividade 3](Lab9-Atv3.md) documenta o acesso por SSH, a abertura do Paperless no navegador e a validação de upload, OCR e busca.
 
-| Serviço | Porta (Host → Container) | Endpoint de Healthcheck | Parâmetros |
-|---|---|---|---|
-| `paperless` | `18000 → 8000` | `http://127.0.0.1:8000/` | `interval: 10s`, `timeout: 10s`, `start_period: 120s`, `retries: 20` |
-| `ocr-mock` | `18080 → 8080` | `http://127.0.0.1:8080/health` | `interval: 10s`, `timeout: 15s`, `start_period: 60s`, `retries: 15` |
-| `search-service` | `18081 → 8000` | `http://127.0.0.1:8000/health/ready` | `interval: 10s`, `timeout: 10s`, `start_period: 45s`, `retries: 15` |
+### Como Reproduzir
 
-#### 4.2 Scripts de Automação (`prototype/ci-cd/scripts/`)
+Para revisar o pipeline sem reimplantar, abra a [execução aprovada](https://gitlab.com/jala-university1/cohort-3/PT.CSSD-365.GA.T2.26.M2/SB/grupo2/paperless/-/pipelines/3129787440). No gráfico, confira os três jobs em `build`, os jobs de teste, `push-docker-images` e `deploy-azure-vm`. Na aba **Tests**, confira o resultado publicado pelo GitLab. A configuração do runner e os pré-requisitos de publicação estão no [README de CI/CD](https://gitlab.com/jala-university1/cohort-3/PT.CSSD-365.GA.T2.26.M2/SB/grupo2/paperless/-/blob/6a5b45b3/prototype/ci-cd/README.md).
 
-| Script | Função | Opções principais |
-|---|---|---|
-| `deploy-azure.sh` | Gera `prototype/ci-cd/.env` com credenciais aleatórias (`chmod 600`) a partir de `.env.example` caso não exista, executa `docker compose up -d --wait` com os 4 compose files e dispara `healthcheck.sh`. | `--no-build`, `--engine <mock\|tesseract>`, `--env-file <path>`, `--timeout <seg>`, `--skip-healthcheck` |
-| `healthcheck.sh` | Lista o status dos containers via `docker compose ps` e realiza polling HTTP até o timeout em `ocr-service` (`200`), `search-service` (`200`) e `paperless-api` (`200\|401\|403`), retornando exit code `1` em qualquer falha. | `--timeout <seg>`, `--env-file <path>` |
-| `run-tests.sh` | Executa `pytest -v` sobre `prototype/tests/` (detectando `.venv`, `uv` ou `pytest`) e grava o relatório JUnit XML em `prototype/ci-cd/reports/junit-<suite>.xml`. | `--suite <contract\|e2e\|all>`, `--reports-dir <path>` |
-| `stop-stack.sh` | Encerra e remove containers órfãos da stack implantada (`docker compose down --remove-orphans`). | `-v` / `--volumes`, `--env-file <path>` |
+Em uma máquina de desenvolvimento com Docker Compose e os checkouts `paperless`, `ocr` e `search` lado a lado, rode os comandos na raiz de `paperless`. O primeiro aplica o override e sobe a composição com os healthchecks. O segundo verifica os endpoints. Use um arquivo privado de ambiente para a máquina de desenvolvimento.
 
----
-
-### 5. Automação de Testes e Regras de Falha (Quality Gates)
-
-As regras de bloqueio do pipeline garantem que nenhum código com teste quebrado avance para publicação ou deploy:
-
-1. **Bloqueio obrigatório em caso de falha:** todos os jobs dos estágios `validate`, `build` e `test` herdam `.strict-gate` com `allow_failure: false`.
-2. **Cadeia estrita de dependências (`needs:`):** `push-docker-images` depende explicitamente de todos os 5 jobs do estágio `test` (`paperless-ocr-focused`, `paperless-ocr-e2e-mock`, `paperless-ocr-e2e-tesseract`, `paperless-search-integration`, `test-contract-and-e2e-suite`), e `deploy-azure-vm` depende de `push-docker-images`. Se qualquer teste falhar, o GitLab CI cancela automaticamente `push` e `deploy`.
-3. **Publicação restrita a branches de entrega:** `push-docker-images` e `deploy-azure-vm` herdam `.release-only`, executando apenas em `develop`, `main` ou tags (nunca em branches de feature ou Merge Requests abertos).
-4. **Rastreabilidade de resultados:** todos os jobs de teste publicam `artifacts:reports:junit` com `when: always` (retenção de 14 dias), exibindo falhas diretamente na aba *Tests* dos Merge Requests.
-5. **Prevenção de pipelines duplicados:** a regra `workflow:rules` cancela pipelines redundantes de `push` quando já existe um Merge Request aberto para a branch.
-
----
-
-### 6. Segurança
-
-- **Sem segredos no repositório:** `prototype/ci-cd/.env.example` contém apenas placeholders (`CHANGE_ME_AZURE_*`) e `prototype/ci-cd/.gitignore` bloqueia o commit de `.env` e `reports/`.
-- **Credenciais geradas em runtime:** `deploy-azure.sh` gera tokens e senhas aleatórias com `secrets.token_hex` (Python) e aplica permissão `600` no `.env` criado na VM, além de suportar injeção via *GitLab CI/CD Variables*.
-- **Isolamento de rede:** PostgreSQL, Valkey e OpenSearch permanecem apenas na rede interna do Docker Compose (`ocr-poc-integration`), sem exposição de portas no host.
-
----
-
-### 7. Evidências
-
-#### Pipeline integrado em develop
-
-O pipeline GitLab **#3129787440** está aprovado no commit de merge
-`6a5b45b3`. A aba de testes registra **1.662 testes**. A captura mostra
-validação, build das três imagens, testes, push e o job `deploy-azure-vm`
-aprovados. Os jobs de integração e E2E bloqueiam a publicação se falharem.
-
-![Pipeline integrado com cinco estágios em develop](evidencias/Atv1/pipeline-develop-5stages.png)
-
-![Job de deploy aprovado no runner Azure](evidencias/Atv1/deploy-azure-vm-passed.jpg)
-
-#### Execuções anteriores dos repositórios
-
-- [Paperless](evidencias/Atv1/pipeline-paperless.png)
-- [OCR](evidencias/Atv1/pipeline-ocr.png)
-- [Search](evidencias/Atv1/pipeline-search.png)
-- [Relatório dos cinco testes de contrato na VM](evidencias/Atv1/relatorio-testes.png)
-- [Healthcheck da execução anterior](evidencias/Atv1/deploy-healthcheck.png)
-
-### 8. Como Rodar
-
-Na raiz do repositório `paperless`:
-
-1. **Subir a stack integrada e validar os healthchecks:**
 ```bash
-bash prototype/ci-cd/scripts/deploy-azure.sh
+bash prototype/ci-cd/scripts/deploy-azure.sh --env-file prototype/ci-cd/.env.local --engine tesseract
+bash prototype/ci-cd/scripts/healthcheck.sh --env-file prototype/ci-cd/.env.local --timeout 120
 ```
 
-2. **Executar apenas o healthcheck dos endpoints:**
-```bash
-bash prototype/ci-cd/scripts/healthcheck.sh --timeout 120
-```
+Se o arquivo de ambiente informado ainda não existir, o script de deploy o cria a partir do modelo. A documentação da [Atividade 3](Lab9-Atv3.md) traz as portas e o procedimento para consultar o ambiente já implantado na Azure.
 
-3. **Executar a suíte de testes de contrato e/ou E2E com saída XML:**
+Para repetir os testes, siga primeiro a preparação do ambiente isolado e das dependências descrita no [Lab 8](../Lab8/Lab8-Atv1.md). Com a composição de teste em execução e os arquivos de ambiente correspondentes configurados, rode:
+
 ```bash
-bash prototype/ci-cd/scripts/run-tests.sh --suite contract
-bash prototype/ci-cd/scripts/run-tests.sh --suite e2e
 bash prototype/ci-cd/scripts/run-tests.sh --suite all
 ```
 
-4. **Encerrar a stack:**
-```bash
-bash prototype/ci-cd/scripts/stop-stack.sh
-# Ou removendo também volumes de dados:
-bash prototype/ci-cd/scripts/stop-stack.sh --volumes
-```
+[Atividade 2 — Observabilidade](Lab9-Atv2.md) · [Atividade 3 — Deploy funcional](Lab9-Atv3.md)
