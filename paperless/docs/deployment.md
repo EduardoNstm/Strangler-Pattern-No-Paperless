@@ -106,3 +106,17 @@ bash prototype/ci-cd/scripts/stop-stack.sh
 - Relatório de troubleshooting preenchido com uma falha reproduzida na VM.
 
 Use capturas reais, sem mostrar segredos, tokens, documentos pessoais ou conteúdo sensível.
+
+## Execução do Laboratório 9
+
+O pipeline `#3129787440` de `develop` aprovou os cinco estágios e reportou
+1.662 testes na execução do merge `6a5b45b3`. Depois da implantação,
+Paperless, OCR e Search foram inspecionados na VM usando a tag `6a5b45b3`.
+
+O Collector envia logs OTLP ao Loki e mantém uma cópia rotacionada no volume
+Docker `paperless-otel-logs`. No staging, o nome resolvido é
+`capstone-azure-staging-v1-paperless-otel-logs`.
+
+O ensaio de indisponibilidade e recuperação está em
+[troubleshooting-lab9.md](troubleshooting-lab9.md). As páginas e capturas
+da execução estão em `Laboratories/Lab9` na Wiki.

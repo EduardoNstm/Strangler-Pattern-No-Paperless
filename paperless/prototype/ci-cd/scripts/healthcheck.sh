@@ -74,7 +74,7 @@ OCR_PORT="${OCR_DEPLOY_PORT:-$(read_env_var OCR_DEPLOY_PORT 18080)}"
 SEARCH_PORT="${SEARCH_DEPLOY_PORT:-$(read_env_var SEARCH_DEPLOY_PORT 18081)}"
 GRAFANA_PORT="${GRAFANA_PORT:-13000}"
 if [[ -n "${OBSERVABILITY_ENV_FILE}" && -f "${OBSERVABILITY_ENV_FILE}" ]]; then
-  GRAFANA_PORT="$(grep -E '^GRAFANA_PORT=' "${OBSERVABILITY_ENV_FILE}" | tail -n 1 | cut -d'=' -f2- | tr -d "'\"")"
+  GRAFANA_PORT="$(grep -E '^GRAFANA_PORT=' "${OBSERVABILITY_ENV_FILE}" | tail -n 1 | cut -d'=' -f2- | tr -d "'\"" || true)"
   GRAFANA_PORT="${GRAFANA_PORT:-13000}"
 fi
 
