@@ -43,7 +43,7 @@ Os pipelines dos três repositórios (`paperless`, `ocr`, `search`) e o deploy d
 
 ### 2. Arquitetura do Pipeline CI/CD
 
-O workflow em `prototype/ci-cd/.gitlab-ci.yml` organiza a entrega em 5 estágios sequenciais com dependências explícitas (`needs:`):
+O `.gitlab-ci.yml` da raiz inclui `prototype/ci-cd/.gitlab-ci.yml`, que organiza a entrega em 5 estágios sequenciais com dependências explícitas (`needs:`):
 
 ```mermaid
 flowchart LR
@@ -51,10 +51,10 @@ flowchart LR
     V --> B2["2. build<br/>build-ocr-image"]
     V --> B3["2. build<br/>build-search-image"]
 
-    V --> T1["3. test<br/>test-ocr-focused"]
-    V --> T4["3. test<br/>test-search-integration"]
-    B1 --> T2["3. test<br/>test-ocr-e2e-mock"]
-    B1 --> T3["3. test<br/>test-ocr-e2e-tesseract"]
+    V --> T1["3. test<br/>paperless-ocr-focused"]
+    V --> T4["3. test<br/>paperless-search-integration"]
+    B1 --> T2["3. test<br/>paperless-ocr-e2e-mock"]
+    B1 --> T3["3. test<br/>paperless-ocr-e2e-tesseract"]
     B1 & B2 & B3 --> T5["3. test<br/>test-contract-and-e2e-suite"]
 
     T1 & T2 & T3 & T4 & T5 --> P["4. push<br/>push-docker-images<br/>(develop / main / tag)"]
@@ -65,7 +65,7 @@ flowchart LR
 |---|---|---|
 | **1. `validate`** | `validate-compose-and-scripts` | Valida sintaxe (`bash -n`) dos 4 scripts de automação em `prototype/ci-cd/scripts/` e a configuração do Docker Compose (`scripts/ocr_integration_ci.py compose`). |
 | **2. `build`** | `build-paperless-image`, `build-ocr-image`, `build-search-image` | Constrói as imagens Docker versionadas por `$CI_COMMIT_SHORT_SHA` para o Paperless-ngx (com ACL de OCR/Search), microsserviço de OCR (`OCR_ENGINE=tesseract`) e microsserviço de Search. |
-| **3. `test`** | `test-ocr-focused`, `test-ocr-e2e-mock`, `test-ocr-e2e-tesseract`, `test-search-integration`, `test-contract-and-e2e-suite` | Executa testes focados de OCR, E2E integrados (mock e Tesseract real), testes de integração do Search com PostgreSQL 16 e suíte de contrato/E2E (`prototype/tests/`), exportando relatórios JUnit XML. |
+| **3. `test`** | `paperless-ocr-focused`, `paperless-ocr-e2e-mock`, `paperless-ocr-e2e-tesseract`, `paperless-search-integration`, `test-contract-and-e2e-suite` | Executa testes focados de OCR, E2E integrados (mock e Tesseract real), testes de integração do Search com PostgreSQL 16 e suíte de contrato/E2E (`prototype/tests/`), exportando relatórios JUnit XML. |
 | **4. `push`** | `push-docker-images` | Autentica no GitLab Container Registry (`$CI_REGISTRY`) e publica as imagens com tags `$CI_COMMIT_SHORT_SHA` e `latest` (com logout automático em `after_script`). |
 | **5. `deploy`** | `deploy-azure-vm` | Implanta a stack integrada no ambiente `azure-staging` via `deploy-azure.sh --no-build` e valida os endpoints com `healthcheck.sh --timeout 120`. |
 
@@ -73,7 +73,7 @@ flowchart LR
 
 ### 3. Pipelines Ativos nos Três Repositórios (`develop`)
 
-Além do protótipo consolidado em `prototype/ci-cd/.gitlab-ci.yml`, os pipelines reais dos três repositórios foram unificados na branch `develop` para rodar no mesmo runner da Azure (`tags: [paperless-runner]`):
+Além do workflow integrado definido em `prototype/ci-cd/.gitlab-ci.yml`, os pipelines reais dos três repositórios foram unificados na branch `develop` para rodar no mesmo runner da Azure (`tags: [paperless-runner]`):
 
 | Repositório | Branch / Merge | Estágios e Jobs Ativos | Ajustes realizados para o Runner Azure |
 |---|---|---|---|
@@ -90,7 +90,7 @@ Além do protótipo consolidado em `prototype/ci-cd/.gitlab-ci.yml`, os pipeline
 O arquivo sobrescreve os compose files base (`docker-compose.ocr-poc-integration.yml`, `docker-compose.search-integration.yml` e `docker-compose.search-build.yml`) para operação automatizada na VM:
 
 - **Política de reinício:** `restart: unless-stopped` em `paperless`, `ocr-mock` e `search-service`.
-- **Feature flags de integração:** `PAPERLESS_OCR_ACL_ENABLED=true`, `PAPERLESS_SEARCH_MODE=external`, `PAPERLESS_SEARCH_EXTERNAL_INDEXING_ENABLED=true`, `PAPERLESS_SEARCH_LEGACY_INDEX_WRITES_ENABLED=true`.
+- **Feature flags de integração:** `PAPERLESS_OCR_ACL_ENABLED=true`, `PAPERLESS_SEARCH_MODE=legacy`, `PAPERLESS_SEARCH_EXTERNAL_INDEXING_ENABLED=true`, `PAPERLESS_SEARCH_LEGACY_INDEX_WRITES_ENABLED=true`.
 - **Bind seguro configurável:** portas publicadas em `${DEPLOY_BIND_HOST:-127.0.0.1}` (`18000` Paperless, `18080` OCR, `18081` Search), evitando exposição pública acidental fora de túnel SSH ou reverse proxy.
 - **Healthchecks nativos nos containers:**
 
@@ -116,7 +116,7 @@ O arquivo sobrescreve os compose files base (`docker-compose.ocr-poc-integration
 As regras de bloqueio do pipeline garantem que nenhum código com teste quebrado avance para publicação ou deploy:
 
 1. **Bloqueio obrigatório em caso de falha:** todos os jobs dos estágios `validate`, `build` e `test` herdam `.strict-gate` com `allow_failure: false`.
-2. **Cadeia estrita de dependências (`needs:`):** `push-docker-images` depende explicitamente de todos os 5 jobs do estágio `test` (`test-ocr-focused`, `test-ocr-e2e-mock`, `test-ocr-e2e-tesseract`, `test-search-integration`, `test-contract-and-e2e-suite`), e `deploy-azure-vm` depende de `push-docker-images`. Se qualquer teste falhar, o GitLab CI cancela automaticamente `push` e `deploy`.
+2. **Cadeia estrita de dependências (`needs:`):** `push-docker-images` depende explicitamente de todos os 5 jobs do estágio `test` (`paperless-ocr-focused`, `paperless-ocr-e2e-mock`, `paperless-ocr-e2e-tesseract`, `paperless-search-integration`, `test-contract-and-e2e-suite`), e `deploy-azure-vm` depende de `push-docker-images`. Se qualquer teste falhar, o GitLab CI cancela automaticamente `push` e `deploy`.
 3. **Publicação restrita a branches de entrega:** `push-docker-images` e `deploy-azure-vm` herdam `.release-only`, executando apenas em `develop`, `main` ou tags (nunca em branches de feature ou Merge Requests abertos).
 4. **Rastreabilidade de resultados:** todos os jobs de teste publicam `artifacts:reports:junit` com `when: always` (retenção de 14 dias), exibindo falhas diretamente na aba *Tests* dos Merge Requests.
 5. **Prevenção de pipelines duplicados:** a regra `workflow:rules` cancela pipelines redundantes de `push` quando já existe um Merge Request aberto para a branch.
@@ -133,27 +133,24 @@ As regras de bloqueio do pipeline garantem que nenhum código com teste quebrado
 
 ### 7. Evidências
 
-#### 7.1 Pipeline CI/CD do monólito
+#### Pipeline integrado em develop
 
-![Pipeline Paperless](evidencias/Atv1/pipeline-paperless.png)
+O pipeline GitLab **#3129787440** está aprovado no commit de merge
+`6a5b45b3`. A aba de testes registra **1.662 testes**. A captura mostra
+validação, build das três imagens, testes, push e o job `deploy-azure-vm`
+aprovados. Os jobs de integração e E2E bloqueiam a publicação se falharem.
 
-#### 7.2 Pipelines dos microsserviços
+![Pipeline integrado com cinco estágios em develop](evidencias/Atv1/pipeline-develop-5stages.png)
 
-##### OCR
-![Pipeline OCR](evidencias/Atv1/pipeline-ocr.png)
+![Job de deploy aprovado no runner Azure](evidencias/Atv1/deploy-azure-vm-passed.jpg)
 
-##### Search
-![Pipeline Search](evidencias/Atv1/pipeline-search.png)
+#### Execuções anteriores dos repositórios
 
-#### 7.3 Relatório de testes
-
-![Relatório de Testes](evidencias/Atv1/relatorio-testes.png)
-
-#### 7.4 Deploy e Healthcheck na VM
-
-![Deploy e Healthcheck](evidencias/Atv1/deploy-healthcheck.png)
-
----
+- [Paperless](evidencias/Atv1/pipeline-paperless.png)
+- [OCR](evidencias/Atv1/pipeline-ocr.png)
+- [Search](evidencias/Atv1/pipeline-search.png)
+- [Relatório dos cinco testes de contrato na VM](evidencias/Atv1/relatorio-testes.png)
+- [Healthcheck da execução anterior](evidencias/Atv1/deploy-healthcheck.png)
 
 ### 8. Como Rodar
 

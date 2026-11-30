@@ -1,0 +1,5 @@
+{"step": "upload", "utc": "2026-11-30T01:23:01+00:00", "http": 200, "search_mode": "legacy", "trace_id": "6dc22e31ace24bf98e56ebed7ac287a8"}
+{"step": "ocr", "utc": "2026-11-30T01:23:05+00:00", "task": "SUCCESS", "extracted_marker": true}
+{"step": "search_paperless", "utc": "2026-11-30T01:23:05+00:00", "http": 200, "synthetic_document_found": true}
+{"step": "search_service", "utc": "2026-11-30T01:23:05+00:00", "http": 200, "synthetic_document_found": true}
+{"step": "test_document_cleanup", "utc": "2026-11-30T01:23:06+00:00", "http": 204}
