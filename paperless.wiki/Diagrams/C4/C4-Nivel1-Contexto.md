@@ -4,6 +4,8 @@ Este diagrama representa o Nível 1 da arquitetura modernizada, atualizado na at
 
 O diagrama estabelece as fronteiras do sistema, destacando os usuários humanos, dispositivos externos e serviços de apoio que interagem com a plataforma.
 
+> **Estado de implementação.** Os microsserviços de OCR e de Busca estão implementados e rodando dentro da fronteira do ecossistema. O armazenamento de objetos e o provedor de OCR em nuvem são destino arquitetural (`To-Be`): hoje os arquivos ficam em volumes do Docker e todo o OCR roda no serviço próprio.
+
 ---
 
 ## Diagrama de Contexto

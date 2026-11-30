@@ -12,7 +12,7 @@ Fonte: branch `develop` do repositório `paperless` (merge da PoC em 18/10/2026)
 | :--- | :--- | :--- |
 | **Worker de ingestão** (Backend, Celery) | Sim | É onde o pipeline de consumo, a seleção de parser e o ponto de corte da ACL vivem. Única mudança de código feita no monólito. |
 | **Anti-Corruption Layer** (pacote Python) | Sim | Código novo do grupo. Decisões de adaptação de contrato, erro e configuração. |
-| **Serviço OCR** (contêiner independente) | Sim | Código novo do grupo. Decisões de contrato, idempotência, autenticação de serviço e forma do contêiner. Hoje simulado, com template para os próximos serviços. |
+| **Serviço OCR** (contêiner independente) | Sim | Código novo do grupo. Decisões de contrato, idempotência, autenticação de serviço e forma do contêiner. Simulado nesta fase, com template para os próximos serviços. O motor real entrou depois, atrás do mesmo contrato. |
 | **Web / API** (Backend, Django + DRF) | Sim | Não foi alterado, mas suas decisões de esquema e permissão condicionam a ACL e o futuro serviço de busca: o IAM continua aqui. |
 | **Frontend** (SPA Angular) | Não | O repositório do grupo não versiona o `src-ui`; a interface vem compilada na imagem oficial. Não há decisão de código do grupo nesse contêiner na Fase 1. |
 | Broker, PostgreSQL, Storage, Índice | Não | Serviços de apoio sem código próprio. Aparecem só como destino das setas. |

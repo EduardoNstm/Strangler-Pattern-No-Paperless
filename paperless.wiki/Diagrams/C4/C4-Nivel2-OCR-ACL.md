@@ -2,6 +2,8 @@
 
 Versão formal do diagrama de contêineres para a Fase 1 do Capstone, revisada no Laboratório 3, Atividade 2, a partir das descobertas da Atividade 1 e da Prova de Conceito (PoC) da Anti-Corruption Layer (ACL). Esta é a referência principal da arquitetura proposta para a extração do OCR.
 
+> **Este documento é o retrato do Laboratório 3.** O serviço de OCR deixou de ser simulado: ele roda OCRmyPDF e Tesseract de verdade, e só o nome do contêiner continua `ocr-mock`. A busca também saiu do índice Tantivy interno e virou microsserviço. O estado atual está no [C2 modernizado](C4-Nivel2-Modernizado).
+
 ![C4 Nível 2 — Paperless-ngx, ACL e OCR Mock](c4-nivel2-ocr-acl.png)
 
 ## Como ler o diagrama
@@ -12,7 +14,7 @@ Versão formal do diagrama de contêineres para a Fase 1 do Capstone, revisada n
 | Contêineres do monólito | azul | Partes do Paperless-ngx que rodam ou guardam dados separadamente |
 | Componentes do worker | azul claro | Código que roda dentro do processo do worker Celery |
 | Anti-Corruption Layer | laranja | Camada de isolamento entre o modelo do Paperless e o contrato do serviço OCR |
-| OCR Mock | cinza | Microsserviço OCR simulado, implantado de forma independente |
+| OCR Mock | cinza | Microsserviço OCR, implantado de forma independente. Simulado nesta versão do diagrama, real hoje |
 | Seta contínua | | Fluxo ativo quando a flag da ACL está ligada |
 | Seta pontilhada | | Caminho legado, usado quando a flag está desligada ou o documento está fora do escopo |
 | Seta grossa | | Única fronteira de rede entre o monólito e o serviço OCR |
@@ -36,7 +38,7 @@ Versão formal do diagrama de contêineres para a Fase 1 do Capstone, revisada n
 - **A ACL é componente, não contêiner.** Ela é um pacote Python, `paperless-ocr-acl`, instalado na imagem do worker e executado no mesmo processo. Por isso aparece dentro da fronteira do worker.
 - **Web/API e worker aparecem separados.** Na imagem oficial os dois sobem no mesmo contêiner, gerenciados pelo s6. A separação no diagrama é lógica e mostra onde cada responsabilidade vive.
 - **O serviço OCR é um sistema à parte.** Ele tem implantação, release e repositório próprios e não acessa banco, broker, volumes nem índice do Paperless.
-- **O microsserviço é simulado.** O OCR Mock devolve texto fixo e um PDF sintético. Ele valida o contrato e a integração, não a qualidade do OCR.
+- **O microsserviço era simulado nesta fase.** Na PoC o OCR Mock devolvia texto fixo e um PDF sintético: o objetivo era validar o contrato e a integração, não a qualidade do OCR. O motor real entrou depois, atrás do mesmo contrato, sem mudar nada do lado do monólito. Era esse o ponto de desenhar a fronteira primeiro.
 
 ## Código-fonte Mermaid
 
