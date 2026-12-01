@@ -2,7 +2,7 @@
 
 ## Requisitos
 
-- Checkouts independentes dos repositórios `ocr` e `paperless`.
+- Acesso às pastas `ocr` e `paperless`. No repositório consolidado elas ficam lado a lado, e `PAPERLESS_REPO` deve apontar para o caminho absoluto de `paperless`.
 - Docker Compose com suporte a `additional_contexts` (o ambiente validado nesta reorganização usa Compose v5.5.1).
 - `uv` instalado e dependências do grupo `testing` disponíveis no checkout Paperless.
 - Variáveis de desenvolvimento descartáveis no ambiente: `PAPERLESS_OCR_POC_DB_PASSWORD`, `PAPERLESS_OCR_POC_SECRET_KEY` e `OCR_MOCK_DEV_TOKEN`. Não coloque valores em arquivos versionados ou na linha de comando.
@@ -15,7 +15,7 @@ A partir do checkout `ocr`, informe o caminho absoluto para Paperless:
 PAPERLESS_REPO=/caminho/absoluto/para/paperless bash scripts/testar-ocr.sh --suite integration --engine mock --env-file /caminho/para/arquivo-descartavel.env
 ```
 
-O runner define `OCR_REPO` a partir do próprio local e usa o Compose do checkout Paperless. Por padrão cria projeto, namespace, imagens e diretório de execução exclusivos; publica uma porta loopback livre. Não executa `down` sem `--cleanup` e não remove volumes. O alias `test-ocr-acl.sh` executa somente a ACL, sem Docker. Para gerar credenciais descartáveis automaticamente, prefira o wrapper Paperless descrito no [guia dos runners e CI](runners-ci.md).
+O runner define `OCR_REPO` a partir do próprio local e usa o Compose do checkout Paperless. Por padrão cria projeto, namespace, imagens e diretório de execução exclusivos; publica uma porta loopback livre. Não executa `down` sem `--cleanup` e não remove volumes. O alias `test-ocr-acl.sh` executa somente a ACL, sem Docker. Para gerar credenciais descartáveis automaticamente, prefira o wrapper Paperless descrito no [roteiro de testes do Paperless](../../../paperless/poc/README.md).
 
 `integration/mock` seleciona somente `test_ocr_acl_e2e.py`. `integration/tesseract` seleciona `test_ocr_acl_real_e2e.py` e `test_ocr_acl_permissions_e2e.py`, incluindo upload HTTP, Celery, ACL, OCR real, persistência, archive, busca e permissões. As contagens publicadas vêm do pytest executado; health e build não contam como testes aprovados.
 
