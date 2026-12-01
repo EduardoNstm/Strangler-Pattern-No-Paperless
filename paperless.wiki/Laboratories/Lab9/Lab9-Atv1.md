@@ -1,5 +1,7 @@
 # Lab 9 — Atividade 1 — CI/CD com Containers
 
+Esta atividade registra o pipeline executado no GitLab. Consulte o [workflow integrado](../../../paperless/prototype/ci-cd/.gitlab-ci.yml) e a [configuração de provisionamento do runner](../../../paperless/prototype/ci-cd/cloud-init-azure-runner.yaml) nesta publicação. O [README principal](../../../README.md#por-que-o-cicd-não-roda-no-github) explica o estado da automação no GitHub.
+
 ### Objetivo
 
 Automatizar a validação, a construção das imagens, os testes e o deploy integrado do Paperless-ngx, OCR e Search. O pipeline usa a mesma revisão de entrega para identificar as três imagens e bloquear a publicação caso um build ou teste obrigatório falhe.
