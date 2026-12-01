@@ -148,7 +148,7 @@ A consulta não tem um caminho fixo. A flag `PAPERLESS_SEARCH_MODE` decide quem 
 | `shadow` | Os dois em paralelo, com comparação | Medição antes de confiar no serviço |
 | `external` | Microsserviço de Busca | Operação modernizada |
 
-O override gravado no banco pelo `manage.py search_cutover` tem precedência sobre a variável de ambiente, então o rollback vale sem redeploy. O procedimento completo está em [Cutover da Busca Externa](../../Operations/Cutover-da-Busca-Externa).
+O override gravado no banco pelo `manage.py search_cutover` tem precedência sobre a variável de ambiente, então o rollback vale sem redeploy. O procedimento completo está em [Cutover da Busca Externa](../../Operations/Cutover-da-Busca-Externa.md).
 
 ---
 
