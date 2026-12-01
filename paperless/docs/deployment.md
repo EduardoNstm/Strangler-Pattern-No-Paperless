@@ -9,7 +9,7 @@
 
 Não coloque tokens, senhas, arquivos `.env`, documentos de teste ou logs brutos na wiki ou nas evidências.
 
-O ambiente de deploy usa busca `legacy` por padrão para não habilitar um índice externo sem reconciliação. Antes de ativar `PAPERLESS_SEARCH_MODE=external`, siga o runbook `Operations/Cutover-da-Busca-Externa` da Wiki no ambiente: execute backfill, auditoria recente, obtenha a geração e valide uma consulta autorizada com usuário real. Não defina `PAPERLESS_SEARCH_EXPECTED_GENERATION`; o runbook registra que isso quebra consultas no cliente atual.
+O ambiente de deploy usa busca `legacy` por padrão para não habilitar um índice externo sem reconciliação. Antes de ativar `PAPERLESS_SEARCH_MODE=external`, siga o [runbook de ativação da busca externa](../../paperless.wiki/Operations/Cutover-da-Busca-Externa.md) no ambiente: execute backfill, auditoria recente, obtenha a geração e valide uma consulta autorizada com usuário real. Não defina `PAPERLESS_SEARCH_EXPECTED_GENERATION`; o runbook registra que isso quebra consultas no cliente atual.
 
 ## Diagramas
 
