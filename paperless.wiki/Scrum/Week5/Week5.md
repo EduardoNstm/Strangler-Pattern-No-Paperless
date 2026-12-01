@@ -20,13 +20,13 @@
 ## Sprint Retrospective
 
 ### What went well
-![image.png](uploads/2f9c85c299aea0b25c174287a0e8e4fe/image.png){width="469" height="244"}
+![image.png](../../uploads/2f9c85c299aea0b25c174287a0e8e4fe/image.png){width="469" height="244"}
 
 ### What didn't go well
-![image.png](uploads/9a611bc34a5df247970b4dae92141866/image.png){width="468" height="246"}
+![image.png](../../uploads/9a611bc34a5df247970b4dae92141866/image.png){width="468" height="246"}
 
 ### What we should start doing
-![image.png](uploads/5bbe207d24cb16105dc1a4f83ee7591d/image.png){width="466" height="351"}
+![image.png](../../uploads/5bbe207d24cb16105dc1a4f83ee7591d/image.png){width="466" height="351"}
 
 ## Sprint Refinement (Post-Mid Term Backlog)
 
