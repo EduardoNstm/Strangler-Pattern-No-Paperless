@@ -12,7 +12,7 @@ O diagrama de contêineres foi revisado para refletir a arquitetura planejada co
 
 ![C4 Nível 2 — Paperless-ngx, ACL e OCR Mock](../../Diagrams/C4/c4-nivel2-ocr-acl.png)
 
-A legenda, a descrição de cada fluxo e o código-fonte Mermaid editável estão na página [C4 Nível 2 — Contêineres](../../Diagrams/C4/C4-Nivel2-OCR-ACL), que passa a ser a referência principal da arquitetura proposta.
+A legenda, a descrição de cada fluxo e o código-fonte Mermaid editável estão na página [C4 Nível 2 — Contêineres](../../Diagrams/C4/C4-Nivel2-OCR-ACL.md), que passa a ser a referência principal da arquitetura proposta.
 
 ### 2.1 O que mudou em relação ao C4 do Laboratório 1
 

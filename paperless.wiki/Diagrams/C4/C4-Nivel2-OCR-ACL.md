@@ -2,7 +2,7 @@
 
 Versão formal do diagrama de contêineres para a Fase 1 do Capstone, revisada no Laboratório 3, Atividade 2, a partir das descobertas da Atividade 1 e da Prova de Conceito (PoC) da Anti-Corruption Layer (ACL). Esta é a referência principal da arquitetura proposta para a extração do OCR.
 
-> **Este documento é o retrato do Laboratório 3.** O serviço de OCR deixou de ser simulado: ele roda OCRmyPDF e Tesseract de verdade, e só o nome do contêiner continua `ocr-mock`. A busca também saiu do índice Tantivy interno e virou microsserviço. O estado atual está no [C2 modernizado](C4-Nivel2-Modernizado).
+> **Este documento é o retrato do Laboratório 3.** O serviço de OCR deixou de ser simulado: ele roda OCRmyPDF e Tesseract de verdade, e só o nome do contêiner continua `ocr-mock`. A busca também saiu do índice Tantivy interno e virou microsserviço. O estado atual está no [C2 modernizado](C4-Nivel2-Modernizado.md).
 
 ![C4 Nível 2 — Paperless-ngx, ACL e OCR Mock](c4-nivel2-ocr-acl.png)
 
@@ -95,7 +95,7 @@ flowchart TB
 
 ## Referências
 
-- [Laboratório 3 — Atividade 2: PoC da ACL](../../Laboratories/Lab3/Lab3-Atv2)
-- [Laboratório 3 — Atividade 3: Planejamento de Migração Segura e Incremental](../../Laboratories/Lab3/Lab3-Atv3)
+- [Laboratório 3 — Atividade 2: PoC da ACL](../../Laboratories/Lab3/Lab3-Atv2.md)
+- [Laboratório 3 — Atividade 3: Planejamento de Migração Segura e Incremental](../../Laboratories/Lab3/Lab3-Atv3.md)
 - Repositório OCR, branch `feature/lab3-ocr-acl-poc`: ACL em `packages/paperless-ocr-acl/` e OCR Mock em `services/ocr-mock/`
 - Repositório Paperless, branch `feature/lab3-ocr-acl-poc`: adaptador em `src/documents/consumer.py` e Compose isolado em `docker/compose/docker-compose.ocr-poc-integration.yml`

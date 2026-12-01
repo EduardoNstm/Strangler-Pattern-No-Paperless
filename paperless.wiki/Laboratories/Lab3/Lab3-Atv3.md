@@ -384,8 +384,8 @@ o projeto assegura que a modernização da arquitetura ocorra sem qualquer inter
 
 ## 5. Referências e Artefatos Vinculados
 
-- **Diagrama C4 Nível 2 Formal:** [Diagrams/C4/C4-Nivel2-OCR-ACL.md](../../Diagrams/C4/C4-Nivel2-OCR-ACL)
-- **Documentação da PoC (Atividade 2):** [Laboratories/Lab3/Lab3-Atv2.md](Lab3-Atv2)
+- **Diagrama C4 Nível 2 Formal:** [Diagrams/C4/C4-Nivel2-OCR-ACL.md](../../Diagrams/C4/C4-Nivel2-OCR-ACL.md)
+- **Documentação da PoC (Atividade 2):** [Laboratories/Lab3/Lab3-Atv2.md](Lab3-Atv2.md)
 - **Contrato OpenAPI 3.1.0:** Repositório OCR, `services/ocr-mock/openapi.json`
 - **Código da ACL:** Repositório OCR, `packages/paperless-ocr-acl/`
 - **Adaptador no Monólito:** Repositório Paperless, `src/documents/consumer.py`
