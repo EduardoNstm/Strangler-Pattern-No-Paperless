@@ -1,9 +1,10 @@
 # Integração OCR isolada
 
-A composição atual com SEARCH/OpenSearch, build/prebuilt, TLS/M2M e o teste
-de persistência após recriação estão em
-[SERVICE-COMPOSITION.md](SERVICE-COMPOSITION.md). O roteiro abaixo continua
-disponível para a composição somente OCR.
+A composição integrada com Search e OpenSearch está documentada no [guia de
+testes do Laboratório 8](../prototype/tests/README.md#1-provisionamento-docker-compose).
+Consulte também os arquivos Compose para [imagens pré-construídas](../docker/compose/docker-compose.prebuilt.yml)
+e [TLS](../docker/compose/docker-compose.search-tls.yml). O roteiro abaixo cobre
+a integração somente com OCR.
 
 Execute os comandos abaixo na raiz do Paperless, com Docker Compose que suporte
 `additional_contexts` (2.17+). Use sempre `--env-file`; o `.env` pessoal não é
