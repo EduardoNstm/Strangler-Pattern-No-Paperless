@@ -1,5 +1,7 @@
 # Lab 9 — Atividade 3 — Deploy Funcional
 
+Os comandos de implantação e checagem estão no [guia de deploy](../../../paperless/docs/deployment.md). Para diagnosticar falhas do staging, consulte o [guia de troubleshooting do Laboratório 9](../../../paperless/docs/troubleshooting-lab9.md).
+
 ### Objetivo
 
 Demonstrar que Paperless, OCR e Search funcionam juntos na VM Azure. A validação cobre a versão implantada, os endpoints e o fluxo de upload, extração OCR e busca usando um documento sintético.
