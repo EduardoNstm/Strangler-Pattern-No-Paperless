@@ -26,6 +26,7 @@ Agile sprint tracking and coordination for the Paperless-ngx modernization capst
 | **Week 6** | Nov 02 – Nov 08, 2026 | Search DB-per-Service PoC (`pgvector` vs. ES), Search OpenAPI, CAP plan, Mid Term (`v1.0.0-partial`) | [Week 6](Week6/Week6.md) |
 | **Week 7** | Nov 09 – Nov 15, 2026 | Cross-boundary JSON Schema/OpenAPI tests, data migration plan, BFF & JWT/mTLS design | [Week 7](Week7/Week7.md) |
 | **Week 8** | Nov 16 – Nov 22, 2026 | Standalone Search service & Paperless integration, Playwright E2E, observability, feature flags | [Week 8](Week8/Week8.md) |
+| **Week 9** | Nov 23 – Nov 29, 2026 | GitLab CI/CD, Azure staging, observability and incident recovery | [Week 9](Week9/Week9.md) |
 
 ## Agile Process & Ceremonies
 
