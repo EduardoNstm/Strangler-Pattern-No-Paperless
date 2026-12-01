@@ -1,0 +1,243 @@
+{
+  "contract_version": "1.0",
+  "checksum_algorithm": "sha256-canonical-json-v1",
+  "rules": [
+    "Include document_id plus every PUT field except source_version.",
+    "Exclude deleted, payload_checksum, index_generation and all operational metadata.",
+    "Use UTC YYYY-MM-DDTHH:MM:SS.ffffff+00:00, explicit nulls and sorted unique tag IDs.",
+    "Serialize JSON with sorted ASCII field names, comma/colon separators and no whitespace.",
+    "Use decimal integers without rounding, literal Unicode scalar values and UTF-8 without BOM.",
+    "Do not normalize Unicode or alter text whitespace. Escape quotes/backslashes; use \\b, \\t, \\n, \\f, \\r for those controls and lowercase \\u00xx for remaining U+0000..U+001F. Leave slash unescaped.",
+    "Hash these bytes with SHA-256 and encode as 64 lowercase hexadecimal digits."
+  ],
+  "vectors": [
+    {
+      "name": "basic",
+      "document_id": 123,
+      "request": {
+        "title": "Contrato",
+        "content": "OCR",
+        "created_at": "2026-11-17T12:00:00Z",
+        "modified_at": "2026-11-17T12:05:00Z",
+        "correspondent_id": 12,
+        "document_type_id": 3,
+        "tag_ids": [
+          1,
+          4,
+          7
+        ],
+        "owner_id": 5,
+        "source_version": 15
+      },
+      "equivalent_requests": [
+        {
+          "title": "Contrato",
+          "content": "OCR",
+          "created_at": "2026-11-17T09:00:00-03:00",
+          "modified_at": "2026-11-17T13:05:00+01:00",
+          "correspondent_id": 12,
+          "document_type_id": 3,
+          "tag_ids": [
+            7,
+            4,
+            1,
+            4
+          ],
+          "owner_id": 5,
+          "source_version": 99
+        }
+      ],
+      "logical_projection": {
+        "title": "Contrato",
+        "content": "OCR",
+        "created_at": "2026-11-17T12:00:00.000000+00:00",
+        "modified_at": "2026-11-17T12:05:00.000000+00:00",
+        "correspondent_id": 12,
+        "document_type_id": 3,
+        "tag_ids": [
+          1,
+          4,
+          7
+        ],
+        "owner_id": 5,
+        "document_id": 123
+      },
+      "canonical_json": "{\"content\":\"OCR\",\"correspondent_id\":12,\"created_at\":\"2026-11-17T12:00:00.000000+00:00\",\"document_id\":123,\"document_type_id\":3,\"modified_at\":\"2026-11-17T12:05:00.000000+00:00\",\"owner_id\":5,\"tag_ids\":[1,4,7],\"title\":\"Contrato\"}",
+      "payload_checksum": "28ac91a37f7a918b871c551b74a42076fe285d297ccd336dfe36af51fe25f2ad"
+    },
+    {
+      "name": "unicode-controls-null-microseconds",
+      "document_id": 9223372036854775807,
+      "request": {
+        "title": "  Ação 日本語 😀 é é  ",
+        "content": "\"\\/\b\t\n\f\r\u0000\u001f ",
+        "created_at": "2026-11-17T09:00:00.123456-03:00",
+        "modified_at": "2026-11-18T01:05:00.000001+13:00",
+        "correspondent_id": null,
+        "document_type_id": null,
+        "tag_ids": [],
+        "owner_id": null,
+        "source_version": 15
+      },
+      "equivalent_requests": [],
+      "logical_projection": {
+        "title": "  Ação 日本語 😀 é é  ",
+        "content": "\"\\/\b\t\n\f\r\u0000\u001f ",
+        "created_at": "2026-11-17T12:00:00.123456+00:00",
+        "modified_at": "2026-11-17T12:05:00.000001+00:00",
+        "correspondent_id": null,
+        "document_type_id": null,
+        "tag_ids": [],
+        "owner_id": null,
+        "document_id": 9223372036854775807
+      },
+      "canonical_json": "{\"content\":\"\\\"\\\\/\\b\\t\\n\\f\\r\\u0000\\u001f \",\"correspondent_id\":null,\"created_at\":\"2026-11-17T12:00:00.123456+00:00\",\"document_id\":9223372036854775807,\"document_type_id\":null,\"modified_at\":\"2026-11-17T12:05:00.000001+00:00\",\"owner_id\":null,\"tag_ids\":[],\"title\":\"  Ação 日本語 😀 é é  \"}",
+      "payload_checksum": "bd47465e85f920d47fe97c2389497c0481ebc14283ab2b5e884a6f6af971974e"
+    },
+    {
+      "name": "empty-ocr-int64-tags",
+      "document_id": 123,
+      "request": {
+        "title": "Empty OCR",
+        "content": "",
+        "created_at": "2026-11-17T12:00:00Z",
+        "modified_at": "2026-11-17T12:05:00Z",
+        "correspondent_id": 9223372036854775807,
+        "document_type_id": 3,
+        "tag_ids": [
+          9223372036854775807,
+          2,
+          2
+        ],
+        "owner_id": 5,
+        "source_version": 9223372036854775807
+      },
+      "equivalent_requests": [],
+      "logical_projection": {
+        "title": "Empty OCR",
+        "content": "",
+        "created_at": "2026-11-17T12:00:00.000000+00:00",
+        "modified_at": "2026-11-17T12:05:00.000000+00:00",
+        "correspondent_id": 9223372036854775807,
+        "document_type_id": 3,
+        "tag_ids": [
+          2,
+          9223372036854775807
+        ],
+        "owner_id": 5,
+        "document_id": 123
+      },
+      "canonical_json": "{\"content\":\"\",\"correspondent_id\":9223372036854775807,\"created_at\":\"2026-11-17T12:00:00.000000+00:00\",\"document_id\":123,\"document_type_id\":3,\"modified_at\":\"2026-11-17T12:05:00.000000+00:00\",\"owner_id\":5,\"tag_ids\":[2,9223372036854775807],\"title\":\"Empty OCR\"}",
+      "payload_checksum": "b539c00581bf63a96b66e1586e88ec4b877c0d34572b3c0329297d011347c62a"
+    },
+    {
+      "name": "typed-custom-fields",
+      "document_id": 123,
+      "request": {
+        "title": "Contrato",
+        "content": "OCR",
+        "created_at": "2026-11-17T12:00:00Z",
+        "modified_at": "2026-11-17T12:05:00Z",
+        "correspondent_id": 12,
+        "document_type_id": 3,
+        "tag_ids": [
+          1,
+          4,
+          7
+        ],
+        "owner_id": 5,
+        "source_version": 15,
+        "public_metadata": {
+          "custom_fields": [
+            {
+              "name": "Integer",
+              "field_id": 1,
+              "data_type": "integer",
+              "typed_value": 9223372036854775807
+            },
+            {
+              "name": "Number",
+              "field_id": 2,
+              "data_type": "number",
+              "typed_value": 1.25
+            },
+            {
+              "name": "Flag",
+              "field_id": 3,
+              "data_type": "boolean",
+              "typed_value": false
+            },
+            {
+              "name": "Date",
+              "field_id": 4,
+              "data_type": "date",
+              "typed_value": "2026-11-19"
+            }
+          ]
+        }
+      },
+      "equivalent_requests": [],
+      "logical_projection": {
+        "document_id": 123,
+        "title": "Contrato",
+        "content": "OCR",
+        "created_at": "2026-11-17T12:00:00.000000+00:00",
+        "modified_at": "2026-11-17T12:05:00.000000+00:00",
+        "correspondent_id": 12,
+        "document_type_id": 3,
+        "tag_ids": [
+          1,
+          4,
+          7
+        ],
+        "owner_id": 5,
+        "public_metadata": {
+          "correspondent": null,
+          "document_type": null,
+          "storage_path": null,
+          "storage_path_id": null,
+          "original_filename": null,
+          "tag": [],
+          "checksum": null,
+          "asn": null,
+          "page_count": null,
+          "added": null,
+          "notes": [],
+          "custom_fields": [
+            {
+              "name": "Integer",
+              "value": null,
+              "field_id": 1,
+              "data_type": "integer",
+              "typed_value": 9223372036854775807
+            },
+            {
+              "name": "Number",
+              "value": null,
+              "field_id": 2,
+              "data_type": "number",
+              "typed_value": 1.25
+            },
+            {
+              "name": "Flag",
+              "value": null,
+              "field_id": 3,
+              "data_type": "boolean",
+              "typed_value": false
+            },
+            {
+              "name": "Date",
+              "value": null,
+              "field_id": 4,
+              "data_type": "date",
+              "typed_value": "2026-11-19"
+            }
+          ],
+          "barcodes": []
+        }
+      },
+      "canonical_json": "{\"content\":\"OCR\",\"correspondent_id\":12,\"created_at\":\"2026-11-17T12:00:00.000000+00:00\",\"document_id\":123,\"document_type_id\":3,\"modified_at\":\"2026-11-17T12:05:00.000000+00:00\",\"owner_id\":5,\"public_metadata\":{\"added\":null,\"asn\":null,\"barcodes\":[],\"checksum\":null,\"correspondent\":null,\"custom_fields\":[{\"data_type\":\"integer\",\"field_id\":1,\"name\":\"Integer\",\"typed_value\":9223372036854775807,\"value\":null},{\"data_type\":\"number\",\"field_id\":2,\"name\":\"Number\",\"typed_value\":1.25,\"value\":null},{\"data_type\":\"boolean\",\"field_id\":3,\"name\":\"Flag\",\"typed_value\":false,\"value\":null},{\"data_type\":\"date\",\"field_id\":4,\"name\":\"Date\",\"typed_value\":\"2026-11-19\",\"value\":null}],\"document_type\":null,\"notes\":[],\"original_filename\":null,\"page_count\":null,\"storage_path\":null,\"storage_path_id\":null,\"tag\":[]},\"tag_ids\":[1,4,7],\"title\":\"Contrato\"}",
+      "payload_checksum": "e54131b437dd2da6e1956e5e8f1407247fd0db36173a33b43a90266efa3d4f8d"
+    }
+  ]
+}

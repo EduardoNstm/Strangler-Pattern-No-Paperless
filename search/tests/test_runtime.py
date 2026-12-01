@@ -8,7 +8,7 @@ from search_service.app import create_app
 from search_service.config import Settings
 
 
-def test_http_server_starts_and_releases_its_socket() -> None:
+def test_http_server_starts_and_releases_its_socket(auth_headers: dict[str, str]) -> None:
     async def exercise() -> None:
         app = create_app(Settings(environment="test"))
         server = uvicorn.Server(
@@ -33,6 +33,18 @@ def test_http_server_starts_and_releases_its_socket() -> None:
                         assert response.status_code == 200
                         assert response.json() == {"status": status, "service": "search-service"}
                         assert response.headers["X-Request-ID"]
+                    denied = await client.post("/internal/v1/search", json={"query": "contract"})
+                    assert denied.status_code == 401
+                    allowed = await client.post(
+                        "/internal/v1/search",
+                        headers=auth_headers,
+                        json={
+                            "query": "contract",
+                            "authorization_scope": {"allowed_document_ids": []},
+                        },
+                    )
+                    assert allowed.status_code == 200
+                    assert allowed.json()["pagination"]["total"] == 0
             finally:
                 server.should_exit = True
                 async with asyncio.timeout(5):

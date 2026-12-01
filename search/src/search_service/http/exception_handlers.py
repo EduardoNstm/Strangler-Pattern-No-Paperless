@@ -9,6 +9,7 @@ from starlette.responses import JSONResponse
 
 from search_service.contracts import ErrorDetail, ErrorResponse
 from search_service.errors import ApplicationError
+from search_service.telemetry import safe_error_code
 
 logger = logging.getLogger(__name__)
 
@@ -21,6 +22,7 @@ def error_response(
     headers: Mapping[str, str] | None = None,
 ) -> JSONResponse:
     request_id: str = request.state.request_id
+    request.state.telemetry_error_code = safe_error_code(code)
     return JSONResponse(
         status_code=status_code,
         content=ErrorResponse(
@@ -71,7 +73,13 @@ async def validation_error_handler(request: Request, exc: Exception) -> JSONResp
 
 async def contract_error_handler(request: Request, exc: Exception) -> JSONResponse:
     logger.error(
-        "Response contract validation failed", extra={"request_id": request.state.request_id}
+        "Response contract validation failed",
+        extra={
+            "request_id": request.state.request_id,
+            "operation": "http.error",
+            "status": "failure",
+            "error_code": "CONTRACT_VALIDATION_ERROR",
+        },
     )
     return error_response(
         request, 500, "CONTRACT_VALIDATION_ERROR", "Response contract validation failed."
@@ -82,7 +90,12 @@ async def unexpected_error_handler(request: Request, exc: Exception) -> JSONResp
     logger.error(
         "Unhandled exception type=%s",
         type(exc).__name__,
-        extra={"request_id": request.state.request_id},
+        extra={
+            "request_id": request.state.request_id,
+            "operation": "http.error",
+            "status": "failure",
+            "error_code": "INTERNAL_ERROR",
+        },
     )
     return error_response(request, 500, "INTERNAL_ERROR", "An internal error occurred.")
 

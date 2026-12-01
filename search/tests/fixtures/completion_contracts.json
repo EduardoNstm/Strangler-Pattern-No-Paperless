@@ -1,0 +1,112 @@
+{
+  "SuggestRequest": {
+    "query": "en",
+    "limit": 2,
+    "authorization_scope": {
+      "allowed_document_ids": [
+        1,
+        2
+      ]
+    }
+  },
+  "SuggestResponse": {
+    "suggestions": [
+      "energia"
+    ],
+    "index_generation": "fixture-generation"
+  },
+  "SimilarRequest": {
+    "document_id": 1,
+    "pagination": {
+      "page": 1,
+      "page_size": 20
+    },
+    "authorization_scope": {
+      "allowed_document_ids": [
+        1,
+        2
+      ]
+    }
+  },
+  "SearchResponse": {
+    "index_generation": "fixture-generation",
+    "results": [
+      {
+        "document_id": 2,
+        "source_version": 3,
+        "indexed_at": "2026-11-19T12:00:00Z",
+        "score": 1.5
+      }
+    ],
+    "pagination": {
+      "page": 1,
+      "page_size": 20,
+      "total": 1
+    }
+  },
+  "InventoryResponse": {
+    "index_generation": "fixture-generation",
+    "items": [
+      {
+        "document_id": 1,
+        "source_version": 3,
+        "payload_checksum": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "deleted": false
+      },
+      {
+        "document_id": 2,
+        "source_version": 5,
+        "payload_checksum": null,
+        "deleted": true
+      }
+    ],
+    "next_cursor": null
+  },
+  "BackfillRevision": {
+    "document_id": 123,
+    "source_version": 15,
+    "document": {
+      "title": "Contrato",
+      "content": "OCR",
+      "created_at": "2026-11-17T12:00:00Z",
+      "modified_at": "2026-11-17T12:05:00Z",
+      "correspondent_id": 12,
+      "document_type_id": 3,
+      "tag_ids": [
+        1,
+        4,
+        7
+      ],
+      "owner_id": 5,
+      "source_version": 15,
+      "public_metadata": {
+        "custom_fields": [
+          {
+            "name": "Integer",
+            "field_id": 1,
+            "data_type": "integer",
+            "typed_value": 9223372036854775807
+          },
+          {
+            "name": "Number",
+            "field_id": 2,
+            "data_type": "number",
+            "typed_value": 1.25
+          },
+          {
+            "name": "Flag",
+            "field_id": 3,
+            "data_type": "boolean",
+            "typed_value": false
+          },
+          {
+            "name": "Date",
+            "field_id": 4,
+            "data_type": "date",
+            "typed_value": "2026-11-19"
+          }
+        ]
+      }
+    }
+  }
+}
