@@ -1,5 +1,7 @@
 # Lab 8 — Atividade 1 — Testes de Contrato e E2E (Playwright)
 
+Para executar a suíte a partir deste repositório, siga o [guia de testes de contrato e Playwright](../../../paperless/prototype/tests/README.md). A [instrumentação de observabilidade dos testes](../../../paperless/prototype/tests/observability.py) também está disponível no checkout.
+
 ### Objetivo
 
 Garantir a integração consistente entre o monólito (**Paperless-ngx**) e os microsserviços (**OCR** e **Search**) por meio de **testes de contrato** e **testes End-to-End (E2E)** automatizados com **Playwright (Python)** executando contra os contêineres reais via Docker Compose.
