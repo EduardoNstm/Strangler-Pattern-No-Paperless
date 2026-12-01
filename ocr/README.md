@@ -35,7 +35,7 @@ O serviço tem dois motores atrás da mesma interface, escolhidos pelo build arg
 ./scripts/ocr-arquivo.sh    # passa pelo contrato o que estiver em entrada/
 ```
 
-Os testes HTTP usam o motor selecionado; as simulações e as verificações de reconhecimento real ficam em módulos separados. O corpus inclui sete documentos sintéticos com manifesto e hashes de entrada. Comandos, resultados e limitações da TEST-02 estão em [validação do serviço e da ACL](docs/testing/TEST-02.md).
+Os testes HTTP usam o motor selecionado; as simulações e as verificações de reconhecimento real ficam em módulos separados. O corpus inclui sete documentos sintéticos com manifesto e hashes de entrada. Comandos, resultados e limitações da TEST-02 estão em [resultados da execução TEST-02](docs/evidence/test02-results.json).
 
 ## Execução da suíte integrada
 
@@ -46,4 +46,4 @@ PAPERLESS_REPO=/caminho/absoluto/para/paperless ./scripts/test-ocr-acl.sh
 PAPERLESS_REPO=/caminho/absoluto/para/paperless ./scripts/test-ocr-acl.sh --engine tesseract
 ```
 
-`--engine tesseract` acrescenta os testes reais da ACL aos testes rápidos. O E2E Compose é uma suíte separada: `scripts/testar-ocr.sh --suite integration --engine mock|tesseract`. O motor real seleciona os alvos de reconhecimento e de permissões, sem executar o mock. Consulte [comandos, pré-requisitos, relatórios e CI](docs/testing/runners-ci.md).
+`--engine tesseract` acrescenta os testes reais da ACL aos testes rápidos. O E2E Compose é uma suíte separada: `scripts/testar-ocr.sh --suite integration --engine mock|tesseract`. O motor real seleciona os alvos de reconhecimento e de permissões, sem executar o mock. Consulte [roteiro de reprodução da PoC](docs/testing/reproduzir-poc.md).
