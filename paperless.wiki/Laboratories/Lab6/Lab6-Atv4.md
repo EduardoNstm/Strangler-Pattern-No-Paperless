@@ -1,5 +1,7 @@
 # Lab 6 — Atividade 4 — API Preliminar (API-first / OpenAPI)
 
+Nesta publicação, consulte o [contrato preliminar da PoC](../../../paperless/poc/lab6-search/openapi.yaml) e o [contrato do serviço Search implementado](../../../search/openapi.json).
+
 Esta página documenta exclusivamente a quarta parte da Atividade #1: a definição API-first do serviço de busca.
 
 ## 4.1 Contrato como Fonte de Verdade
