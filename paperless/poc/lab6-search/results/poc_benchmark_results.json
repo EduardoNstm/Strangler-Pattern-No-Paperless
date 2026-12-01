@@ -1,0 +1,1219 @@
+{
+  "generated_at": "2026-11-06T19:26:59.679553+00:00",
+  "dataset_size": 75,
+  "embedding_dimensions": 64,
+  "container_resources": {
+    "paperless-search-pgvector-poc": {
+      "mem_usage": "39.11MiB / 7.702GiB",
+      "mem_perc": "0.50%",
+      "cpu_perc": "0.03%"
+    },
+    "paperless-search-es-poc": {
+      "mem_usage": "1.08GiB / 7.702GiB",
+      "mem_perc": "14.02%",
+      "cpu_perc": "1.78%"
+    }
+  },
+  "postgresql_pgvector": {
+    "summary": {
+      "engine": "PostgreSQL 16 + pgvector (GIN tsvector + HNSW vector_cosine_ops)",
+      "documents_indexed": 75,
+      "schema_creation_ms": 27.89,
+      "indexing_total_ms": 59.42,
+      "indexing_per_doc_ms": 0.792,
+      "total_size_pretty": "408 kB",
+      "total_size_bytes": 417792,
+      "indexes_size_pretty": "256 kB",
+      "avg_query_latency_ms": 0.75,
+      "max_query_latency_ms": 1.44
+    },
+    "full_text_search": [
+      {
+        "id": "FTS-01",
+        "description": "Busca textual simples por termos contábeis/fiscais (DARF + Receita Federal)",
+        "query": "DARF Receita Federal tributos",
+        "expected_category": "tributario_fiscal",
+        "latency_ms": 1.12,
+        "hits_count": 5,
+        "top1_expected_category_match": true,
+        "top_hits": [
+          {
+            "id": 11,
+            "title": "Guia DARF de Recolhimento de Tributos Federais — Competência 01/2026",
+            "document_type": "Certidão",
+            "correspondent": "Receita Federal do Brasil",
+            "category": "tributario_fiscal",
+            "score": 3.4,
+            "highlight": "sobre o lucro presumido conforme regulamentação da <mark>Receita</mark> <mark>Federal</mark>."
+          },
+          {
+            "id": 13,
+            "title": "Comprovante de Transmissão de Declaração Fiscal DCTFWeb — Fevereiro/2026",
+            "document_type": "Certidão",
+            "correspondent": "Receita Federal do Brasil",
+            "category": "tributario_fiscal",
+            "score": 1.4,
+            "highlight": "<mark>tributos</mark>. Processado com sucesso nos sistemas da <mark>Receita</mark>"
+          },
+          {
+            "id": 12,
+            "title": "Certidão Negativa de Débitos Relativos a Créditos Tributários Federais",
+            "document_type": "Certidão",
+            "correspondent": "Receita Federal do Brasil",
+            "category": "tributario_fiscal",
+            "score": 1.2,
+            "highlight": "<mark>Receita</mark> <mark>Federal</mark> do Brasil e a Procuradoria-Geral"
+          }
+        ]
+      },
+      {
+        "id": "FTS-02",
+        "description": "Busca textual técnica por arquitetura de busca e problemas de lock no Tantivy",
+        "query": "Tantivy file locks microsserviço busca",
+        "expected_category": "engenharia_software_busca",
+        "latency_ms": 0.73,
+        "hits_count": 5,
+        "top1_expected_category_match": true,
+        "top_hits": [
+          {
+            "id": 51,
+            "title": "ADR-006: Padrão Database-per-Service e Extração do Motor de Busca do Paperless-ngx",
+            "document_type": "Relatório Técnico",
+            "correspondent": "Equipe de Arquitetura Capstone",
+            "category": "engenharia_software_busca",
+            "score": 2.4,
+            "highlight": "<mark>file</mark> <mark>locks</mark> em disco) por um <mark>microsserviço</mark> de <mark>busca</mark>"
+          },
+          {
+            "id": 53,
+            "title": "Especificação OpenAPI 3.1.0 para o Microsserviço de Busca (/search e /suggest)",
+            "document_type": "Relatório Técnico",
+            "correspondent": "Equipe de Arquitetura Capstone",
+            "category": "engenharia_software_busca",
+            "score": 2.4,
+            "highlight": "<mark>busca</mark> na porta 8081 incluindo <mark>busca</mark> textual completa"
+          },
+          {
+            "id": 57,
+            "title": "Matriz de Controle de Acesso Baseado em Papéis (RBAC) e Permissões de Busca",
+            "document_type": "Relatório Técnico",
+            "correspondent": "Comitê de Segurança e Privacidade (DPO)",
+            "category": "seguranca_lgpd_iam",
+            "score": 1.4,
+            "highlight": "<mark>microsserviço</mark> de <mark>busca</mark> apliquem filtros estritos de owner"
+          }
+        ]
+      },
+      {
+        "id": "FTS-03",
+        "description": "Busca textual médica por exames laboratoriais e cardiologia",
+        "query": "hemograma cardiologia Hospital Sírio-Libanês",
+        "expected_category": "saude_diagnostico",
+        "latency_ms": 0.66,
+        "hits_count": 5,
+        "top1_expected_category_match": true,
+        "top_hits": [
+          {
+            "id": 21,
+            "title": "Laudo de Exame Laboratorial — Hemograma Completo e Perfil Lipídico",
+            "document_type": "Laudo Médico",
+            "correspondent": "Hospital Sírio-Libanês",
+            "category": "saude_diagnostico",
+            "score": 2.8,
+            "highlight": "<mark>Hospital</mark> <mark>Sírio</mark>-<mark>Libanês</mark>. Amostra de sangue venoso apresentou"
+          },
+          {
+            "id": 23,
+            "title": "Avaliação Clínica de Cardiologia — Eletrocardiograma e Teste Ergométrico",
+            "document_type": "Laudo Médico",
+            "correspondent": "Hospital Sírio-Libanês",
+            "category": "saude_diagnostico",
+            "score": 2.8,
+            "highlight": "<mark>Hospital</mark> <mark>Sírio</mark>-<mark>Libanês</mark>. Resposta cronotrópica e pressórica fisiológica"
+          },
+          {
+            "id": 22,
+            "title": "Relatório de Diagnóstico por Imagem — Ressonância Magnética da Coluna Lombar",
+            "document_type": "Laudo Médico",
+            "correspondent": "Hospital Sírio-Libanês",
+            "category": "saude_diagnostico",
+            "score": 1.8,
+            "highlight": "<mark>Hospital</mark> <mark>Sírio</mark>-<mark>Libanês</mark>. Estruturas ósseas preservadas e ausência"
+          }
+        ]
+      }
+    ],
+    "filtered_search": [
+      {
+        "id": "FLT-01",
+        "description": "Filtro combinado: Faturas de utilidades criadas a partir de 2026-01-01 para owner_id=1",
+        "query": "consumo tarifa",
+        "filters": {
+          "document_type": "Fatura",
+          "created_from": "2026-01-01",
+          "owner_id": 1
+        },
+        "latency_ms": 0.77,
+        "hits_count": 3,
+        "top_hits": [
+          {
+            "id": 1,
+            "title": "Fatura de Fornecimento Elétrico — Unidade Matriz Janeiro/2026",
+            "document_type": "Fatura",
+            "correspondent": "Enel Distribuição SP",
+            "tags": [
+              "energia",
+              "utilidades",
+              "mensal"
+            ],
+            "created": "2026-01-08",
+            "owner_id": 1,
+            "score": 0.3
+          },
+          {
+            "id": 10,
+            "title": "Certificado de Potabilidade e Análise Hídrica Semestral — Maio/2026",
+            "document_type": "Fatura",
+            "correspondent": "Sabesp Saneamento Básico",
+            "tags": [
+              "agua",
+              "saneamento",
+              "utilidades"
+            ],
+            "created": "2026-02-04",
+            "owner_id": 1,
+            "score": 0.2
+          },
+          {
+            "id": 4,
+            "title": "Fatura Mensal de Iluminação e Rede Elétrica — Filial Campinas Abril/2026",
+            "document_type": "Fatura",
+            "correspondent": "Enel Distribuição SP",
+            "tags": [
+              "energia",
+              "utilidades",
+              "mensal"
+            ],
+            "created": "2026-01-17",
+            "owner_id": 1,
+            "score": 0.2
+          }
+        ]
+      },
+      {
+        "id": "FLT-02",
+        "description": "Filtro por tag ('juridico') e tipo documental ('Contrato')",
+        "query": "obrigações cláusulas multa",
+        "filters": {
+          "document_type": "Contrato",
+          "tag": "juridico"
+        },
+        "latency_ms": 0.57,
+        "hits_count": 5,
+        "top_hits": [
+          {
+            "id": 31,
+            "title": "Contrato de Prestação de Serviços Tecnológicos e Cláusulas de SLA",
+            "document_type": "Contrato",
+            "correspondent": "Advocacia Mendes & Associados",
+            "tags": [
+              "contrato",
+              "juridico",
+              "compliance"
+            ],
+            "created": "2026-04-08",
+            "owner_id": 1,
+            "score": 1.4
+          },
+          {
+            "id": 35,
+            "title": "Distrato e Termo de Quitação Recíproca de Obrigações Contratuais",
+            "document_type": "Contrato",
+            "correspondent": "Advocacia Mendes & Associados",
+            "tags": [
+              "contrato",
+              "juridico",
+              "compliance"
+            ],
+            "created": "2026-04-20",
+            "owner_id": 2,
+            "score": 1.2
+          },
+          {
+            "id": 34,
+            "title": "Parecer Jurídico sobre Responsabilidade Civil e Cláusulas de Indenização",
+            "document_type": "Contrato",
+            "correspondent": "Advocacia Mendes & Associados",
+            "tags": [
+              "contrato",
+              "juridico",
+              "compliance"
+            ],
+            "created": "2026-04-17",
+            "owner_id": 1,
+            "score": 1.0
+          }
+        ]
+      },
+      {
+        "id": "FLT-03",
+        "description": "Filtro por correspondente ('Banco Itaú Unibanco S.A.') e tipo ('Comprovante Bancário')",
+        "query": "transferência quitação",
+        "filters": {
+          "correspondent": "Banco Itaú Unibanco S.A.",
+          "document_type": "Comprovante Bancário"
+        },
+        "latency_ms": 0.54,
+        "hits_count": 3,
+        "top_hits": [
+          {
+            "id": 49,
+            "title": "Aviso de Transferência Eletrônica Disponível (TED) — Remessa Corporativa",
+            "document_type": "Comprovante Bancário",
+            "correspondent": "Banco Itaú Unibanco S.A.",
+            "tags": [
+              "banco",
+              "pix",
+              "comprovante"
+            ],
+            "created": "2026-06-01",
+            "owner_id": 1,
+            "score": 1.4
+          },
+          {
+            "id": 46,
+            "title": "Comprovante de Transferência Instantânea PIX — Liquidação de Fornecedor",
+            "document_type": "Comprovante Bancário",
+            "correspondent": "Banco Itaú Unibanco S.A.",
+            "tags": [
+              "banco",
+              "pix",
+              "comprovante"
+            ],
+            "created": "2026-05-23",
+            "owner_id": 1,
+            "score": 1.4
+          },
+          {
+            "id": 47,
+            "title": "Extrato Consolidado de Conta Corrente e Aplicações Financeiras — Março/2026",
+            "document_type": "Comprovante Bancário",
+            "correspondent": "Banco Itaú Unibanco S.A.",
+            "tags": [
+              "banco",
+              "pix",
+              "comprovante"
+            ],
+            "created": "2026-05-26",
+            "owner_id": 2,
+            "score": 0.2
+          }
+        ]
+      }
+    ],
+    "semantic_vector_search": [
+      {
+        "id": "SEM-01",
+        "description": "Consulta conceitual sobre gastos de eletricidade e conta de luz (sem usar 'Enel' ou 'Fatura')",
+        "query": "despesas com conta de luz e eletricidade residencial",
+        "expected_category": "energia_eletrica",
+        "strict_lexical_and_hits": 0,
+        "latency_ms": 0.77,
+        "top3_category_precision": 1.0,
+        "top_hits": [
+          {
+            "id": 3,
+            "title": "Aviso de Reajuste Tarifário e Consumo em kWh — Março/2026",
+            "document_type": "Fatura",
+            "correspondent": "Enel Distribuição SP",
+            "category": "energia_eletrica",
+            "cosine_similarity": 0.9489
+          },
+          {
+            "id": 1,
+            "title": "Fatura de Fornecimento Elétrico — Unidade Matriz Janeiro/2026",
+            "document_type": "Fatura",
+            "correspondent": "Enel Distribuição SP",
+            "category": "energia_eletrica",
+            "cosine_similarity": 0.9448
+          },
+          {
+            "id": 4,
+            "title": "Fatura Mensal de Iluminação e Rede Elétrica — Filial Campinas Abril/2026",
+            "document_type": "Fatura",
+            "correspondent": "Enel Distribuição SP",
+            "category": "energia_eletrica",
+            "cosine_similarity": 0.9346
+          }
+        ]
+      },
+      {
+        "id": "SEM-02",
+        "description": "Consulta conceitual sobre demissão de funcionário e direitos na saída da empresa",
+        "query": "demissão de empregado, acerto trabalhista e saída da empresa",
+        "expected_category": "trabalhista_rh",
+        "strict_lexical_and_hits": 0,
+        "latency_ms": 0.41,
+        "top3_category_precision": 1.0,
+        "top_hits": [
+          {
+            "id": 38,
+            "title": "Aviso e Recibo de Concessão de Férias Regulamentares — Exercício 2025/2026",
+            "document_type": "Recibo Trabalhista",
+            "correspondent": "Diretoria de Recursos Humanos",
+            "category": "trabalhista_rh",
+            "cosine_similarity": 0.996
+          },
+          {
+            "id": 36,
+            "title": "Termo de Rescisão do Contrato de Trabalho (TRCT) e Aviso Prévio Indenizado",
+            "document_type": "Recibo Trabalhista",
+            "correspondent": "Diretoria de Recursos Humanos",
+            "category": "trabalhista_rh",
+            "cosine_similarity": 0.9881
+          },
+          {
+            "id": 40,
+            "title": "Extrato Analítico de Recolhimento do FGTS e Contribuição Previdenciária INSS",
+            "document_type": "Recibo Trabalhista",
+            "correspondent": "Diretoria de Recursos Humanos",
+            "category": "trabalhista_rh",
+            "cosine_similarity": 0.9677
+          }
+        ]
+      },
+      {
+        "id": "SEM-03",
+        "description": "Consulta conceitual sobre proteção de privacidade e controle de acesso a documentos confidenciais",
+        "query": "proteção de dados pessoais, privacidade LGPD e bloqueio de acesso não autorizado",
+        "expected_category": "seguranca_lgpd_iam",
+        "strict_lexical_and_hits": 0,
+        "latency_ms": 0.44,
+        "top3_category_precision": 1.0,
+        "top_hits": [
+          {
+            "id": 56,
+            "title": "Relatório de Impacto à Proteção de Dados Pessoais (RIPD / LGPD) — Gestão Documental",
+            "document_type": "Relatório Técnico",
+            "correspondent": "Comitê de Segurança e Privacidade (DPO)",
+            "category": "seguranca_lgpd_iam",
+            "cosine_similarity": 0.9743
+          },
+          {
+            "id": 60,
+            "title": "Plano de Resposta a Incidentes de Segurança e Trilha de Auditoria Imutável",
+            "document_type": "Relatório Técnico",
+            "correspondent": "Comitê de Segurança e Privacidade (DPO)",
+            "category": "seguranca_lgpd_iam",
+            "cosine_similarity": 0.9287
+          },
+          {
+            "id": 57,
+            "title": "Matriz de Controle de Acesso Baseado em Papéis (RBAC) e Permissões de Busca",
+            "document_type": "Relatório Técnico",
+            "correspondent": "Comitê de Segurança e Privacidade (DPO)",
+            "category": "seguranca_lgpd_iam",
+            "cosine_similarity": 0.8913
+          }
+        ]
+      }
+    ],
+    "hybrid_rrf_search": [
+      {
+        "id": "HYB-01",
+        "description": "Busca Híbrida (RRF: Texto Completo + Vetorial Semântico + Filtro): arquitetura de busca e teorema CAP em Relatórios Técnicos",
+        "query": "banco de dados por serviço busca semântica vetorial consistência eventual CAP",
+        "filter_document_type": "Relatório Técnico",
+        "expected_category": "engenharia_software_busca",
+        "latency_ms": 1.44,
+        "top_hits": [
+          {
+            "id": 51,
+            "title": "ADR-006: Padrão Database-per-Service e Extração do Motor de Busca do Paperless-ngx",
+            "document_type": "Relatório Técnico",
+            "category": "engenharia_software_busca",
+            "fts_rank": 1,
+            "vec_rank": 1,
+            "cosine_similarity": 0.9892,
+            "rrf_score": 0.032787
+          },
+          {
+            "id": 53,
+            "title": "Especificação OpenAPI 3.1.0 para o Microsserviço de Busca (/search e /suggest)",
+            "document_type": "Relatório Técnico",
+            "category": "engenharia_software_busca",
+            "fts_rank": 3,
+            "vec_rank": 2,
+            "cosine_similarity": 0.981,
+            "rrf_score": 0.032002
+          },
+          {
+            "id": 55,
+            "title": "Plano de Reconciliação de Índices e Consistência Eventual em Sistemas Distribuídos",
+            "document_type": "Relatório Técnico",
+            "category": "engenharia_software_busca",
+            "fts_rank": 2,
+            "vec_rank": 3,
+            "cosine_similarity": 0.9779,
+            "rrf_score": 0.032002
+          }
+        ]
+      },
+      {
+        "id": "HYB-02",
+        "description": "Busca Híbrida (RRF: Texto Completo + Vetorial Semântico + Filtro): sinistro e cobertura de apólice de seguro em Contratos",
+        "query": "indenização de sinistro franquia e cobertura patrimonial da seguradora",
+        "filter_document_type": "Contrato",
+        "expected_category": "seguros_apolices",
+        "latency_ms": 0.77,
+        "top_hits": [
+          {
+            "id": 61,
+            "title": "Apólice de Seguro Empresarial e Patrimonial — Cobertura contra Incêndio e Danos Elétricos",
+            "document_type": "Contrato",
+            "category": "seguros_apolices",
+            "fts_rank": 1,
+            "vec_rank": 2,
+            "cosine_similarity": 0.9645,
+            "rrf_score": 0.032522
+          },
+          {
+            "id": 63,
+            "title": "Endosso de Inclusão de Novos Equipamentos na Apólice Patrimonial",
+            "document_type": "Contrato",
+            "category": "seguros_apolices",
+            "fts_rank": 3,
+            "vec_rank": 1,
+            "cosine_similarity": 0.9681,
+            "rrf_score": 0.032266
+          },
+          {
+            "id": 64,
+            "title": "Relatório de Regulação de Sinistro e Comprovante de Indenização Securitaria",
+            "document_type": "Contrato",
+            "category": "seguros_apolices",
+            "fts_rank": 2,
+            "vec_rank": 3,
+            "cosine_similarity": 0.959,
+            "rrf_score": 0.032002
+          }
+        ]
+      }
+    ]
+  },
+  "elasticsearch": {
+    "summary": {
+      "engine": "Elasticsearch 8.15.0 (Lucene BM25 + HNSW dense_vector cosine)",
+      "documents_indexed": 75,
+      "schema_creation_ms": 220.43,
+      "indexing_total_ms": 76.76,
+      "indexing_per_doc_ms": 1.023,
+      "total_size_pretty": "120.9 kB",
+      "total_size_bytes": 123787,
+      "avg_query_latency_ms": 12.61,
+      "max_query_latency_ms": 21.51
+    },
+    "full_text_search": [
+      {
+        "id": "FTS-01",
+        "description": "Busca textual simples por termos contábeis/fiscais (DARF + Receita Federal)",
+        "query": "DARF Receita Federal tributos",
+        "expected_category": "tributario_fiscal",
+        "latency_ms": 15.04,
+        "es_took_ms": 10,
+        "hits_count": 5,
+        "top1_expected_category_match": true,
+        "top_hits": [
+          {
+            "id": 11,
+            "title": "Guia DARF de Recolhimento de Tributos Federais — Competência 01/2026",
+            "document_type": "Certidão",
+            "correspondent": "Receita Federal do Brasil",
+            "category": "tributario_fiscal",
+            "score": 28.15,
+            "highlight": "Alíquota calculada sobre o lucro presumido conforme regulamentação da <mark>Receita</mark> <mark>Federal</mark>."
+          },
+          {
+            "id": 15,
+            "title": "Relatório de Auditoria Tributária e Retenções na Fonte — Abril/2026",
+            "document_type": "Certidão",
+            "correspondent": "Receita Federal do Brasil",
+            "category": "tributario_fiscal",
+            "score": 13.8455,
+            "highlight": "Conformidade integral perante as normas da <mark>Receita</mark> <mark>Federal</mark> e fisco municipal."
+          },
+          {
+            "id": 12,
+            "title": "Certidão Negativa de Débitos Relativos a Créditos Tributários Federais",
+            "document_type": "Certidão",
+            "correspondent": "Receita Federal do Brasil",
+            "category": "tributario_fiscal",
+            "score": 11.2725,
+            "highlight": "A <mark>Receita</mark> <mark>Federal</mark> do Brasil e a Procuradoria-Geral da Fazenda Nacional certificam que não constam pendências ou inscrições em dívida ativa em"
+          }
+        ]
+      },
+      {
+        "id": "FTS-02",
+        "description": "Busca textual técnica por arquitetura de busca e problemas de lock no Tantivy",
+        "query": "Tantivy file locks microsserviço busca",
+        "expected_category": "engenharia_software_busca",
+        "latency_ms": 14.76,
+        "es_took_ms": 10,
+        "hits_count": 5,
+        "top1_expected_category_match": true,
+        "top_hits": [
+          {
+            "id": 53,
+            "title": "Especificação OpenAPI 3.1.0 para o Microsserviço de Busca (/search e /suggest)",
+            "document_type": "Relatório Técnico",
+            "correspondent": "Equipe de Arquitetura Capstone",
+            "category": "engenharia_software_busca",
+            "score": 25.8957,
+            "highlight": "Definição API-first do serviço de <mark>busca</mark> na porta 8081 incluindo <mark>busca</mark> textual completa, similaridade semântica por vetores densos, filtros por"
+          },
+          {
+            "id": 51,
+            "title": "ADR-006: Padrão Database-per-Service e Extração do Motor de Busca do Paperless-ngx",
+            "document_type": "Relatório Técnico",
+            "correspondent": "Equipe de Arquitetura Capstone",
+            "category": "engenharia_software_busca",
+            "score": 16.565,
+            "highlight": "Decisão arquitetural substituindo o índice local <mark>Tantivy</mark> (sujeito a contenção de <mark>file</mark> <mark>locks</mark> em disco) por um <mark>microsserviço</mark> de <mark>busca</mark> desacoplado"
+          },
+          {
+            "id": 57,
+            "title": "Matriz de Controle de Acesso Baseado em Papéis (RBAC) e Permissões de Busca",
+            "document_type": "Relatório Técnico",
+            "correspondent": "Comitê de Segurança e Privacidade (DPO)",
+            "category": "seguranca_lgpd_iam",
+            "score": 10.8411,
+            "highlight": "Especificação de segurança garantindo que consultas no <mark>microsserviço</mark> de <mark>busca</mark> apliquem filtros estritos de owner_id e viewer_ids, impedindo vazamento"
+          }
+        ]
+      },
+      {
+        "id": "FTS-03",
+        "description": "Busca textual médica por exames laboratoriais e cardiologia",
+        "query": "hemograma cardiologia Hospital Sírio-Libanês",
+        "expected_category": "saude_diagnostico",
+        "latency_ms": 13.59,
+        "es_took_ms": 9,
+        "hits_count": 5,
+        "top1_expected_category_match": true,
+        "top_hits": [
+          {
+            "id": 21,
+            "title": "Laudo de Exame Laboratorial — Hemograma Completo e Perfil Lipídico",
+            "document_type": "Laudo Médico",
+            "correspondent": "Hospital Sírio-Libanês",
+            "category": "saude_diagnostico",
+            "score": 16.9088,
+            "highlight": "Resultados analíticos processados pelo laboratório clínico do <mark>Hospital</mark> <mark>Sírio</mark>-<mark>Libanês</mark>."
+          },
+          {
+            "id": 22,
+            "title": "Relatório de Diagnóstico por Imagem — Ressonância Magnética da Coluna Lombar",
+            "document_type": "Laudo Médico",
+            "correspondent": "Hospital Sírio-Libanês",
+            "category": "saude_diagnostico",
+            "score": 16.9088,
+            "highlight": "Exame radiológico realizado no centro de diagnóstico do <mark>Hospital</mark> <mark>Sírio</mark>-<mark>Libanês</mark>."
+          },
+          {
+            "id": 23,
+            "title": "Avaliação Clínica de Cardiologia — Eletrocardiograma e Teste Ergométrico",
+            "document_type": "Laudo Médico",
+            "correspondent": "Hospital Sírio-Libanês",
+            "category": "saude_diagnostico",
+            "score": 16.9088,
+            "highlight": "Laudo médico <mark>cardiológico</mark> emitido após protocolo em esteira no <mark>Hospital</mark> <mark>Sírio</mark>-<mark>Libanês</mark>."
+          }
+        ]
+      }
+    ],
+    "filtered_search": [
+      {
+        "id": "FLT-01",
+        "description": "Filtro combinado: Faturas de utilidades criadas a partir de 2026-01-01 para owner_id=1",
+        "query": "consumo tarifa",
+        "filters": {
+          "document_type": "Fatura",
+          "created_from": "2026-01-01",
+          "owner_id": 1
+        },
+        "latency_ms": 9.71,
+        "es_took_ms": 5,
+        "hits_count": 3,
+        "top_hits": [
+          {
+            "id": 1,
+            "title": "Fatura de Fornecimento Elétrico — Unidade Matriz Janeiro/2026",
+            "document_type": "Fatura",
+            "correspondent": "Enel Distribuição SP",
+            "tags": [
+              "energia",
+              "utilidades",
+              "mensal"
+            ],
+            "created": "2026-01-08",
+            "owner_id": 1,
+            "score": 4.9351
+          },
+          {
+            "id": 4,
+            "title": "Fatura Mensal de Iluminação e Rede Elétrica — Filial Campinas Abril/2026",
+            "document_type": "Fatura",
+            "correspondent": "Enel Distribuição SP",
+            "tags": [
+              "energia",
+              "utilidades",
+              "mensal"
+            ],
+            "created": "2026-01-17",
+            "owner_id": 1,
+            "score": 2.9545
+          },
+          {
+            "id": 10,
+            "title": "Certificado de Potabilidade e Análise Hídrica Semestral — Maio/2026",
+            "document_type": "Fatura",
+            "correspondent": "Sabesp Saneamento Básico",
+            "tags": [
+              "agua",
+              "saneamento",
+              "utilidades"
+            ],
+            "created": "2026-02-04",
+            "owner_id": 1,
+            "score": 2.4529
+          }
+        ]
+      },
+      {
+        "id": "FLT-02",
+        "description": "Filtro por tag ('juridico') e tipo documental ('Contrato')",
+        "query": "obrigações cláusulas multa",
+        "filters": {
+          "document_type": "Contrato",
+          "tag": "juridico"
+        },
+        "latency_ms": 8.8,
+        "es_took_ms": 4,
+        "hits_count": 5,
+        "top_hits": [
+          {
+            "id": 35,
+            "title": "Distrato e Termo de Quitação Recíproca de Obrigações Contratuais",
+            "document_type": "Contrato",
+            "correspondent": "Advocacia Mendes & Associados",
+            "tags": [
+              "contrato",
+              "juridico",
+              "compliance"
+            ],
+            "created": "2026-04-20",
+            "owner_id": 2,
+            "score": 12.663
+          },
+          {
+            "id": 31,
+            "title": "Contrato de Prestação de Serviços Tecnológicos e Cláusulas de SLA",
+            "document_type": "Contrato",
+            "correspondent": "Advocacia Mendes & Associados",
+            "tags": [
+              "contrato",
+              "juridico",
+              "compliance"
+            ],
+            "created": "2026-04-08",
+            "owner_id": 1,
+            "score": 11.0151
+          },
+          {
+            "id": 34,
+            "title": "Parecer Jurídico sobre Responsabilidade Civil e Cláusulas de Indenização",
+            "document_type": "Contrato",
+            "correspondent": "Advocacia Mendes & Associados",
+            "tags": [
+              "contrato",
+              "juridico",
+              "compliance"
+            ],
+            "created": "2026-04-17",
+            "owner_id": 1,
+            "score": 11.0151
+          }
+        ]
+      },
+      {
+        "id": "FLT-03",
+        "description": "Filtro por correspondente ('Banco Itaú Unibanco S.A.') e tipo ('Comprovante Bancário')",
+        "query": "transferência quitação",
+        "filters": {
+          "correspondent": "Banco Itaú Unibanco S.A.",
+          "document_type": "Comprovante Bancário"
+        },
+        "latency_ms": 8.79,
+        "es_took_ms": 4,
+        "hits_count": 3,
+        "top_hits": [
+          {
+            "id": 46,
+            "title": "Comprovante de Transferência Instantânea PIX — Liquidação de Fornecedor",
+            "document_type": "Comprovante Bancário",
+            "correspondent": "Banco Itaú Unibanco S.A.",
+            "tags": [
+              "banco",
+              "pix",
+              "comprovante"
+            ],
+            "created": "2026-05-23",
+            "owner_id": 1,
+            "score": 11.0151
+          },
+          {
+            "id": 49,
+            "title": "Aviso de Transferência Eletrônica Disponível (TED) — Remessa Corporativa",
+            "document_type": "Comprovante Bancário",
+            "correspondent": "Banco Itaú Unibanco S.A.",
+            "tags": [
+              "banco",
+              "pix",
+              "comprovante"
+            ],
+            "created": "2026-06-01",
+            "owner_id": 1,
+            "score": 10.3841
+          },
+          {
+            "id": 47,
+            "title": "Extrato Consolidado de Conta Corrente e Aplicações Financeiras — Março/2026",
+            "document_type": "Comprovante Bancário",
+            "correspondent": "Banco Itaú Unibanco S.A.",
+            "tags": [
+              "banco",
+              "pix",
+              "comprovante"
+            ],
+            "created": "2026-05-26",
+            "owner_id": 2,
+            "score": 2.8198
+          }
+        ]
+      }
+    ],
+    "semantic_vector_search": [
+      {
+        "id": "SEM-01",
+        "description": "Consulta conceitual sobre gastos de eletricidade e conta de luz (sem usar 'Enel' ou 'Fatura')",
+        "query": "despesas com conta de luz e eletricidade residencial",
+        "expected_category": "energia_eletrica",
+        "strict_lexical_and_hits": 0,
+        "latency_ms": 9.22,
+        "es_took_ms": 4,
+        "top3_category_precision": 1.0,
+        "top_hits": [
+          {
+            "id": 3,
+            "title": "Aviso de Reajuste Tarifário e Consumo em kWh — Março/2026",
+            "document_type": "Fatura",
+            "correspondent": "Enel Distribuição SP",
+            "category": "energia_eletrica",
+            "es_knn_score": 0.9744,
+            "cosine_similarity": 0.9489
+          },
+          {
+            "id": 1,
+            "title": "Fatura de Fornecimento Elétrico — Unidade Matriz Janeiro/2026",
+            "document_type": "Fatura",
+            "correspondent": "Enel Distribuição SP",
+            "category": "energia_eletrica",
+            "es_knn_score": 0.9724,
+            "cosine_similarity": 0.9448
+          },
+          {
+            "id": 4,
+            "title": "Fatura Mensal de Iluminação e Rede Elétrica — Filial Campinas Abril/2026",
+            "document_type": "Fatura",
+            "correspondent": "Enel Distribuição SP",
+            "category": "energia_eletrica",
+            "es_knn_score": 0.9673,
+            "cosine_similarity": 0.9346
+          }
+        ]
+      },
+      {
+        "id": "SEM-02",
+        "description": "Consulta conceitual sobre demissão de funcionário e direitos na saída da empresa",
+        "query": "demissão de empregado, acerto trabalhista e saída da empresa",
+        "expected_category": "trabalhista_rh",
+        "strict_lexical_and_hits": 0,
+        "latency_ms": 10.21,
+        "es_took_ms": 5,
+        "top3_category_precision": 1.0,
+        "top_hits": [
+          {
+            "id": 38,
+            "title": "Aviso e Recibo de Concessão de Férias Regulamentares — Exercício 2025/2026",
+            "document_type": "Recibo Trabalhista",
+            "correspondent": "Diretoria de Recursos Humanos",
+            "category": "trabalhista_rh",
+            "es_knn_score": 0.998,
+            "cosine_similarity": 0.996
+          },
+          {
+            "id": 36,
+            "title": "Termo de Rescisão do Contrato de Trabalho (TRCT) e Aviso Prévio Indenizado",
+            "document_type": "Recibo Trabalhista",
+            "correspondent": "Diretoria de Recursos Humanos",
+            "category": "trabalhista_rh",
+            "es_knn_score": 0.9941,
+            "cosine_similarity": 0.9881
+          },
+          {
+            "id": 40,
+            "title": "Extrato Analítico de Recolhimento do FGTS e Contribuição Previdenciária INSS",
+            "document_type": "Recibo Trabalhista",
+            "correspondent": "Diretoria de Recursos Humanos",
+            "category": "trabalhista_rh",
+            "es_knn_score": 0.9839,
+            "cosine_similarity": 0.9677
+          }
+        ]
+      },
+      {
+        "id": "SEM-03",
+        "description": "Consulta conceitual sobre proteção de privacidade e controle de acesso a documentos confidenciais",
+        "query": "proteção de dados pessoais, privacidade LGPD e bloqueio de acesso não autorizado",
+        "expected_category": "seguranca_lgpd_iam",
+        "strict_lexical_and_hits": 0,
+        "latency_ms": 7.99,
+        "es_took_ms": 3,
+        "top3_category_precision": 1.0,
+        "top_hits": [
+          {
+            "id": 56,
+            "title": "Relatório de Impacto à Proteção de Dados Pessoais (RIPD / LGPD) — Gestão Documental",
+            "document_type": "Relatório Técnico",
+            "correspondent": "Comitê de Segurança e Privacidade (DPO)",
+            "category": "seguranca_lgpd_iam",
+            "es_knn_score": 0.9871,
+            "cosine_similarity": 0.9743
+          },
+          {
+            "id": 60,
+            "title": "Plano de Resposta a Incidentes de Segurança e Trilha de Auditoria Imutável",
+            "document_type": "Relatório Técnico",
+            "correspondent": "Comitê de Segurança e Privacidade (DPO)",
+            "category": "seguranca_lgpd_iam",
+            "es_knn_score": 0.9644,
+            "cosine_similarity": 0.9287
+          },
+          {
+            "id": 57,
+            "title": "Matriz de Controle de Acesso Baseado em Papéis (RBAC) e Permissões de Busca",
+            "document_type": "Relatório Técnico",
+            "correspondent": "Comitê de Segurança e Privacidade (DPO)",
+            "category": "seguranca_lgpd_iam",
+            "es_knn_score": 0.9457,
+            "cosine_similarity": 0.8913
+          }
+        ]
+      }
+    ],
+    "hybrid_rrf_search": [
+      {
+        "id": "HYB-01",
+        "description": "Busca Híbrida (RRF: Texto Completo + Vetorial Semântico + Filtro): arquitetura de busca e teorema CAP em Relatórios Técnicos",
+        "query": "banco de dados por serviço busca semântica vetorial consistência eventual CAP",
+        "filter_document_type": "Relatório Técnico",
+        "expected_category": "engenharia_software_busca",
+        "latency_ms": 21.51,
+        "top_hits": [
+          {
+            "id": 51,
+            "title": "ADR-006: Padrão Database-per-Service e Extração do Motor de Busca do Paperless-ngx",
+            "document_type": "Relatório Técnico",
+            "category": "engenharia_software_busca",
+            "fts_rank": 2,
+            "vec_rank": 1,
+            "cosine_similarity": 0.9892,
+            "rrf_score": 0.032522
+          },
+          {
+            "id": 55,
+            "title": "Plano de Reconciliação de Índices e Consistência Eventual em Sistemas Distribuídos",
+            "document_type": "Relatório Técnico",
+            "category": "engenharia_software_busca",
+            "fts_rank": 1,
+            "vec_rank": 3,
+            "cosine_similarity": 0.9779,
+            "rrf_score": 0.032266
+          },
+          {
+            "id": 53,
+            "title": "Especificação OpenAPI 3.1.0 para o Microsserviço de Busca (/search e /suggest)",
+            "document_type": "Relatório Técnico",
+            "category": "engenharia_software_busca",
+            "fts_rank": 5,
+            "vec_rank": 2,
+            "cosine_similarity": 0.981,
+            "rrf_score": 0.031514
+          }
+        ]
+      },
+      {
+        "id": "HYB-02",
+        "description": "Busca Híbrida (RRF: Texto Completo + Vetorial Semântico + Filtro): sinistro e cobertura de apólice de seguro em Contratos",
+        "query": "indenização de sinistro franquia e cobertura patrimonial da seguradora",
+        "filter_document_type": "Contrato",
+        "expected_category": "seguros_apolices",
+        "latency_ms": 19.12,
+        "top_hits": [
+          {
+            "id": 61,
+            "title": "Apólice de Seguro Empresarial e Patrimonial — Cobertura contra Incêndio e Danos Elétricos",
+            "document_type": "Contrato",
+            "category": "seguros_apolices",
+            "fts_rank": 1,
+            "vec_rank": 2,
+            "cosine_similarity": 0.9645,
+            "rrf_score": 0.032522
+          },
+          {
+            "id": 63,
+            "title": "Endosso de Inclusão de Novos Equipamentos na Apólice Patrimonial",
+            "document_type": "Contrato",
+            "category": "seguros_apolices",
+            "fts_rank": 3,
+            "vec_rank": 1,
+            "cosine_similarity": 0.9681,
+            "rrf_score": 0.032266
+          },
+          {
+            "id": 64,
+            "title": "Relatório de Regulação de Sinistro e Comprovante de Indenização Securitaria",
+            "document_type": "Contrato",
+            "category": "seguros_apolices",
+            "fts_rank": 2,
+            "vec_rank": 3,
+            "cosine_similarity": 0.959,
+            "rrf_score": 0.032002
+          }
+        ]
+      }
+    ]
+  },
+  "head_to_head_queries": [
+    {
+      "query_id": "FTS-01",
+      "category_type": "Texto Completo (FTS)",
+      "query": "DARF Receita Federal tributos",
+      "pg_latency_ms": 1.12,
+      "es_latency_ms": 15.04,
+      "pg_top3_ids": [
+        11,
+        13,
+        12
+      ],
+      "es_top3_ids": [
+        11,
+        15,
+        12
+      ],
+      "top1_same_doc": true,
+      "top3_overlap_count": 2
+    },
+    {
+      "query_id": "FTS-02",
+      "category_type": "Texto Completo (FTS)",
+      "query": "Tantivy file locks microsserviço busca",
+      "pg_latency_ms": 0.73,
+      "es_latency_ms": 14.76,
+      "pg_top3_ids": [
+        51,
+        53,
+        57
+      ],
+      "es_top3_ids": [
+        53,
+        51,
+        57
+      ],
+      "top1_same_doc": false,
+      "top3_overlap_count": 3
+    },
+    {
+      "query_id": "FTS-03",
+      "category_type": "Texto Completo (FTS)",
+      "query": "hemograma cardiologia Hospital Sírio-Libanês",
+      "pg_latency_ms": 0.66,
+      "es_latency_ms": 13.59,
+      "pg_top3_ids": [
+        21,
+        23,
+        22
+      ],
+      "es_top3_ids": [
+        21,
+        22,
+        23
+      ],
+      "top1_same_doc": true,
+      "top3_overlap_count": 3
+    },
+    {
+      "query_id": "FLT-01",
+      "category_type": "Filtros Combinados + RBAC",
+      "query": "consumo tarifa",
+      "pg_latency_ms": 0.77,
+      "es_latency_ms": 9.71,
+      "pg_top3_ids": [
+        1,
+        10,
+        4
+      ],
+      "es_top3_ids": [
+        1,
+        4,
+        10
+      ],
+      "top1_same_doc": true,
+      "top3_overlap_count": 3
+    },
+    {
+      "query_id": "FLT-02",
+      "category_type": "Filtros Combinados + RBAC",
+      "query": "obrigações cláusulas multa",
+      "pg_latency_ms": 0.57,
+      "es_latency_ms": 8.8,
+      "pg_top3_ids": [
+        31,
+        35,
+        34
+      ],
+      "es_top3_ids": [
+        35,
+        31,
+        34
+      ],
+      "top1_same_doc": false,
+      "top3_overlap_count": 3
+    },
+    {
+      "query_id": "FLT-03",
+      "category_type": "Filtros Combinados + RBAC",
+      "query": "transferência quitação",
+      "pg_latency_ms": 0.54,
+      "es_latency_ms": 8.79,
+      "pg_top3_ids": [
+        49,
+        46,
+        47
+      ],
+      "es_top3_ids": [
+        46,
+        49,
+        47
+      ],
+      "top1_same_doc": false,
+      "top3_overlap_count": 3
+    },
+    {
+      "query_id": "SEM-01",
+      "category_type": "Busca Semântica Vetorial (HNSW)",
+      "query": "despesas com conta de luz e eletricidade residencial",
+      "pg_latency_ms": 0.77,
+      "es_latency_ms": 9.22,
+      "pg_top3_ids": [
+        3,
+        1,
+        4
+      ],
+      "es_top3_ids": [
+        3,
+        1,
+        4
+      ],
+      "top1_same_doc": true,
+      "top3_overlap_count": 3
+    },
+    {
+      "query_id": "SEM-02",
+      "category_type": "Busca Semântica Vetorial (HNSW)",
+      "query": "demissão de empregado, acerto trabalhista e saída da empresa",
+      "pg_latency_ms": 0.41,
+      "es_latency_ms": 10.21,
+      "pg_top3_ids": [
+        38,
+        36,
+        40
+      ],
+      "es_top3_ids": [
+        38,
+        36,
+        40
+      ],
+      "top1_same_doc": true,
+      "top3_overlap_count": 3
+    },
+    {
+      "query_id": "SEM-03",
+      "category_type": "Busca Semântica Vetorial (HNSW)",
+      "query": "proteção de dados pessoais, privacidade LGPD e bloqueio de acesso não autorizado",
+      "pg_latency_ms": 0.44,
+      "es_latency_ms": 7.99,
+      "pg_top3_ids": [
+        56,
+        60,
+        57
+      ],
+      "es_top3_ids": [
+        56,
+        60,
+        57
+      ],
+      "top1_same_doc": true,
+      "top3_overlap_count": 3
+    },
+    {
+      "query_id": "HYB-01",
+      "category_type": "Busca Híbrida (RRF: FTS + Vetorial + Filtro)",
+      "query": "banco de dados por serviço busca semântica vetorial consistência eventual CAP",
+      "pg_latency_ms": 1.44,
+      "es_latency_ms": 21.51,
+      "pg_top3_ids": [
+        51,
+        53,
+        55
+      ],
+      "es_top3_ids": [
+        51,
+        55,
+        53
+      ],
+      "top1_same_doc": true,
+      "top3_overlap_count": 3
+    },
+    {
+      "query_id": "HYB-02",
+      "category_type": "Busca Híbrida (RRF: FTS + Vetorial + Filtro)",
+      "query": "indenização de sinistro franquia e cobertura patrimonial da seguradora",
+      "pg_latency_ms": 0.77,
+      "es_latency_ms": 19.12,
+      "pg_top3_ids": [
+        61,
+        63,
+        64
+      ],
+      "es_top3_ids": [
+        61,
+        63,
+        64
+      ],
+      "top1_same_doc": true,
+      "top3_overlap_count": 3
+    }
+  ]
+}

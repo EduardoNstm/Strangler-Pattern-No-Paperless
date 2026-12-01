@@ -1,0 +1,18 @@
+rule_files: [alerts.yml]
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: paperless_search_quarantined
+        values: '0 1 1 0'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: SearchQuarantine
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: SEARCH has quarantined deliveries
+      - eval_time: 3m
+        alertname: SearchQuarantine
+        exp_alerts: []

@@ -1,0 +1,48 @@
+# Tool caches
+**/__pycache__
+**/.ruff_cache/
+**/.mypy_cache/
+# Virtual environment & similar
+.venv/
+./src-ui/node_modules
+./src-ui/dist
+# Keep the compiled frontend already supplied by the official runtime image.
+src/documents/static/frontend/
+static/
+# IDE folders
+.idea/
+.vscode/
+./src-ui/.vscode
+# VCS
+.git
+**/.git
+# Local environment files must never enter the build context.
+**/.env
+**/.env.*
+# Test related
+**/.pytest_cache
+**/tests
+src/paperless_testing
+src/conftest.py
+**/*.spec.ts
+**/htmlcov
+**/.coverage
+**/.coverage.*
+**/coverage.xml
+**/junit.xml
+**/test-results/
+# Local folders
+./export
+./consume
+./media
+./data
+./tmp
+./.ci
+./.cache
+./docs
+./dist
+./scripts
+./resources
+# Other stuff
+**/*.drawio.png
+.mypy_baseline

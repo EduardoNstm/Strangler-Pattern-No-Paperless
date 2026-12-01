@@ -1,0 +1,42 @@
+{
+  "executed_at_local": "2026-11-15",
+  "database_image": "pgvector/pgvector:pg16",
+  "destination_schema": "lab7_activity2",
+  "source_file": "dataset/documents_75.json",
+  "source_sha256": "485157d06f60c94698c13c8afd2c1963ec1f43e2a3248e575103bf1eba4b0984",
+  "source_documents": 75,
+  "dry_run": {
+    "batch_size": 10,
+    "estimated_batches": 8
+  },
+  "interruption_and_resume": {
+    "induced_interruption": true,
+    "checkpoint_last_id": 20,
+    "checkpoint_status": "running",
+    "resumed_documents": 55,
+    "destination_count_after_resume": 75
+  },
+  "idempotent_replay": {
+    "replayed_documents": 75,
+    "destination_count_after_replay": 75,
+    "no_missing_extra_or_field_mismatches": true,
+    "older_update_rejected": true
+  },
+  "rollback_harness": {
+    "cutover_backend": "activity2",
+    "rollback_backend": "legacy",
+    "sample_query": "Enel",
+    "sample_result_ids": [1, 2, 3, 4, 5],
+    "same_results_before_and_after_rollback": true,
+    "source_file_preserved": true
+  },
+  "unit_tests": {
+    "passed": 3,
+    "failed": 0
+  },
+  "limitations": [
+    "The source is a synthetic JSON snapshot, not the live Paperless database or Tantivy index.",
+    "The routing toggle is a local harness and is not connected to the Paperless BFF.",
+    "Continuous synchronization via outbox or CDC was not implemented or tested."
+  ]
+}

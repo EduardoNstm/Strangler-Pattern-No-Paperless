@@ -1,0 +1,4 @@
+{"trace_id": "6dc22e31ace24bf98e56ebed7ac287a8", "services": ["ocr", "paperless", "search"], "spans": 52}
+{"service": "paperless", "matching_records": 10}
+{"service": "ocr", "matching_records": 10}
+{"service": "search", "matching_records": 3}

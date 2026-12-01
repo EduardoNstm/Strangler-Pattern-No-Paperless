@@ -1,0 +1,24 @@
+groups:
+  - name: paperless-integration
+    rules:
+      - alert: SearchQuarantine
+        expr: paperless_search_quarantined > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: SEARCH has quarantined deliveries
+      - alert: SearchLag
+        expr: paperless_search_lag_seconds > 300
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: SEARCH delivery lag exceeds five minutes
+      - alert: ServiceUnavailable
+        expr: up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: An integration service is unavailable

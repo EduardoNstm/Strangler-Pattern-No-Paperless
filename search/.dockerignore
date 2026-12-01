@@ -1,0 +1,11 @@
+**
+!pyproject.toml
+!uv.lock
+!src/
+!src/search_service/
+!src/search_service/**
+**/__pycache__/
+**/*.py[cod]
+**/.env
+**/.env.*
+

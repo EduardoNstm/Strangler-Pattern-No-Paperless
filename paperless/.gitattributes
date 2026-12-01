@@ -1,0 +1,8 @@
+scripts/test-ocr-integration.sh text eol=lf
+scripts/check-search-compose.sh text eol=lf
+scripts/test-search-integration.sh text eol=lf
+src/documents/tests/search/fixtures/search-producer-contract-1.0.json text eol=lf
+# s6 metadata (including extensionless type/up files) must also use Unix LF.
+# Dockerfile copies the whole rootfs, so the scripts under usr/local/bin and
+# etc/profile.d need it as well: a CRLF shebang fails to exec inside the image.
+docker/rootfs/** text eol=lf

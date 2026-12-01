@@ -1,0 +1,61 @@
+flags:
+  - nome: ocr_acl
+    variavel: PAPERLESS_OCR_ACL_ENABLED
+    padrao: "false"
+    valores: ["true", "false"]
+    escopos: [backend, frontend]
+    runtime: false
+    descricao: >-
+      Roteia o OCR do consumidor legado para o microsservico, pela ACL.
+      Desligada, o parser local do Paperless continua atendendo.
+    rollback: >-
+      PAPERLESS_OCR_ACL_ENABLED=false e reiniciar o consumidor. Documentos ja
+      processados nao sao afetados.
+
+  - nome: ocr_shadow
+    variavel: PAPERLESS_OCR_SHADOW_MODE
+    padrao: "false"
+    valores: ["true", "false"]
+    escopos: [backend]
+    runtime: false
+    descricao: >-
+      Chama o microsservico de OCR em paralelo e descarta o resultado, so para
+      medir e comparar antes de confiar nele.
+    rollback: PAPERLESS_OCR_SHADOW_MODE=false; nenhuma chamada remota e feita.
+
+  - nome: search_mode
+    variavel: PAPERLESS_SEARCH_MODE
+    padrao: legacy
+    valores: [legacy, shadow, external]
+    escopos: [backend, frontend]
+    runtime: true
+    descricao: >-
+      Quem responde a busca: o indice legado, os dois em paralelo com
+      comparacao, ou o microsservico de busca.
+    rollback: >-
+      manage.py search_cutover legacy --apply, que grava o override no banco e
+      passa a valer sem reiniciar o processo.
+
+  - nome: search_external_indexing
+    variavel: PAPERLESS_SEARCH_EXTERNAL_INDEXING_ENABLED
+    padrao: "false"
+    valores: ["true", "false"]
+    escopos: [backend]
+    runtime: false
+    descricao: Envia as escritas de indice tambem para o microsservico de busca.
+    rollback: >-
+      PAPERLESS_SEARCH_EXTERNAL_INDEXING_ENABLED=false. O indice externo fica
+      defasado e precisa de reconciliacao antes de religar.
+
+  - nome: search_legacy_index_writes
+    variavel: PAPERLESS_SEARCH_LEGACY_INDEX_WRITES_ENABLED
+    padrao: "true"
+    valores: ["true", "false"]
+    escopos: [backend]
+    runtime: false
+    descricao: >-
+      Mantem a escrita no indice legado. E a rede de seguranca do rollback: sem
+      ela, voltar para legacy exige reindexar.
+    rollback: >-
+      Manter em true durante toda a migracao. So desligar depois que o
+      search_mode estiver em external e estavel.

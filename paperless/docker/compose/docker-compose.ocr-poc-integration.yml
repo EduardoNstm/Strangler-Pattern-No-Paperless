@@ -1,0 +1,178 @@
+name: ${PAPERLESS_OCR_POC_PROJECT_NAME:-paperless-ocr-poc-integration}
+
+services:
+  broker:
+    image: docker.io/valkey/valkey:9-alpine@sha256:48332870af354a799964c0012ae1194a0bf2bf894eb508f945810596dc2d8d11
+    command: ["valkey-server", "--appendonly", "yes"]
+    volumes:
+      - paperless-broker:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - ocr-poc-integration
+
+  db:
+    image: docker.io/postgres:16-alpine@sha256:cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685
+    environment:
+      POSTGRES_DB: paperless_ocr_poc
+      POSTGRES_USER: paperless_ocr_poc
+      POSTGRES_PASSWORD: ${PAPERLESS_OCR_POC_DB_PASSWORD:?Set a disposable development DB password in your shell}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U paperless_ocr_poc -d paperless_ocr_poc"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - paperless-ocr-poc-db:/var/lib/postgresql/data
+    networks:
+      - ocr-poc-integration
+
+  ocr-mock:
+    # The historical DNS name also serves the real Tesseract image.
+    image: ${OCR_SERVICE_IMAGE:-paperless-ocr:${OCR_ENGINE:-mock}}
+    build:
+      context: ${OCR_REPO:-../../../ocr}/services/ocr-mock
+      args:
+        OCR_ENGINE: ${OCR_ENGINE:-mock}
+      labels:
+        io.lilly.source-sha256: ${OCR_SOURCE_SHA256:-unverified}
+        org.opencontainers.image.revision: ${OCR_REVISION:-33a0b02db06716f4baba87bbe4c6084a2f3373b3}
+    environment:
+      OCR_MOCK_DEV_TOKEN: ${OCR_MOCK_DEV_TOKEN:?Set a disposable OCR mock token in your shell}
+      OCR_ENGINE_LANGUAGE: ${OCR_ENGINE_LANGUAGE:-por+eng}
+      OCR_ENGINE_TIMEOUT_SECONDS: ${OCR_ENGINE_TIMEOUT_SECONDS:-120}
+      OCR_MOCK_MAX_DOCUMENT_BYTES: ${PAPERLESS_OCR_POC_MAX_DOCUMENT_BYTES:-10485760}
+      OCR_MOCK_RETENTION_SECONDS: ${OCR_MOCK_RETENTION_SECONDS:-600}
+      OCR_MOCK_DATA_DIR: /var/lib/ocr
+      OCR_MOCK_MAX_WORKERS: ${OCR_MOCK_MAX_WORKERS:-2}
+      OCR_MOCK_MAX_QUEUE: ${OCR_MOCK_MAX_QUEUE:-2}
+      OCR_MOCK_MAX_HTTP_CONNECTIONS: ${OCR_MOCK_MAX_HTTP_CONNECTIONS:-16}
+      OCR_MOCK_MAX_ARTIFACT_BYTES: ${OCR_MOCK_MAX_ARTIFACT_BYTES:-52428800}
+      OCR_MOCK_MAX_TEXT_BYTES: ${OCR_MOCK_MAX_TEXT_BYTES:-1048576}
+      OCR_MOCK_MAX_RETAINED_JOBS: ${OCR_MOCK_MAX_RETAINED_JOBS:-128}
+      OCR_MOCK_MAX_RETAINED_BYTES: ${OCR_MOCK_MAX_RETAINED_BYTES:-268435456}
+      OCR_MOCK_CLEANUP_INTERVAL_SECONDS: ${OCR_MOCK_CLEANUP_INTERVAL_SECONDS:-1}
+      OCR_MOCK_UPLOAD_TIMEOUT_SECONDS: ${OCR_MOCK_UPLOAD_TIMEOUT_SECONDS:-15}
+      OCR_MOCK_SHUTDOWN_SECONDS: ${OCR_MOCK_SHUTDOWN_SECONDS:-10}
+      OCR_ENGINE_MAX_IMAGE_PIXELS: ${OCR_ENGINE_MAX_IMAGE_PIXELS:-25000000}
+      OCR_MOCK_PORT: "8080"
+      TMPDIR: /tmp
+    networks:
+      - ocr-poc-integration
+    read_only: true
+    init: true
+    restart: unless-stopped
+    cpus: ${OCR_CPUS:-2.0}
+    mem_limit: ${OCR_MEMORY_LIMIT:-1g}
+    memswap_limit: ${OCR_MEMORY_LIMIT:-1g}
+    pids_limit: ${OCR_PIDS_LIMIT:-128}
+    stop_grace_period: 20s
+    # One coordinator per private SQLite store; do not scale this service.
+    volumes:
+      - paperless-ocr-jobs:/var/lib/ocr
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=${OCR_TMPFS_SIZE:-512m},uid=10001,gid=10001,mode=0700
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, urllib.error, urllib.request\ntry:\n urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=15)\nexcept urllib.error.HTTPError as e:\n if b'engine_version_unavailable' in e.read(): os.kill(1, 15)\n raise"]
+      interval: 5s
+      timeout: 20s
+      start_period: 60s
+      retries: 15
+
+  paperless:
+    image: ${PAPERLESS_INTEGRATION_IMAGE:-paperless-integration:local}
+    build:
+      labels:
+        io.lilly.source-sha256: ${PAPERLESS_SOURCE_SHA256:-unverified}
+      context: ../..
+      dockerfile: poc/Dockerfile.paperless-ocr-poc
+      additional_contexts:
+        ocr_acl: ${OCR_REPO:-../../../ocr}/packages/paperless-ocr-acl
+      args:
+        PAPERLESS_BASE_IMAGE: ${PAPERLESS_OCR_POC_BASE_IMAGE:-ghcr.io/paperless-ngx/paperless-ngx@sha256:cb91bfb468e63025a9d10c01b54c33665113668eee61b490db96de19b860b9c4}
+        PAPERLESS_REVISION: ${PAPERLESS_REVISION:-74fd1ca68072ad60babe01591acdc4da05db94e9}
+    depends_on:
+      broker:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+      ocr-mock:
+        condition: service_healthy
+    environment:
+      PAPERLESS_DBENGINE: postgresql
+      PAPERLESS_DBHOST: db
+      PAPERLESS_DBNAME: paperless_ocr_poc
+      PAPERLESS_DBUSER: paperless_ocr_poc
+      PAPERLESS_DBPASS: ${PAPERLESS_OCR_POC_DB_PASSWORD:?Set a disposable development DB password in your shell}
+      PAPERLESS_REDIS: redis://broker:6379
+      PAPERLESS_SECRET_KEY: ${PAPERLESS_OCR_POC_SECRET_KEY:?Set a disposable development Paperless secret in your shell}
+      # For another host port, set the matching URL. For port 0, discover and
+      # pin the published port before exposing the UI (see poc/README.md).
+      PAPERLESS_URL: ${PAPERLESS_OCR_POC_URL:-http://127.0.0.1:18000}
+      PAPERLESS_TIME_ZONE: ${PAPERLESS_TIME_ZONE:-America/Fortaleza}
+      PAPERLESS_SAFE_LOGS_ONLY: "true"
+      PAPERLESS_OCR_SHADOW_MODE: ${PAPERLESS_OCR_SHADOW_MODE:-false}
+      PAPERLESS_OCR_SHADOW_SAMPLE_RATE: ${PAPERLESS_OCR_SHADOW_SAMPLE_RATE:-0.1}
+      PAPERLESS_OCR_SHADOW_TIMEOUT: ${PAPERLESS_OCR_SHADOW_TIMEOUT:-30}
+      PAPERLESS_OCR_SHADOW_MAX_BYTES: ${PAPERLESS_OCR_SHADOW_MAX_BYTES:-10485760}
+      PAPERLESS_OCR_ERROR_POLICY: ${PAPERLESS_OCR_ERROR_POLICY:-error}
+      PAPERLESS_OCR_ACL_ENABLED: ${PAPERLESS_OCR_ACL_ENABLED:-true}
+      PAPERLESS_OCR_ACL_ENDPOINT: http://ocr-mock:8080
+      PAPERLESS_OCR_ACL_API_TOKEN: ${OCR_MOCK_DEV_TOKEN:?Set a disposable OCR mock token in your shell}
+      PAPERLESS_OCR_ACL_TIMEOUT_SECONDS: ${PAPERLESS_OCR_ACL_TIMEOUT_SECONDS:-300}
+      PAPERLESS_OCR_ACL_REQUEST_TIMEOUT_SECONDS: ${PAPERLESS_OCR_ACL_REQUEST_TIMEOUT_SECONDS:-10}
+      PAPERLESS_OCR_ACL_MAX_RETRIES: ${PAPERLESS_OCR_ACL_MAX_RETRIES:-2}
+      PAPERLESS_OCR_ACL_MAX_DOCUMENT_BYTES: ${PAPERLESS_OCR_POC_MAX_DOCUMENT_BYTES:-10485760}
+      PAPERLESS_OCR_MODE: auto
+      PAPERLESS_OCR_OUTPUT_TYPE: pdf
+      PAPERLESS_OCR_LANGUAGE: ${OCR_ENGINE_LANGUAGE:-por+eng}
+      PAPERLESS_REMOTE_OCR_MODE: always
+      PAPERLESS_OCR_CLEAN: none
+      PAPERLESS_OCR_DESKEW: "false"
+      PAPERLESS_OCR_ROTATE_PAGES: "false"
+    ports:
+      - "127.0.0.1:${PAPERLESS_OCR_POC_HOST_PORT:-18000}:8000"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/', timeout=5).close()"]
+      interval: 15s
+      timeout: 10s
+      start_period: 120s
+      retries: 20
+    volumes:
+      - paperless-ocr-poc-data:/usr/src/paperless/data
+      - paperless-ocr-poc-media:/usr/src/paperless/media
+      - paperless-ocr-poc-export:/usr/src/paperless/export
+      - paperless-ocr-poc-consume:/usr/src/paperless/consume
+    networks:
+      - ocr-poc-integration
+      - ocr-poc-ui
+
+volumes:
+  paperless-broker:
+    name: ${PAPERLESS_OCR_POC_VOLUME_NAMESPACE:-paperless-ocr-poc-integration-v2}-broker
+  paperless-ocr-jobs:
+    name: ${PAPERLESS_OCR_POC_VOLUME_NAMESPACE:-paperless-ocr-poc-integration-v2}-ocr-jobs
+  paperless-ocr-poc-db:
+    name: ${PAPERLESS_OCR_POC_VOLUME_NAMESPACE:-paperless-ocr-poc-integration-v2}-db
+  paperless-ocr-poc-data:
+    name: ${PAPERLESS_OCR_POC_VOLUME_NAMESPACE:-paperless-ocr-poc-integration-v2}-data
+  paperless-ocr-poc-media:
+    name: ${PAPERLESS_OCR_POC_VOLUME_NAMESPACE:-paperless-ocr-poc-integration-v2}-media
+  paperless-ocr-poc-export:
+    name: ${PAPERLESS_OCR_POC_VOLUME_NAMESPACE:-paperless-ocr-poc-integration-v2}-export
+  paperless-ocr-poc-consume:
+    name: ${PAPERLESS_OCR_POC_VOLUME_NAMESPACE:-paperless-ocr-poc-integration-v2}-consume
+
+networks:
+  ocr-poc-integration:
+    internal: true
+  # Only Paperless joins this bridge so Docker can publish the loopback UI.
+  # PostgreSQL, Valkey and OCR remain on the internal service network only.
+  ocr-poc-ui: {}

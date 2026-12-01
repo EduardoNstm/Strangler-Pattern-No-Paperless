@@ -1,0 +1,7 @@
+**
+!pyproject.toml
+!src
+!src/**
+src/**/__pycache__
+src/**/.pytest_cache
+src/documents/static/frontend

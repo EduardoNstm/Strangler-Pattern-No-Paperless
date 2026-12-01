@@ -1,0 +1,397 @@
+{
+  "run_id": "dbaf3ecfdd97",
+  "finished_at": "2026-11-22T05:03:16+00:00",
+  "duration_s": 46.36,
+  "tests": {
+    "total": 10,
+    "passed": 10,
+    "failed": 0,
+    "skipped": 0,
+    "items": [
+      {
+        "test": "contract/test_ocr_contract.py::test_ocr_service_health_contract",
+        "outcome": "passed",
+        "duration_ms": 401.62
+      },
+      {
+        "test": "contract/test_ocr_contract.py::test_ocr_service_rejects_unauthenticated_job_creation",
+        "outcome": "passed",
+        "duration_ms": 381.97
+      },
+      {
+        "test": "contract/test_ocr_contract.py::test_paperless_acl_routing_contract",
+        "outcome": "passed",
+        "duration_ms": 3882.06
+      },
+      {
+        "test": "contract/test_search_contract.py::test_search_producer_contract_and_checksums",
+        "outcome": "passed",
+        "duration_ms": 3602.92
+      },
+      {
+        "test": "contract/test_search_contract.py::test_search_service_http_contract_and_auth",
+        "outcome": "passed",
+        "duration_ms": 484.12
+      },
+      {
+        "test": "e2e/test_ocr_e2e_playwright.py::test_upload_and_ocr_processing_e2e[chromium]",
+        "outcome": "passed",
+        "duration_ms": 8326.85
+      },
+      {
+        "test": "e2e/test_ocr_e2e_playwright.py::test_upload_empty_file_error_handling_e2e[chromium]",
+        "outcome": "passed",
+        "duration_ms": 1136.89
+      },
+      {
+        "test": "e2e/test_search_e2e_playwright.py::test_search_indexed_document_and_clear_e2e[chromium]",
+        "outcome": "passed",
+        "duration_ms": 7982.1
+      },
+      {
+        "test": "e2e/test_search_e2e_playwright.py::test_search_no_results_state_e2e[chromium]",
+        "outcome": "passed",
+        "duration_ms": 2810.88
+      },
+      {
+        "test": "e2e/test_search_e2e_playwright.py::test_search_permission_isolation_e2e[chromium]",
+        "outcome": "passed",
+        "duration_ms": 8307.36
+      }
+    ]
+  },
+  "calls": {
+    "total": 110,
+    "errors": 0,
+    "by_target": [
+      {
+        "kind": "http_api",
+        "target": "GET /api/documents/",
+        "count": 3,
+        "errors": 0,
+        "p50_ms": 62.95,
+        "p95_ms": 84.16,
+        "max_ms": 84.16,
+        "http_4xx": 0
+      },
+      {
+        "kind": "http_api",
+        "target": "GET /api/documents/{id}/",
+        "count": 2,
+        "errors": 0,
+        "p50_ms": 54.47,
+        "p95_ms": 77.94,
+        "max_ms": 77.94,
+        "http_4xx": 1
+      },
+      {
+        "kind": "http_api",
+        "target": "GET /api/tasks/",
+        "count": 12,
+        "errors": 0,
+        "p50_ms": 32.02,
+        "p95_ms": 46.26,
+        "max_ms": 48.68,
+        "http_4xx": 0
+      },
+      {
+        "kind": "http_api",
+        "target": "POST /api/documents/post_document/",
+        "count": 1,
+        "errors": 0,
+        "p50_ms": 26.95,
+        "p95_ms": 26.95,
+        "max_ms": 26.95,
+        "http_4xx": 1
+      },
+      {
+        "kind": "http_browser",
+        "target": "GET /accounts/login/",
+        "count": 6,
+        "errors": 0,
+        "p50_ms": 28.31,
+        "p95_ms": 29.76,
+        "max_ms": 29.76,
+        "http_4xx": 0,
+        "latency_p50_ms": 25.83,
+        "latency_p95_ms": 27.81
+      },
+      {
+        "kind": "http_browser",
+        "target": "GET /api/correspondents/",
+        "count": 3,
+        "errors": 0,
+        "p50_ms": 136.25,
+        "p95_ms": 140.24,
+        "max_ms": 140.24,
+        "http_4xx": 0,
+        "latency_p50_ms": 134.89,
+        "latency_p95_ms": 138.82
+      },
+      {
+        "kind": "http_browser",
+        "target": "GET /api/custom_fields/",
+        "count": 6,
+        "errors": 0,
+        "p50_ms": 59.23,
+        "p95_ms": 81.66,
+        "max_ms": 81.66,
+        "http_4xx": 0,
+        "latency_p50_ms": 58.0,
+        "latency_p95_ms": 80.52
+      },
+      {
+        "kind": "http_browser",
+        "target": "GET /api/document_types/",
+        "count": 3,
+        "errors": 0,
+        "p50_ms": 159.62,
+        "p95_ms": 182.72,
+        "max_ms": 182.72,
+        "http_4xx": 0,
+        "latency_p50_ms": 136.3,
+        "latency_p95_ms": 180.83
+      },
+      {
+        "kind": "http_browser",
+        "target": "GET /api/documents/",
+        "count": 5,
+        "errors": 0,
+        "p50_ms": 90.92,
+        "p95_ms": 246.88,
+        "max_ms": 246.88,
+        "http_4xx": 0,
+        "latency_p50_ms": 89.66,
+        "latency_p95_ms": 245.68
+      },
+      {
+        "kind": "http_browser",
+        "target": "GET /api/documents/{id}/",
+        "count": 1,
+        "errors": 0,
+        "p50_ms": 335.26,
+        "p95_ms": 335.26,
+        "max_ms": 335.26,
+        "http_4xx": 0,
+        "latency_p50_ms": 272.02,
+        "latency_p95_ms": 272.02
+      },
+      {
+        "kind": "http_browser",
+        "target": "GET /api/documents/{id}/metadata/",
+        "count": 1,
+        "errors": 0,
+        "p50_ms": 418.73,
+        "p95_ms": 418.73,
+        "max_ms": 418.73,
+        "http_4xx": 0,
+        "latency_p50_ms": 417.63,
+        "latency_p95_ms": 417.63
+      },
+      {
+        "kind": "http_browser",
+        "target": "GET /api/documents/{id}/preview/",
+        "count": 2,
+        "errors": 0,
+        "p50_ms": 86.33,
+        "p95_ms": 280.13,
+        "max_ms": 280.13,
+        "http_4xx": 0,
+        "latency_p50_ms": 84.93,
+        "latency_p95_ms": 277.22
+      },
+      {
+        "kind": "http_browser",
+        "target": "GET /api/saved_views/",
+        "count": 7,
+        "errors": 0,
+        "p50_ms": 52.44,
+        "p95_ms": 111.64,
+        "max_ms": 111.64,
+        "http_4xx": 1,
+        "latency_p50_ms": 50.95,
+        "latency_p95_ms": 110.09
+      },
+      {
+        "kind": "http_browser",
+        "target": "GET /api/search/",
+        "count": 1,
+        "errors": 0,
+        "p50_ms": 50.66,
+        "p95_ms": 50.66,
+        "max_ms": 50.66,
+        "http_4xx": 0,
+        "latency_p50_ms": 49.64,
+        "latency_p95_ms": 49.64
+      },
+      {
+        "kind": "http_browser",
+        "target": "GET /api/statistics/",
+        "count": 6,
+        "errors": 0,
+        "p50_ms": 52.12,
+        "p95_ms": 60.45,
+        "max_ms": 60.45,
+        "http_4xx": 0,
+        "latency_p50_ms": 51.18,
+        "latency_p95_ms": 58.89
+      },
+      {
+        "kind": "http_browser",
+        "target": "GET /api/storage_paths/",
+        "count": 3,
+        "errors": 0,
+        "p50_ms": 143.69,
+        "p95_ms": 186.89,
+        "max_ms": 186.89,
+        "http_4xx": 0,
+        "latency_p50_ms": 124.81,
+        "latency_p95_ms": 142.13
+      },
+      {
+        "kind": "http_browser",
+        "target": "GET /api/tags/",
+        "count": 3,
+        "errors": 0,
+        "p50_ms": 173.49,
+        "p95_ms": 224.85,
+        "max_ms": 224.85,
+        "http_4xx": 0,
+        "latency_p50_ms": 153.17,
+        "latency_p95_ms": 172.19
+      },
+      {
+        "kind": "http_browser",
+        "target": "GET /api/tasks/",
+        "count": 9,
+        "errors": 0,
+        "p50_ms": 40.81,
+        "p95_ms": 131.47,
+        "max_ms": 131.47,
+        "http_4xx": 0,
+        "latency_p50_ms": 39.66,
+        "latency_p95_ms": 130.12
+      },
+      {
+        "kind": "http_browser",
+        "target": "GET /api/ui_settings/",
+        "count": 7,
+        "errors": 0,
+        "p50_ms": 42.31,
+        "p95_ms": 60.73,
+        "max_ms": 60.73,
+        "http_4xx": 1,
+        "latency_p50_ms": 41.01,
+        "latency_p95_ms": 59.3
+      },
+      {
+        "kind": "http_browser",
+        "target": "GET /api/users/",
+        "count": 3,
+        "errors": 0,
+        "p50_ms": 244.05,
+        "p95_ms": 337.69,
+        "max_ms": 337.69,
+        "http_4xx": 0,
+        "latency_p50_ms": 242.38,
+        "latency_p95_ms": 335.42
+      },
+      {
+        "kind": "http_browser",
+        "target": "GET /dashboard",
+        "count": 6,
+        "errors": 0,
+        "p50_ms": 27.01,
+        "p95_ms": 28.96,
+        "max_ms": 28.96,
+        "http_4xx": 0,
+        "latency_p50_ms": 26.05,
+        "latency_p95_ms": 27.72
+      },
+      {
+        "kind": "http_browser",
+        "target": "GET /documents",
+        "count": 2,
+        "errors": 0,
+        "p50_ms": 28.68,
+        "p95_ms": 30.1,
+        "max_ms": 30.1,
+        "http_4xx": 0,
+        "latency_p50_ms": 27.43,
+        "latency_p95_ms": 28.92
+      },
+      {
+        "kind": "http_browser",
+        "target": "GET /documents/{id}/details",
+        "count": 1,
+        "errors": 0,
+        "p50_ms": 25.56,
+        "p95_ms": 25.56,
+        "max_ms": 25.56,
+        "http_4xx": 0,
+        "latency_p50_ms": 24.45,
+        "latency_p95_ms": 24.45
+      },
+      {
+        "kind": "http_browser",
+        "target": "POST /accounts/login/",
+        "count": 6,
+        "errors": 0,
+        "p50_ms": 185.24,
+        "p95_ms": 332.16,
+        "max_ms": 332.16,
+        "http_4xx": 0,
+        "latency_p50_ms": 183.79,
+        "latency_p95_ms": 330.4
+      },
+      {
+        "kind": "http_browser",
+        "target": "POST /api/documents/post_document/",
+        "count": 3,
+        "errors": 0,
+        "p50_ms": 65.71,
+        "p95_ms": 515.78,
+        "max_ms": 515.78,
+        "http_4xx": 0,
+        "latency_p50_ms": 64.08,
+        "latency_p95_ms": 514.08
+      },
+      {
+        "kind": "probe",
+        "target": "compose exec ocr-mock python",
+        "count": 2,
+        "errors": 0,
+        "p50_ms": 381.23,
+        "p95_ms": 400.99,
+        "max_ms": 400.99
+      },
+      {
+        "kind": "probe",
+        "target": "compose exec paperless python",
+        "count": 1,
+        "errors": 0,
+        "p50_ms": 352.57,
+        "p95_ms": 352.57,
+        "max_ms": 352.57
+      },
+      {
+        "kind": "probe",
+        "target": "compose exec paperless python3",
+        "count": 4,
+        "errors": 0,
+        "p50_ms": 3881.31,
+        "p95_ms": 3922.68,
+        "max_ms": 3922.68
+      },
+      {
+        "kind": "probe",
+        "target": "compose ps running",
+        "count": 1,
+        "errors": 0,
+        "p50_ms": 121.89,
+        "p95_ms": 121.89,
+        "max_ms": 121.89
+      }
+    ]
+  }
+}
