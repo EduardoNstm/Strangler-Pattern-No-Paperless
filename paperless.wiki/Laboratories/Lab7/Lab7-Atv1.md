@@ -1,5 +1,7 @@
 # Lab 7 — Atividade 1 — Testes de Integração
 
+As suítes publicadas podem ser consultadas em [testes da API do Paperless](../../../paperless/src/documents/tests/test_api_frontend_contract.py) e [testes do mapeamento de schema da ACL](../../../ocr/packages/paperless-ocr-acl/tests/test_acl_schema_mapping.py). Os links ao GitLab nas seções abaixo registram as branches de origem.
+
 Divisão combinada no grupo: Marcus, Rafael e André fazem, cada um, 5 testes Frontend ↔ Backend e 5 testes Backend Moderno ↔ ACL. Esta página começa pela parte do André. As seções do Marcus e do Rafael entram abaixo, no mesmo formato.
 
 ## Parte do André
