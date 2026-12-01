@@ -1,5 +1,7 @@
 # Lab 9 — Atividade 2 — Observabilidade e Monitoramento
 
+A versão publicada inclui a [composição de observabilidade](../../../paperless/prototype/observability/docker-compose.yml), a [configuração do OpenTelemetry Collector](../../../paperless/prototype/observability/config/collector.yml) e as [regras de alerta do Prometheus](../../../paperless/prototype/observability/config/alerts.yml).
+
 ### Objetivo
 
 Acompanhar o comportamento do Paperless, OCR e Search no staging e demonstrar como métricas, logs e traces ajudam a localizar uma falha. O ensaio consistiu em parar o Search, observar o alerta e verificar a recuperação.
