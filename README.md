@@ -6,7 +6,7 @@ Projeto acadêmico do Grupo 2 da Jala University. O projeto aplica o padrão Str
 
 | Diretório | Conteúdo |
 | --- | --- |
-| [paperless](paperless/) | Monólito, integração com os serviços, Docker Compose e automação de deploy |
+| [paperless](paperless/README.md) | Monólito, integração com os serviços, Docker Compose e automação de deploy |
 | [ocr](ocr/README.md) | Serviço de OCR, motores mock e Tesseract e camada de adaptação (ACL) |
 | [search](search/README.md) | Serviço de indexação e busca com OpenSearch |
 | [paperless.wiki](paperless.wiki/) | Diagramas, laboratórios, evidências e registros das sprints |
