@@ -1,5 +1,7 @@
 # Lab 8 - Atividade 2 - Feature Flags
 
+O [catálogo de flags](../../../paperless/prototype/toggles/flags.yml) e o [guia de reversão](../../../paperless/prototype/toggles/README.md) acompanham o código publicado. Para a ativação da busca externa, siga o [runbook operacional](../../Operations/Cutover-da-Busca-Externa.md).
+
 ### Objetivo
 
 Ligar e desligar as rotas novas do sistema moderno sem deploy, e deixar o caminho de volta pronto antes de precisar dele.
