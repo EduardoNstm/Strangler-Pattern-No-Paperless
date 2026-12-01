@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
-
-docker run -p 5432:5432 -e POSTGRES_PASSWORD=password -v paperless_pgdata:/var/lib/postgresql/data -d postgres:15
-docker run -d -p 6379:6379 redis:latest
-docker run -p 3000:3000 -d gotenberg/gotenberg:7.8 gotenberg --chromium-disable-javascript=true --chromium-allow-list="file:///tmp/.*"
-docker run -p 9998:9998 -d docker.io/apache/tika:latest
+set -euo pipefail
+root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+# Explicit --env-file and --build/--prebuilt are required; no personal .env.
+for python_command in python3 python; do
+  if command -v "$python_command" >/dev/null 2>&1 &&
+      "$python_command" -c 'import sys; sys.exit(sys.version_info < (3, 11))' >/dev/null 2>&1; then
+    exec "$python_command" "$root/scripts/start_service_composition.py" "$@"
+  fi
+done
+printf '%s\n' 'Python >= 3.11 is required.' >&2
+exit 2

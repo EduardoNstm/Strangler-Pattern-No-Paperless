@@ -23,7 +23,8 @@ if TYPE_CHECKING:
 
     from pytest_mock import MockerFixture
 
-pytestmark = pytest.mark.search
+# Index writes now maintain PAPERLESS-08's durable rollback checkpoint.
+pytestmark = [pytest.mark.search, pytest.mark.django_db]
 
 
 @pytest.fixture

@@ -5,6 +5,7 @@ from datetime import timedelta
 from pathlib import Path
 from unittest import mock
 
+from django.conf import settings
 from django.test import override_settings
 from django.utils import timezone
 from rest_framework import status
@@ -68,7 +69,12 @@ class TestSystemStatus(APITestCase):
         self.assertEqual(response.data["install_type"], "bare-metal")
         self.assertIsNotNone(response.data["storage"]["total"])
         self.assertIsNotNone(response.data["storage"]["available"])
-        self.assertEqual(response.data["database"]["type"], "sqlite")
+        expected_db_type = (
+            "postgresql"
+            if "postgresql" in settings.DATABASES["default"]["ENGINE"]
+            else "sqlite"
+        )
+        self.assertEqual(response.data["database"]["type"], expected_db_type)
         self.assertIsNotNone(response.data["database"]["url"])
         self.assertEqual(response.data["database"]["status"], "OK")
         self.assertIsNone(response.data["database"]["error"])
@@ -322,6 +328,38 @@ class TestSystemStatus(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["tasks"]["index_status"], "ERROR")
         self.assertIsNotNone(response.data["tasks"]["index_error"])
+
+    @mock.patch("documents.search.get_backend")
+    @mock.patch("documents.search.status.check_external_search_index")
+    def test_external_index_status_never_opens_tantivy(self, remote_probe, local_backend):
+        from documents.models import SearchRuntimeState
+
+        # Persisted mode takes priority over environment flags.
+        SearchRuntimeState.objects.create(mode="external")
+        self.client.force_login(self.user)
+        response = self.client.get(self.ENDPOINT)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["tasks"]["index_status"], "OK")
+        self.assertIsNone(response.data["tasks"]["index_last_modified"])
+        remote_probe.assert_called_once_with()
+        local_backend.assert_not_called()
+
+    @mock.patch("documents.search.get_backend")
+    @mock.patch("documents.search.status.check_external_search_index")
+    def test_external_index_failure_is_not_hidden_by_local_health(
+        self, remote_probe, local_backend,
+    ):
+        from documents.search.remote.exceptions import SearchTimeoutError
+
+        remote_probe.side_effect = SearchTimeoutError()
+        with self.settings(SEARCH_MODE="external"):
+            self.client.force_login(self.user)
+            response = self.client.get(self.ENDPOINT)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["tasks"]["index_status"], "ERROR")
+        self.assertIsNotNone(response.data["tasks"]["index_error"])
+        self.assertIsNone(response.data["tasks"]["index_last_modified"])
+        local_backend.assert_not_called()
 
     def test_system_status_classifier_ok(self) -> None:
         """

@@ -187,6 +187,7 @@ class WriteBatch:
         self._lock_timeout = lock_timeout
         self._raw_writer: tantivy.IndexWriter | None = None
         self._lock = None
+        self._writes_enabled = True
 
     @property
     def _writer(self) -> tantivy.IndexWriter:
@@ -196,6 +197,29 @@ class WriteBatch:
         return self._raw_writer
 
     def __enter__(self) -> Self:
+        from documents.search.legacy import legacy_writes_enabled
+        from documents.search.legacy import mark_legacy_stale
+
+        self._writes_enabled = legacy_writes_enabled()
+        if not self._writes_enabled:
+            return self
+        try:
+            return self._enter_writer()
+        except Exception:
+            mark_legacy_stale()
+            if self._lock is not None:
+                self._lock.release()
+            raise
+
+    def _enter_writer(self) -> Self:
+        from django.db.models import F
+
+        from documents.models import SearchLegacyIndexState
+
+        # Fence a concurrent full reindex before opening the writer.
+        SearchLegacyIndexState.objects.filter(pk=1).update(
+            generation=F("generation") + 1,
+        )
         lock_path = self._backend._path / ".tantivy.lock"
         self._lock = filelock.FileLock(str(lock_path))
         for attempt in range(_LOCK_RETRY_ATTEMPTS):
@@ -242,6 +266,8 @@ class WriteBatch:
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
+        if not self._writes_enabled:
+            return
         try:
             if exc_type is None:
                 self._writer.commit()
@@ -250,6 +276,15 @@ class WriteBatch:
                 # in-progress merge on the same index files.
                 self._writer.wait_merging_threads()
                 self._backend._index.reload()
+            else:
+                from documents.search.legacy import mark_legacy_stale
+
+                mark_legacy_stale()
+        except Exception:
+            from documents.search.legacy import mark_legacy_stale
+
+            mark_legacy_stale()
+            raise
         finally:
             # Always release the writer (and Tantivy's internal writer lock),
             # even if commit/merge/reload raised, so the next batch can acquire
@@ -272,12 +307,16 @@ class WriteBatch:
         Args:
             document: Django Document instance to index
         """
+        if not self._writes_enabled:
+            return
         self.remove(document.pk)
         doc = self._backend._build_tantivy_doc(document)
         self._writer.add_document(doc)
 
     def remove(self, doc_id: int) -> None:
         """Remove a document from the batch by its primary key."""
+        if not self._writes_enabled:
+            return
         self._writer.delete_documents_by_query(
             tantivy.Query.term_query(self._backend._schema, "id", doc_id),
         )
@@ -301,6 +340,9 @@ class WriteBatch:
         Args:
             ids: Primary keys of Document instances to index
         """
+        if not self._writes_enabled:
+            return
+
         from documents.models import Document
         from documents.versioning import annotate_effective_content
 
@@ -696,7 +738,8 @@ class TantivyBackend:
         Args:
             document: Django Document instance to index
         """
-        self._ensure_open()
+        if settings.SEARCH_LEGACY_INDEX_WRITES_ENABLED:
+            self._ensure_open()
         try:
             with self.batch_update(lock_timeout=_LOCK_TIMEOUT_SECONDS) as batch:
                 batch.add_or_update(document)
@@ -725,7 +768,8 @@ class TantivyBackend:
         Args:
             doc_id: Primary key of the document to remove
         """
-        self._ensure_open()
+        if settings.SEARCH_LEGACY_INDEX_WRITES_ENABLED:
+            self._ensure_open()
         try:
             with self.batch_update(lock_timeout=_LOCK_TIMEOUT_SECONDS) as batch:
                 batch.remove(doc_id)
@@ -804,6 +848,7 @@ class TantivyBackend:
         except Exception:
             notes_text_query = user_query
 
+        self._index.reload()
         searcher = self._index.searcher()
 
         # Fetch all requested docs in a single search: user_query MUST match
@@ -920,6 +965,7 @@ class TantivyBackend:
         user_query = self._parse_query(query, search_mode)
         final_query = self._apply_permission_filter(user_query, user)
 
+        self._index.reload()
         searcher = self._index.searcher()
         effective_limit = limit if limit is not None else searcher.num_docs
         if effective_limit <= 0:
@@ -1084,7 +1130,8 @@ class TantivyBackend:
         Raises:
             SearchIndexLockError: If lock cannot be acquired within timeout
         """
-        self._ensure_open()
+        if settings.SEARCH_LEGACY_INDEX_WRITES_ENABLED:
+            self._ensure_open()
         return WriteBatch(self, lock_timeout)
 
     def rebuild(
@@ -1274,7 +1321,8 @@ def get_backend() -> TantivyBackend:
             _backend.close()
 
         _backend = TantivyBackend(path=current_path)
-        _backend.open()
+        if settings.SEARCH_LEGACY_INDEX_WRITES_ENABLED:
+            _backend.open()
         _backend_path = current_path
 
         return _backend

@@ -113,6 +113,7 @@ class ParserContext:
     output_type: str | None = None
     task_id: str | None = None
     correlation_id: str | None = None
+    traceparent: str | None = None
 
 
 @runtime_checkable

@@ -1,0 +1,43 @@
+# Supply a private config tree: opensearch.yml, opensearch-security/*.yml and
+# certs/{ca.pem,node.pem,node-key.pem}. Certificate DNS SAN: search-backend.
+services:
+  search-backend:
+    environment:
+      DISABLE_SECURITY_PLUGIN: "false"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      SEARCH_OPENSEARCH_USERNAME: ${SEARCH_OPENSEARCH_USERNAME:?Set the backend service user}
+      SEARCH_OPENSEARCH_PASSWORD: ${SEARCH_OPENSEARCH_PASSWORD:?Set the backend service password}
+    volumes:
+      - type: bind
+        source: ${OPENSEARCH_CONFIG_DIR:?Set a private OpenSearch configuration directory}/opensearch.yml
+        target: /usr/share/opensearch/config/opensearch.yml
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${OPENSEARCH_CONFIG_DIR:?Set a private OpenSearch configuration directory}/opensearch-security
+        target: /usr/share/opensearch/config/opensearch-security
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${OPENSEARCH_CONFIG_DIR:?Set a private OpenSearch configuration directory}/certs
+        target: /usr/share/opensearch/config/certs
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail --silent --show-error --cacert /usr/share/opensearch/config/certs/ca.pem --user \"$${SEARCH_OPENSEARCH_USERNAME}:$${SEARCH_OPENSEARCH_PASSWORD}\" 'https://search-backend:9200/_cluster/health?wait_for_status=yellow&timeout=3s' >/dev/null"]
+  search-service:
+    environment:
+      SEARCH_OPENSEARCH_URL: https://search-backend:9200
+      SEARCH_OPENSEARCH_USERNAME: ${SEARCH_OPENSEARCH_USERNAME:?Set the backend service user}
+      SEARCH_OPENSEARCH_PASSWORD: ${SEARCH_OPENSEARCH_PASSWORD:?Set the backend service password}
+      SEARCH_OPENSEARCH_CA_CERTS: /run/opensearch-ca.pem
+    volumes:
+      - type: bind
+        source: ${OPENSEARCH_CONFIG_DIR:?Set a private OpenSearch configuration directory}/certs/ca.pem
+        target: /run/opensearch-ca.pem
+        read_only: true
+        bind:
+          create_host_path: false

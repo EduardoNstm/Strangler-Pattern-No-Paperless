@@ -1,0 +1,3223 @@
+{
+  "contract_version": "1.0",
+  "checksum_algorithm": "sha256-canonical-json-v1",
+  "source_sha256": {
+    "contracts.py": "5f54bdc19895adcb3e5f60a327999e417e967dbd1cd7abf69d955e0f0d9a5f6c",
+    "application/projections.py": "5bb9adfe4ca97d3aabc508de8eae3c6d3debf158d8f9d2a384c1f5fb89adb399",
+    "http/documents.py": "8298e7c1b2644f1ef9bfd8fee4c07bc77840548fc997ea4bf47e23e61ef16e6c",
+    "http/capabilities.py": "5b76e4b788c1d5d5c38ed859f034b70416869c08e21f1596b1c7e3967e9df44f",
+    "advanced.py": "f79bf05fed742d829c62832554f0e691a813abdcce66e14018addc72c04db471",
+    "typed_fields.py": "7f7d6497094cfde67eaa5636dd19a7e76cbe16b88cc495a9f1bee8aaa6e2fec3",
+    "http/operations.py": "40088aaa9c63dae15c9cb76cae7a75dcf6c2930fd936c5934310dee62a0a74e0"
+  },
+  "schemas": {
+    "IndexDocumentRequest": {
+      "$defs": {
+        "PublicSearchMetadata": {
+          "additionalProperties": false,
+          "description": "Optional complete replacement of public-search metadata, never dynamic JSON.",
+          "properties": {
+            "correspondent": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Correspondent"
+            },
+            "document_type": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Document Type"
+            },
+            "storage_path": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Storage Path"
+            },
+            "storage_path_id": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "maximum": 9223372036854775807,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Storage Path Id"
+            },
+            "original_filename": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Original Filename"
+            },
+            "tag": {
+              "items": {
+                "type": "string"
+              },
+              "title": "Tag",
+              "type": "array"
+            },
+            "checksum": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Checksum"
+            },
+            "asn": {
+              "anyOf": [
+                {
+                  "maximum": 9223372036854775807,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Asn"
+            },
+            "page_count": {
+              "anyOf": [
+                {
+                  "maximum": 9223372036854775807,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Page Count"
+            },
+            "added": {
+              "anyOf": [
+                {
+                  "description": "RFC 3339 timestamp with T, Z or a numeric timezone, and up to six fraction digits.",
+                  "format": "date-time",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,6})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Added"
+            },
+            "notes": {
+              "items": {
+                "$ref": "#/$defs/SearchNote"
+              },
+              "title": "Notes",
+              "type": "array"
+            },
+            "custom_fields": {
+              "items": {
+                "$ref": "#/$defs/SearchCustomField"
+              },
+              "title": "Custom Fields",
+              "type": "array"
+            },
+            "barcodes": {
+              "items": {
+                "$ref": "#/$defs/SearchBarcode"
+              },
+              "title": "Barcodes",
+              "type": "array"
+            }
+          },
+          "title": "PublicSearchMetadata",
+          "type": "object"
+        },
+        "SearchBarcode": {
+          "additionalProperties": false,
+          "properties": {
+            "value": {
+              "title": "Value",
+              "type": "string"
+            },
+            "format": {
+              "title": "Format",
+              "type": "string"
+            }
+          },
+          "required": [
+            "value",
+            "format"
+          ],
+          "title": "SearchBarcode",
+          "type": "object"
+        },
+        "SearchCustomField": {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Producer's value_for_search, including select labels and typed formatting.",
+              "title": "Value"
+            },
+            "field_id": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "maximum": 9223372036854775807,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Field Id"
+            },
+            "data_type": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "text",
+                    "integer",
+                    "number",
+                    "date",
+                    "boolean"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Data Type"
+            },
+            "typed_value": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Typed Value"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "title": "SearchCustomField",
+          "type": "object"
+        },
+        "SearchNote": {
+          "additionalProperties": false,
+          "properties": {
+            "note": {
+              "title": "Note",
+              "type": "string"
+            },
+            "user": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "User"
+            }
+          },
+          "required": [
+            "note"
+          ],
+          "title": "SearchNote",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Title",
+          "type": "string"
+        },
+        "content": {
+          "description": "OCR text. An empty string is allowed.",
+          "title": "Content",
+          "type": "string"
+        },
+        "created_at": {
+          "description": "RFC 3339 timestamp with T, Z or a numeric timezone, and up to six fraction digits.",
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,6})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+          "title": "Created At",
+          "type": "string"
+        },
+        "modified_at": {
+          "description": "RFC 3339 timestamp with T, Z or a numeric timezone, and up to six fraction digits.",
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,6})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+          "title": "Modified At",
+          "type": "string"
+        },
+        "correspondent_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 9223372036854775807,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Required. Null clears the correspondent in the indexed state.",
+          "title": "Correspondent Id"
+        },
+        "document_type_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 9223372036854775807,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Required. Null clears the document type in the indexed state.",
+          "title": "Document Type Id"
+        },
+        "tag_ids": {
+          "description": "Required. An empty list clears tags. Projected as sorted unique IDs.",
+          "items": {
+            "exclusiveMinimum": 0,
+            "maximum": 9223372036854775807,
+            "type": "integer"
+          },
+          "title": "Tag Ids",
+          "type": "array"
+        },
+        "owner_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 9223372036854775807,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Required. Null represents a document without an owner.",
+          "title": "Owner Id"
+        },
+        "source_version": {
+          "description": "Monotonically increasing source revision for this document, shared by upserts and deletions. The producer supplies it. Older revisions and conflicting replays return 409.",
+          "exclusiveMinimum": 0,
+          "maximum": 9223372036854775807,
+          "title": "Source Version",
+          "type": "integer"
+        },
+        "public_metadata": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PublicSearchMetadata"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional public-search projection. Null/omitted means no public metadata. Omitted from checksum v1 when null to preserve existing producer receipts. A non-null object is included with all explicit nested defaults."
+        }
+      },
+      "required": [
+        "title",
+        "content",
+        "created_at",
+        "modified_at",
+        "correspondent_id",
+        "document_type_id",
+        "tag_ids",
+        "owner_id",
+        "source_version"
+      ],
+      "title": "IndexDocumentRequest",
+      "type": "object"
+    },
+    "IndexDocumentResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "document_id": {
+          "exclusiveMinimum": 0,
+          "maximum": 9223372036854775807,
+          "title": "Document Id",
+          "type": "integer"
+        },
+        "source_version": {
+          "description": "Monotonically increasing source revision for this document, shared by upserts and deletions. The producer supplies it. Older revisions and conflicting replays return 409.",
+          "exclusiveMinimum": 0,
+          "maximum": 9223372036854775807,
+          "title": "Source Version",
+          "type": "integer"
+        },
+        "status": {
+          "const": "completed",
+          "title": "Status",
+          "type": "string"
+        },
+        "payload_checksum": {
+          "description": "SHA-256 lowercase hex of the logical projection: document_id and all PUT fields except source_version. Excludes deleted and all operational metadata. Dates are converted to UTC as YYYY-MM-DDTHH:MM:SS.ffffff+00:00. tag_ids are sorted unique integers. JSON keys are sorted, separators are comma/colon without whitespace, nulls are explicit, integers use decimal notation, Unicode is unescaped UTF-8 without BOM or Unicode normalization. Escape quotes/backslashes and use \\b, \\t, \\n, \\f, \\r for their controls; other U+0000..U+001F controls use lowercase \\u00xx. Forward slashes are unescaped. Text and whitespace are otherwise preserved. public_metadata is omitted when null; when present it includes every nested default and added is canonical UTC like other timestamps. Engine-derived public_search is excluded. See tests/fixtures/payload_checksums.json.",
+          "maxLength": 64,
+          "minLength": 64,
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Payload Checksum",
+          "type": "string"
+        },
+        "index_generation": {
+          "description": "Opaque OpenSearch index UUID, not the alias or configured index name. Changes when the physical index is recreated. Compare with capabilities for reconciliation.",
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Index Generation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "document_id",
+        "source_version",
+        "status",
+        "payload_checksum",
+        "index_generation"
+      ],
+      "title": "IndexDocumentResponse",
+      "type": "object"
+    },
+    "CapabilitiesResponse": {
+      "$defs": {
+        "ImplementedCapabilities": {
+          "additionalProperties": false,
+          "properties": {
+            "synchronous_indexing": {
+              "title": "Synchronous Indexing",
+              "type": "boolean"
+            },
+            "persistent_tombstones": {
+              "title": "Persistent Tombstones",
+              "type": "boolean"
+            },
+            "monotonic_source_versions": {
+              "title": "Monotonic Source Versions",
+              "type": "boolean"
+            },
+            "idempotent_replay": {
+              "title": "Idempotent Replay",
+              "type": "boolean"
+            },
+            "payload_checksum": {
+              "title": "Payload Checksum",
+              "type": "boolean"
+            },
+            "authorization_before_pagination": {
+              "title": "Authorization Before Pagination",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "synchronous_indexing",
+            "persistent_tombstones",
+            "monotonic_source_versions",
+            "idempotent_replay",
+            "payload_checksum",
+            "authorization_before_pagination"
+          ],
+          "title": "ImplementedCapabilities",
+          "type": "object"
+        },
+        "SearchFeatures": {
+          "additionalProperties": false,
+          "properties": {
+            "public_query_contract_version": {
+              "anyOf": [
+                {
+                  "const": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Public Query Contract Version"
+            },
+            "substring_filters": {
+              "default": false,
+              "title": "Substring Filters",
+              "type": "boolean"
+            },
+            "search_language": {
+              "default": "none",
+              "enum": [
+                "none",
+                "English",
+                "Portuguese"
+              ],
+              "title": "Search Language",
+              "type": "string"
+            },
+            "modes": {
+              "items": {
+                "enum": [
+                  "lexical",
+                  "simple",
+                  "title",
+                  "advanced"
+                ],
+                "type": "string"
+              },
+              "title": "Modes",
+              "type": "array"
+            },
+            "ast_versions": {
+              "items": {
+                "type": "integer"
+              },
+              "title": "Ast Versions",
+              "type": "array"
+            },
+            "legacy_public_equivalence": {
+              "default": false,
+              "title": "Legacy Public Equivalence",
+              "type": "boolean"
+            },
+            "external": {
+              "default": false,
+              "title": "External",
+              "type": "boolean"
+            },
+            "max_depth": {
+              "default": 8,
+              "title": "Max Depth",
+              "type": "integer"
+            },
+            "max_nodes": {
+              "default": 64,
+              "title": "Max Nodes",
+              "type": "integer"
+            },
+            "max_complexity": {
+              "default": 256,
+              "title": "Max Complexity",
+              "type": "integer"
+            },
+            "max_simple_terms": {
+              "default": 32,
+              "title": "Max Simple Terms",
+              "type": "integer"
+            },
+            "wildcard_syntax": {
+              "const": "literal-star-question",
+              "default": "literal-star-question",
+              "title": "Wildcard Syntax",
+              "type": "string"
+            },
+            "typed_custom_field_filters": {
+              "default": false,
+              "title": "Typed Custom Field Filters",
+              "type": "boolean"
+            },
+            "relative_dates": {
+              "default": false,
+              "title": "Relative Dates",
+              "type": "boolean"
+            },
+            "stemming": {
+              "default": false,
+              "title": "Stemming",
+              "type": "boolean"
+            },
+            "advanced_cjk": {
+              "default": false,
+              "title": "Advanced Cjk",
+              "type": "boolean"
+            },
+            "public_highlights": {
+              "default": false,
+              "title": "Public Highlights",
+              "type": "boolean"
+            },
+            "suggest": {
+              "default": false,
+              "title": "Suggest",
+              "type": "boolean"
+            },
+            "similar": {
+              "default": false,
+              "title": "Similar",
+              "type": "boolean"
+            },
+            "inventory": {
+              "default": false,
+              "title": "Inventory",
+              "type": "boolean"
+            },
+            "rebuild": {
+              "default": false,
+              "title": "Rebuild",
+              "type": "boolean"
+            },
+            "strategies": {
+              "default": [
+                "lexical"
+              ],
+              "items": {
+                "enum": [
+                  "lexical",
+                  "semantic",
+                  "hybrid"
+                ],
+                "type": "string"
+              },
+              "title": "Strategies",
+              "type": "array"
+            },
+            "embedding_model": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Embedding Model"
+            },
+            "hybrid_combination": {
+              "const": "rrf-60",
+              "default": "rrf-60",
+              "title": "Hybrid Combination",
+              "type": "string"
+            },
+            "hybrid_candidate_window": {
+              "default": 1000,
+              "title": "Hybrid Candidate Window",
+              "type": "integer"
+            },
+            "vector_modes": {
+              "default": [
+                "lexical"
+              ],
+              "items": {
+                "const": "lexical",
+                "type": "string"
+              },
+              "title": "Vector Modes",
+              "type": "array"
+            },
+            "embedding_dimensions": {
+              "default": 384,
+              "title": "Embedding Dimensions",
+              "type": "integer"
+            },
+            "embedding_normalization": {
+              "const": "l2",
+              "default": "l2",
+              "title": "Embedding Normalization",
+              "type": "string"
+            },
+            "wildcard_versions": {
+              "default": [
+                "literal-star-question",
+                "glob-brackets-v1"
+              ],
+              "items": {
+                "enum": [
+                  "literal-star-question",
+                  "glob-brackets-v1"
+                ],
+                "type": "string"
+              },
+              "title": "Wildcard Versions",
+              "type": "array"
+            },
+            "max_simple_cjk_bigrams": {
+              "default": 64,
+              "title": "Max Simple Cjk Bigrams",
+              "type": "integer"
+            },
+            "advanced_timestamp_precision": {
+              "const": "microseconds",
+              "default": "microseconds",
+              "title": "Advanced Timestamp Precision",
+              "type": "string"
+            }
+          },
+          "required": [
+            "modes",
+            "ast_versions"
+          ],
+          "title": "SearchFeatures",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "contract_version": {
+          "const": "1.0",
+          "title": "Contract Version",
+          "type": "string"
+        },
+        "schema_version": {
+          "exclusiveMinimum": 0,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "index_generation": {
+          "description": "Opaque OpenSearch index UUID, not the alias or configured index name. Changes when the physical index is recreated. Compare with capabilities for reconciliation.",
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Index Generation",
+          "type": "string"
+        },
+        "checksum_algorithm": {
+          "const": "sha256-canonical-json-v1",
+          "description": "SHA-256 lowercase hex of the logical projection: document_id and all PUT fields except source_version. Excludes deleted and all operational metadata. Dates are converted to UTC as YYYY-MM-DDTHH:MM:SS.ffffff+00:00. tag_ids are sorted unique integers. JSON keys are sorted, separators are comma/colon without whitespace, nulls are explicit, integers use decimal notation, Unicode is unescaped UTF-8 without BOM or Unicode normalization. Escape quotes/backslashes and use \\b, \\t, \\n, \\f, \\r for their controls; other U+0000..U+001F controls use lowercase \\u00xx. Forward slashes are unescaped. Text and whitespace are otherwise preserved. public_metadata is omitted when null; when present it includes every nested default and added is canonical UTC like other timestamps. Engine-derived public_search is excluded. See tests/fixtures/payload_checksums.json.",
+          "title": "Checksum Algorithm",
+          "type": "string"
+        },
+        "capabilities": {
+          "$ref": "#/$defs/ImplementedCapabilities"
+        },
+        "search_features": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SearchFeatures"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "contract_version",
+        "schema_version",
+        "index_generation",
+        "checksum_algorithm",
+        "capabilities"
+      ],
+      "title": "CapabilitiesResponse",
+      "type": "object"
+    },
+    "SearchRequest": {
+      "$defs": {
+        "AdvancedQuery": {
+          "additionalProperties": false,
+          "properties": {
+            "version": {
+              "const": 1,
+              "title": "Version",
+              "type": "integer"
+            },
+            "root": {
+              "discriminator": {
+                "mapping": {
+                  "AND": "#/$defs/And",
+                  "ANDMAYBE": "#/$defs/Binary",
+                  "ANDNOT": "#/$defs/Binary",
+                  "NOT": "#/$defs/Not",
+                  "OR": "#/$defs/Or",
+                  "REQUIRE": "#/$defs/Binary",
+                  "boost": "#/$defs/Boost",
+                  "exists": "#/$defs/Exists",
+                  "fuzzy": "#/$defs/Fuzzy",
+                  "phrase": "#/$defs/Phrase",
+                  "prefix": "#/$defs/Prefix",
+                  "range": "#/$defs/Range",
+                  "term": "#/$defs/Term",
+                  "wildcard": "#/$defs/Wildcard"
+                },
+                "propertyName": "op"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/Term"
+                },
+                {
+                  "$ref": "#/$defs/Phrase"
+                },
+                {
+                  "$ref": "#/$defs/Prefix"
+                },
+                {
+                  "$ref": "#/$defs/Wildcard"
+                },
+                {
+                  "$ref": "#/$defs/Fuzzy"
+                },
+                {
+                  "$ref": "#/$defs/Range"
+                },
+                {
+                  "$ref": "#/$defs/Exists"
+                },
+                {
+                  "$ref": "#/$defs/And"
+                },
+                {
+                  "$ref": "#/$defs/Or"
+                },
+                {
+                  "$ref": "#/$defs/Not"
+                },
+                {
+                  "$ref": "#/$defs/Binary"
+                },
+                {
+                  "$ref": "#/$defs/Boost"
+                }
+              ],
+              "title": "Root"
+            },
+            "reference_time": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Reference Time"
+            },
+            "timezone": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Timezone"
+            }
+          },
+          "required": [
+            "version",
+            "root"
+          ],
+          "title": "AdvancedQuery",
+          "type": "object"
+        },
+        "And": {
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "AND",
+              "title": "Op",
+              "type": "string"
+            },
+            "children": {
+              "items": {
+                "discriminator": {
+                  "mapping": {
+                    "AND": "#/$defs/And",
+                    "ANDMAYBE": "#/$defs/Binary",
+                    "ANDNOT": "#/$defs/Binary",
+                    "NOT": "#/$defs/Not",
+                    "OR": "#/$defs/Or",
+                    "REQUIRE": "#/$defs/Binary",
+                    "boost": "#/$defs/Boost",
+                    "exists": "#/$defs/Exists",
+                    "fuzzy": "#/$defs/Fuzzy",
+                    "phrase": "#/$defs/Phrase",
+                    "prefix": "#/$defs/Prefix",
+                    "range": "#/$defs/Range",
+                    "term": "#/$defs/Term",
+                    "wildcard": "#/$defs/Wildcard"
+                  },
+                  "propertyName": "op"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/Term"
+                  },
+                  {
+                    "$ref": "#/$defs/Phrase"
+                  },
+                  {
+                    "$ref": "#/$defs/Prefix"
+                  },
+                  {
+                    "$ref": "#/$defs/Wildcard"
+                  },
+                  {
+                    "$ref": "#/$defs/Fuzzy"
+                  },
+                  {
+                    "$ref": "#/$defs/Range"
+                  },
+                  {
+                    "$ref": "#/$defs/Exists"
+                  },
+                  {
+                    "$ref": "#/$defs/And"
+                  },
+                  {
+                    "$ref": "#/$defs/Or"
+                  },
+                  {
+                    "$ref": "#/$defs/Not"
+                  },
+                  {
+                    "$ref": "#/$defs/Binary"
+                  },
+                  {
+                    "$ref": "#/$defs/Boost"
+                  }
+                ]
+              },
+              "maxItems": 63,
+              "minItems": 2,
+              "title": "Children",
+              "type": "array"
+            }
+          },
+          "required": [
+            "op",
+            "children"
+          ],
+          "title": "And",
+          "type": "object"
+        },
+        "AuthorizationScope": {
+          "additionalProperties": false,
+          "properties": {
+            "allowed_document_ids": {
+              "description": "Required allowlist. An empty list permits no documents. This field conveys no trust by itself. Enforced before counting and pagination. Only an authenticated service granted the operation's read, suggest or similar permission may supply this scope. Paperless remains responsible for computing the user's permitted document IDs; no administrative bypass is supported.",
+              "items": {
+                "exclusiveMinimum": 0,
+                "maximum": 9223372036854775807,
+                "type": "integer"
+              },
+              "maxItems": 65536,
+              "title": "Allowed Document Ids",
+              "type": "array"
+            }
+          },
+          "required": [
+            "allowed_document_ids"
+          ],
+          "title": "AuthorizationScope",
+          "type": "object"
+        },
+        "Binary": {
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "enum": [
+                "ANDNOT",
+                "ANDMAYBE",
+                "REQUIRE"
+              ],
+              "title": "Op",
+              "type": "string"
+            },
+            "left": {
+              "discriminator": {
+                "mapping": {
+                  "AND": "#/$defs/And",
+                  "ANDMAYBE": "#/$defs/Binary",
+                  "ANDNOT": "#/$defs/Binary",
+                  "NOT": "#/$defs/Not",
+                  "OR": "#/$defs/Or",
+                  "REQUIRE": "#/$defs/Binary",
+                  "boost": "#/$defs/Boost",
+                  "exists": "#/$defs/Exists",
+                  "fuzzy": "#/$defs/Fuzzy",
+                  "phrase": "#/$defs/Phrase",
+                  "prefix": "#/$defs/Prefix",
+                  "range": "#/$defs/Range",
+                  "term": "#/$defs/Term",
+                  "wildcard": "#/$defs/Wildcard"
+                },
+                "propertyName": "op"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/Term"
+                },
+                {
+                  "$ref": "#/$defs/Phrase"
+                },
+                {
+                  "$ref": "#/$defs/Prefix"
+                },
+                {
+                  "$ref": "#/$defs/Wildcard"
+                },
+                {
+                  "$ref": "#/$defs/Fuzzy"
+                },
+                {
+                  "$ref": "#/$defs/Range"
+                },
+                {
+                  "$ref": "#/$defs/Exists"
+                },
+                {
+                  "$ref": "#/$defs/And"
+                },
+                {
+                  "$ref": "#/$defs/Or"
+                },
+                {
+                  "$ref": "#/$defs/Not"
+                },
+                {
+                  "$ref": "#/$defs/Binary"
+                },
+                {
+                  "$ref": "#/$defs/Boost"
+                }
+              ],
+              "title": "Left"
+            },
+            "right": {
+              "discriminator": {
+                "mapping": {
+                  "AND": "#/$defs/And",
+                  "ANDMAYBE": "#/$defs/Binary",
+                  "ANDNOT": "#/$defs/Binary",
+                  "NOT": "#/$defs/Not",
+                  "OR": "#/$defs/Or",
+                  "REQUIRE": "#/$defs/Binary",
+                  "boost": "#/$defs/Boost",
+                  "exists": "#/$defs/Exists",
+                  "fuzzy": "#/$defs/Fuzzy",
+                  "phrase": "#/$defs/Phrase",
+                  "prefix": "#/$defs/Prefix",
+                  "range": "#/$defs/Range",
+                  "term": "#/$defs/Term",
+                  "wildcard": "#/$defs/Wildcard"
+                },
+                "propertyName": "op"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/Term"
+                },
+                {
+                  "$ref": "#/$defs/Phrase"
+                },
+                {
+                  "$ref": "#/$defs/Prefix"
+                },
+                {
+                  "$ref": "#/$defs/Wildcard"
+                },
+                {
+                  "$ref": "#/$defs/Fuzzy"
+                },
+                {
+                  "$ref": "#/$defs/Range"
+                },
+                {
+                  "$ref": "#/$defs/Exists"
+                },
+                {
+                  "$ref": "#/$defs/And"
+                },
+                {
+                  "$ref": "#/$defs/Or"
+                },
+                {
+                  "$ref": "#/$defs/Not"
+                },
+                {
+                  "$ref": "#/$defs/Binary"
+                },
+                {
+                  "$ref": "#/$defs/Boost"
+                }
+              ],
+              "title": "Right"
+            }
+          },
+          "required": [
+            "op",
+            "left",
+            "right"
+          ],
+          "title": "Binary",
+          "type": "object"
+        },
+        "Boost": {
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "boost",
+              "title": "Op",
+              "type": "string"
+            },
+            "child": {
+              "discriminator": {
+                "mapping": {
+                  "AND": "#/$defs/And",
+                  "ANDMAYBE": "#/$defs/Binary",
+                  "ANDNOT": "#/$defs/Binary",
+                  "NOT": "#/$defs/Not",
+                  "OR": "#/$defs/Or",
+                  "REQUIRE": "#/$defs/Binary",
+                  "boost": "#/$defs/Boost",
+                  "exists": "#/$defs/Exists",
+                  "fuzzy": "#/$defs/Fuzzy",
+                  "phrase": "#/$defs/Phrase",
+                  "prefix": "#/$defs/Prefix",
+                  "range": "#/$defs/Range",
+                  "term": "#/$defs/Term",
+                  "wildcard": "#/$defs/Wildcard"
+                },
+                "propertyName": "op"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/Term"
+                },
+                {
+                  "$ref": "#/$defs/Phrase"
+                },
+                {
+                  "$ref": "#/$defs/Prefix"
+                },
+                {
+                  "$ref": "#/$defs/Wildcard"
+                },
+                {
+                  "$ref": "#/$defs/Fuzzy"
+                },
+                {
+                  "$ref": "#/$defs/Range"
+                },
+                {
+                  "$ref": "#/$defs/Exists"
+                },
+                {
+                  "$ref": "#/$defs/And"
+                },
+                {
+                  "$ref": "#/$defs/Or"
+                },
+                {
+                  "$ref": "#/$defs/Not"
+                },
+                {
+                  "$ref": "#/$defs/Binary"
+                },
+                {
+                  "$ref": "#/$defs/Boost"
+                }
+              ],
+              "title": "Child"
+            },
+            "weight": {
+              "exclusiveMinimum": 0,
+              "maximum": 10,
+              "title": "Weight",
+              "type": "number"
+            }
+          },
+          "required": [
+            "op",
+            "child",
+            "weight"
+          ],
+          "title": "Boost",
+          "type": "object"
+        },
+        "CustomFieldFilter": {
+          "additionalProperties": false,
+          "properties": {
+            "field_id": {
+              "exclusiveMinimum": 0,
+              "maximum": 9223372036854775807,
+              "title": "Field Id",
+              "type": "integer"
+            },
+            "data_type": {
+              "enum": [
+                "text",
+                "integer",
+                "number",
+                "date",
+                "boolean"
+              ],
+              "title": "Data Type",
+              "type": "string"
+            },
+            "operator": {
+              "default": "eq",
+              "enum": [
+                "eq",
+                "gt",
+                "gte",
+                "lt",
+                "lte",
+                "exists"
+              ],
+              "title": "Operator",
+              "type": "string"
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Value"
+            }
+          },
+          "required": [
+            "field_id",
+            "data_type"
+          ],
+          "title": "CustomFieldFilter",
+          "type": "object"
+        },
+        "Exists": {
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "exists",
+              "title": "Op",
+              "type": "string"
+            },
+            "field": {
+              "enum": [
+                "title",
+                "content",
+                "correspondent",
+                "document_type",
+                "storage_path",
+                "original_filename",
+                "tag",
+                "checksum",
+                "asn",
+                "page_count",
+                "num_notes",
+                "created",
+                "modified",
+                "added",
+                "notes.note",
+                "notes.user",
+                "custom_fields.name",
+                "custom_fields.value",
+                "barcodes.value",
+                "barcodes.format",
+                "document_id",
+                "correspondent_id",
+                "document_type_id",
+                "tag_ids",
+                "owner_id",
+                "storage_path_id"
+              ],
+              "title": "Field",
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "field"
+          ],
+          "title": "Exists",
+          "type": "object"
+        },
+        "Fuzzy": {
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "fuzzy",
+              "title": "Op",
+              "type": "string"
+            },
+            "field": {
+              "enum": [
+                "title",
+                "content",
+                "correspondent",
+                "document_type",
+                "storage_path",
+                "original_filename",
+                "tag",
+                "checksum",
+                "asn",
+                "page_count",
+                "num_notes",
+                "created",
+                "modified",
+                "added",
+                "notes.note",
+                "notes.user",
+                "custom_fields.name",
+                "custom_fields.value",
+                "barcodes.value",
+                "barcodes.format",
+                "document_id",
+                "correspondent_id",
+                "document_type_id",
+                "tag_ids",
+                "owner_id",
+                "storage_path_id"
+              ],
+              "title": "Field",
+              "type": "string"
+            },
+            "value": {
+              "maxLength": 64,
+              "minLength": 2,
+              "title": "Value",
+              "type": "string"
+            },
+            "distance": {
+              "default": 1,
+              "maximum": 2,
+              "minimum": 1,
+              "title": "Distance",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "op",
+            "field",
+            "value"
+          ],
+          "title": "Fuzzy",
+          "type": "object"
+        },
+        "Not": {
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "NOT",
+              "title": "Op",
+              "type": "string"
+            },
+            "child": {
+              "discriminator": {
+                "mapping": {
+                  "AND": "#/$defs/And",
+                  "ANDMAYBE": "#/$defs/Binary",
+                  "ANDNOT": "#/$defs/Binary",
+                  "NOT": "#/$defs/Not",
+                  "OR": "#/$defs/Or",
+                  "REQUIRE": "#/$defs/Binary",
+                  "boost": "#/$defs/Boost",
+                  "exists": "#/$defs/Exists",
+                  "fuzzy": "#/$defs/Fuzzy",
+                  "phrase": "#/$defs/Phrase",
+                  "prefix": "#/$defs/Prefix",
+                  "range": "#/$defs/Range",
+                  "term": "#/$defs/Term",
+                  "wildcard": "#/$defs/Wildcard"
+                },
+                "propertyName": "op"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/Term"
+                },
+                {
+                  "$ref": "#/$defs/Phrase"
+                },
+                {
+                  "$ref": "#/$defs/Prefix"
+                },
+                {
+                  "$ref": "#/$defs/Wildcard"
+                },
+                {
+                  "$ref": "#/$defs/Fuzzy"
+                },
+                {
+                  "$ref": "#/$defs/Range"
+                },
+                {
+                  "$ref": "#/$defs/Exists"
+                },
+                {
+                  "$ref": "#/$defs/And"
+                },
+                {
+                  "$ref": "#/$defs/Or"
+                },
+                {
+                  "$ref": "#/$defs/Not"
+                },
+                {
+                  "$ref": "#/$defs/Binary"
+                },
+                {
+                  "$ref": "#/$defs/Boost"
+                }
+              ],
+              "title": "Child"
+            }
+          },
+          "required": [
+            "op",
+            "child"
+          ],
+          "title": "Not",
+          "type": "object"
+        },
+        "Or": {
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "OR",
+              "title": "Op",
+              "type": "string"
+            },
+            "children": {
+              "items": {
+                "discriminator": {
+                  "mapping": {
+                    "AND": "#/$defs/And",
+                    "ANDMAYBE": "#/$defs/Binary",
+                    "ANDNOT": "#/$defs/Binary",
+                    "NOT": "#/$defs/Not",
+                    "OR": "#/$defs/Or",
+                    "REQUIRE": "#/$defs/Binary",
+                    "boost": "#/$defs/Boost",
+                    "exists": "#/$defs/Exists",
+                    "fuzzy": "#/$defs/Fuzzy",
+                    "phrase": "#/$defs/Phrase",
+                    "prefix": "#/$defs/Prefix",
+                    "range": "#/$defs/Range",
+                    "term": "#/$defs/Term",
+                    "wildcard": "#/$defs/Wildcard"
+                  },
+                  "propertyName": "op"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/Term"
+                  },
+                  {
+                    "$ref": "#/$defs/Phrase"
+                  },
+                  {
+                    "$ref": "#/$defs/Prefix"
+                  },
+                  {
+                    "$ref": "#/$defs/Wildcard"
+                  },
+                  {
+                    "$ref": "#/$defs/Fuzzy"
+                  },
+                  {
+                    "$ref": "#/$defs/Range"
+                  },
+                  {
+                    "$ref": "#/$defs/Exists"
+                  },
+                  {
+                    "$ref": "#/$defs/And"
+                  },
+                  {
+                    "$ref": "#/$defs/Or"
+                  },
+                  {
+                    "$ref": "#/$defs/Not"
+                  },
+                  {
+                    "$ref": "#/$defs/Binary"
+                  },
+                  {
+                    "$ref": "#/$defs/Boost"
+                  }
+                ]
+              },
+              "maxItems": 63,
+              "minItems": 2,
+              "title": "Children",
+              "type": "array"
+            }
+          },
+          "required": [
+            "op",
+            "children"
+          ],
+          "title": "Or",
+          "type": "object"
+        },
+        "Pagination": {
+          "additionalProperties": false,
+          "properties": {
+            "page": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            },
+            "page_size": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          },
+          "title": "Pagination",
+          "type": "object"
+        },
+        "Phrase": {
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "phrase",
+              "title": "Op",
+              "type": "string"
+            },
+            "field": {
+              "enum": [
+                "title",
+                "content",
+                "correspondent",
+                "document_type",
+                "storage_path",
+                "original_filename",
+                "tag",
+                "checksum",
+                "asn",
+                "page_count",
+                "num_notes",
+                "created",
+                "modified",
+                "added",
+                "notes.note",
+                "notes.user",
+                "custom_fields.name",
+                "custom_fields.value",
+                "barcodes.value",
+                "barcodes.format",
+                "document_id",
+                "correspondent_id",
+                "document_type_id",
+                "tag_ids",
+                "owner_id",
+                "storage_path_id"
+              ],
+              "title": "Field",
+              "type": "string"
+            },
+            "value": {
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "Value",
+              "type": "string"
+            },
+            "slop": {
+              "default": 0,
+              "maximum": 16,
+              "minimum": 0,
+              "title": "Slop",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "op",
+            "field",
+            "value"
+          ],
+          "title": "Phrase",
+          "type": "object"
+        },
+        "Prefix": {
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "prefix",
+              "title": "Op",
+              "type": "string"
+            },
+            "field": {
+              "enum": [
+                "title",
+                "content",
+                "correspondent",
+                "document_type",
+                "storage_path",
+                "original_filename",
+                "tag",
+                "checksum",
+                "asn",
+                "page_count",
+                "num_notes",
+                "created",
+                "modified",
+                "added",
+                "notes.note",
+                "notes.user",
+                "custom_fields.name",
+                "custom_fields.value",
+                "barcodes.value",
+                "barcodes.format",
+                "document_id",
+                "correspondent_id",
+                "document_type_id",
+                "tag_ids",
+                "owner_id",
+                "storage_path_id"
+              ],
+              "title": "Field",
+              "type": "string"
+            },
+            "value": {
+              "maxLength": 128,
+              "minLength": 1,
+              "title": "Value",
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "field",
+            "value"
+          ],
+          "title": "Prefix",
+          "type": "object"
+        },
+        "Range": {
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "range",
+              "title": "Op",
+              "type": "string"
+            },
+            "field": {
+              "enum": [
+                "title",
+                "content",
+                "correspondent",
+                "document_type",
+                "storage_path",
+                "original_filename",
+                "tag",
+                "checksum",
+                "asn",
+                "page_count",
+                "num_notes",
+                "created",
+                "modified",
+                "added",
+                "notes.note",
+                "notes.user",
+                "custom_fields.name",
+                "custom_fields.value",
+                "barcodes.value",
+                "barcodes.format",
+                "document_id",
+                "correspondent_id",
+                "document_type_id",
+                "tag_ids",
+                "owner_id",
+                "storage_path_id"
+              ],
+              "title": "Field",
+              "type": "string"
+            },
+            "gt": {
+              "anyOf": [
+                {
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "maximum": 9223372036854775807,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "$ref": "#/$defs/RelativeDate"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Gt"
+            },
+            "gte": {
+              "anyOf": [
+                {
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "maximum": 9223372036854775807,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "$ref": "#/$defs/RelativeDate"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Gte"
+            },
+            "lt": {
+              "anyOf": [
+                {
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "maximum": 9223372036854775807,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "$ref": "#/$defs/RelativeDate"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Lt"
+            },
+            "lte": {
+              "anyOf": [
+                {
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "maximum": 9223372036854775807,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "$ref": "#/$defs/RelativeDate"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Lte"
+            }
+          },
+          "required": [
+            "op",
+            "field"
+          ],
+          "title": "Range",
+          "type": "object"
+        },
+        "RelativeDate": {
+          "additionalProperties": false,
+          "properties": {
+            "relative": {
+              "enum": [
+                "now",
+                "today",
+                "yesterday",
+                "tomorrow",
+                "this_week",
+                "this_month",
+                "this_year"
+              ],
+              "title": "Relative",
+              "type": "string"
+            },
+            "offset_days": {
+              "default": 0,
+              "maximum": 36600,
+              "minimum": -36600,
+              "title": "Offset Days",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "relative"
+          ],
+          "title": "RelativeDate",
+          "type": "object"
+        },
+        "SearchFilters": {
+          "additionalProperties": false,
+          "properties": {
+            "text": {
+              "items": {
+                "$ref": "#/$defs/TextPredicate"
+              },
+              "maxItems": 32,
+              "title": "Text",
+              "type": "array"
+            },
+            "custom_fields": {
+              "items": {
+                "$ref": "#/$defs/CustomFieldFilter"
+              },
+              "maxItems": 32,
+              "title": "Custom Fields",
+              "type": "array"
+            },
+            "correspondent_ids": {
+              "description": "Exact IDs, OR within this field. Empty omits the filter.",
+              "items": {
+                "exclusiveMinimum": 0,
+                "maximum": 9223372036854775807,
+                "type": "integer"
+              },
+              "title": "Correspondent Ids",
+              "type": "array"
+            },
+            "document_type_ids": {
+              "description": "Exact IDs, OR within this field. Empty omits the filter.",
+              "items": {
+                "exclusiveMinimum": 0,
+                "maximum": 9223372036854775807,
+                "type": "integer"
+              },
+              "title": "Document Type Ids",
+              "type": "array"
+            },
+            "tag_ids": {
+              "description": "ALL selected tag IDs are required. Empty omits the filter. Groups use AND.",
+              "items": {
+                "exclusiveMinimum": 0,
+                "maximum": 9223372036854775807,
+                "type": "integer"
+              },
+              "title": "Tag Ids",
+              "type": "array"
+            },
+            "created_at_from": {
+              "anyOf": [
+                {
+                  "description": "RFC 3339 timestamp with T, Z or a numeric timezone, and up to six fraction digits.",
+                  "format": "date-time",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,6})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Inclusive lower bound at the index's millisecond precision.",
+              "title": "Created At From"
+            },
+            "created_at_to": {
+              "anyOf": [
+                {
+                  "description": "RFC 3339 timestamp with T, Z or a numeric timezone, and up to six fraction digits.",
+                  "format": "date-time",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,6})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Inclusive upper bound at the index's millisecond precision.",
+              "title": "Created At To"
+            }
+          },
+          "title": "SearchFilters",
+          "type": "object"
+        },
+        "SearchSort": {
+          "additionalProperties": false,
+          "properties": {
+            "field": {
+              "default": "relevance",
+              "description": "Title uses the normalized keyword subfield. Missing values sort last. Ties use document_id ascending. Filter-only relevance scores are zero.",
+              "enum": [
+                "relevance",
+                "document_id",
+                "title",
+                "created_at",
+                "modified_at"
+              ],
+              "title": "Field",
+              "type": "string"
+            },
+            "direction": {
+              "default": "desc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "title": "Direction",
+              "type": "string"
+            }
+          },
+          "title": "SearchSort",
+          "type": "object"
+        },
+        "Term": {
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "term",
+              "title": "Op",
+              "type": "string"
+            },
+            "field": {
+              "enum": [
+                "title",
+                "content",
+                "correspondent",
+                "document_type",
+                "storage_path",
+                "original_filename",
+                "tag",
+                "checksum",
+                "asn",
+                "page_count",
+                "num_notes",
+                "created",
+                "modified",
+                "added",
+                "notes.note",
+                "notes.user",
+                "custom_fields.name",
+                "custom_fields.value",
+                "barcodes.value",
+                "barcodes.format",
+                "document_id",
+                "correspondent_id",
+                "document_type_id",
+                "tag_ids",
+                "owner_id",
+                "storage_path_id"
+              ],
+              "title": "Field",
+              "type": "string"
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "maximum": 9223372036854775807,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "$ref": "#/$defs/RelativeDate"
+                }
+              ],
+              "title": "Value"
+            }
+          },
+          "required": [
+            "op",
+            "field",
+            "value"
+          ],
+          "title": "Term",
+          "type": "object"
+        },
+        "TextPredicate": {
+          "additionalProperties": false,
+          "properties": {
+            "fields": {
+              "items": {
+                "enum": [
+                  "title",
+                  "content",
+                  "correspondent"
+                ],
+                "type": "string"
+              },
+              "maxItems": 3,
+              "minItems": 1,
+              "title": "Fields",
+              "type": "array"
+            },
+            "lookup": {
+              "default": "icontains",
+              "enum": [
+                "icontains",
+                "istartswith",
+                "iendswith",
+                "iexact"
+              ],
+              "title": "Lookup",
+              "type": "string"
+            },
+            "value": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "title": "Value",
+              "type": "string"
+            }
+          },
+          "required": [
+            "fields",
+            "value"
+          ],
+          "title": "TextPredicate",
+          "type": "object"
+        },
+        "Wildcard": {
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "wildcard",
+              "title": "Op",
+              "type": "string"
+            },
+            "field": {
+              "enum": [
+                "title",
+                "content",
+                "correspondent",
+                "document_type",
+                "storage_path",
+                "original_filename",
+                "tag",
+                "checksum",
+                "asn",
+                "page_count",
+                "num_notes",
+                "created",
+                "modified",
+                "added",
+                "notes.note",
+                "notes.user",
+                "custom_fields.name",
+                "custom_fields.value",
+                "barcodes.value",
+                "barcodes.format",
+                "document_id",
+                "correspondent_id",
+                "document_type_id",
+                "tag_ids",
+                "owner_id",
+                "storage_path_id"
+              ],
+              "title": "Field",
+              "type": "string"
+            },
+            "value": {
+              "maxLength": 128,
+              "minLength": 1,
+              "title": "Value",
+              "type": "string"
+            },
+            "syntax": {
+              "default": "literal-star-question",
+              "enum": [
+                "literal-star-question",
+                "glob-brackets-v1"
+              ],
+              "title": "Syntax",
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "field",
+            "value"
+          ],
+          "title": "Wildcard",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "strategy": {
+          "default": "lexical",
+          "enum": [
+            "lexical",
+            "semantic",
+            "hybrid"
+          ],
+          "title": "Strategy",
+          "type": "string"
+        },
+        "include_metadata": {
+          "default": false,
+          "title": "Include Metadata",
+          "type": "boolean"
+        },
+        "query": {
+          "description": "Unicode text, preserved verbatim. Empty or whitespace-only text requests a filter-only search and requires at least one nonempty metadata filter.",
+          "maxLength": 4096,
+          "title": "Query",
+          "type": "string"
+        },
+        "mode": {
+          "default": "lexical",
+          "description": "Explicit opt-in; omitted preserves the original internal lexical search.",
+          "enum": [
+            "lexical",
+            "simple",
+            "title",
+            "advanced"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "ast": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AdvancedQuery"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "filters": {
+          "$ref": "#/$defs/SearchFilters"
+        },
+        "sort": {
+          "$ref": "#/$defs/SearchSort"
+        },
+        "pagination": {
+          "$ref": "#/$defs/Pagination"
+        },
+        "authorization_scope": {
+          "$ref": "#/$defs/AuthorizationScope"
+        }
+      },
+      "required": [
+        "query",
+        "authorization_scope"
+      ],
+      "title": "SearchRequest",
+      "type": "object"
+    },
+    "SuggestRequest": {
+      "$defs": {
+        "AuthorizationScope": {
+          "additionalProperties": false,
+          "properties": {
+            "allowed_document_ids": {
+              "description": "Required allowlist. An empty list permits no documents. This field conveys no trust by itself. Enforced before counting and pagination. Only an authenticated service granted the operation's read, suggest or similar permission may supply this scope. Paperless remains responsible for computing the user's permitted document IDs; no administrative bypass is supported.",
+              "items": {
+                "exclusiveMinimum": 0,
+                "maximum": 9223372036854775807,
+                "type": "integer"
+              },
+              "maxItems": 65536,
+              "title": "Allowed Document Ids",
+              "type": "array"
+            }
+          },
+          "required": [
+            "allowed_document_ids"
+          ],
+          "title": "AuthorizationScope",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "maxLength": 100,
+          "minLength": 2,
+          "pattern": "\\S",
+          "title": "Query",
+          "type": "string"
+        },
+        "limit": {
+          "default": 10,
+          "maximum": 20,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "authorization_scope": {
+          "$ref": "#/$defs/AuthorizationScope"
+        }
+      },
+      "required": [
+        "query",
+        "authorization_scope"
+      ],
+      "title": "SuggestRequest",
+      "type": "object"
+    },
+    "SuggestResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "suggestions": {
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 20,
+          "title": "Suggestions",
+          "type": "array"
+        },
+        "index_generation": {
+          "description": "Opaque OpenSearch index UUID, not the alias or configured index name. Changes when the physical index is recreated. Compare with capabilities for reconciliation.",
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Index Generation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "suggestions",
+        "index_generation"
+      ],
+      "title": "SuggestResponse",
+      "type": "object"
+    },
+    "SimilarRequest": {
+      "$defs": {
+        "AuthorizationScope": {
+          "additionalProperties": false,
+          "properties": {
+            "allowed_document_ids": {
+              "description": "Required allowlist. An empty list permits no documents. This field conveys no trust by itself. Enforced before counting and pagination. Only an authenticated service granted the operation's read, suggest or similar permission may supply this scope. Paperless remains responsible for computing the user's permitted document IDs; no administrative bypass is supported.",
+              "items": {
+                "exclusiveMinimum": 0,
+                "maximum": 9223372036854775807,
+                "type": "integer"
+              },
+              "maxItems": 65536,
+              "title": "Allowed Document Ids",
+              "type": "array"
+            }
+          },
+          "required": [
+            "allowed_document_ids"
+          ],
+          "title": "AuthorizationScope",
+          "type": "object"
+        },
+        "CustomFieldFilter": {
+          "additionalProperties": false,
+          "properties": {
+            "field_id": {
+              "exclusiveMinimum": 0,
+              "maximum": 9223372036854775807,
+              "title": "Field Id",
+              "type": "integer"
+            },
+            "data_type": {
+              "enum": [
+                "text",
+                "integer",
+                "number",
+                "date",
+                "boolean"
+              ],
+              "title": "Data Type",
+              "type": "string"
+            },
+            "operator": {
+              "default": "eq",
+              "enum": [
+                "eq",
+                "gt",
+                "gte",
+                "lt",
+                "lte",
+                "exists"
+              ],
+              "title": "Operator",
+              "type": "string"
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Value"
+            }
+          },
+          "required": [
+            "field_id",
+            "data_type"
+          ],
+          "title": "CustomFieldFilter",
+          "type": "object"
+        },
+        "Pagination": {
+          "additionalProperties": false,
+          "properties": {
+            "page": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            },
+            "page_size": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          },
+          "title": "Pagination",
+          "type": "object"
+        },
+        "SearchFilters": {
+          "additionalProperties": false,
+          "properties": {
+            "text": {
+              "items": {
+                "$ref": "#/$defs/TextPredicate"
+              },
+              "maxItems": 32,
+              "title": "Text",
+              "type": "array"
+            },
+            "custom_fields": {
+              "items": {
+                "$ref": "#/$defs/CustomFieldFilter"
+              },
+              "maxItems": 32,
+              "title": "Custom Fields",
+              "type": "array"
+            },
+            "correspondent_ids": {
+              "description": "Exact IDs, OR within this field. Empty omits the filter.",
+              "items": {
+                "exclusiveMinimum": 0,
+                "maximum": 9223372036854775807,
+                "type": "integer"
+              },
+              "title": "Correspondent Ids",
+              "type": "array"
+            },
+            "document_type_ids": {
+              "description": "Exact IDs, OR within this field. Empty omits the filter.",
+              "items": {
+                "exclusiveMinimum": 0,
+                "maximum": 9223372036854775807,
+                "type": "integer"
+              },
+              "title": "Document Type Ids",
+              "type": "array"
+            },
+            "tag_ids": {
+              "description": "ALL selected tag IDs are required. Empty omits the filter. Groups use AND.",
+              "items": {
+                "exclusiveMinimum": 0,
+                "maximum": 9223372036854775807,
+                "type": "integer"
+              },
+              "title": "Tag Ids",
+              "type": "array"
+            },
+            "created_at_from": {
+              "anyOf": [
+                {
+                  "description": "RFC 3339 timestamp with T, Z or a numeric timezone, and up to six fraction digits.",
+                  "format": "date-time",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,6})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Inclusive lower bound at the index's millisecond precision.",
+              "title": "Created At From"
+            },
+            "created_at_to": {
+              "anyOf": [
+                {
+                  "description": "RFC 3339 timestamp with T, Z or a numeric timezone, and up to six fraction digits.",
+                  "format": "date-time",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,6})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Inclusive upper bound at the index's millisecond precision.",
+              "title": "Created At To"
+            }
+          },
+          "title": "SearchFilters",
+          "type": "object"
+        },
+        "TextPredicate": {
+          "additionalProperties": false,
+          "properties": {
+            "fields": {
+              "items": {
+                "enum": [
+                  "title",
+                  "content",
+                  "correspondent"
+                ],
+                "type": "string"
+              },
+              "maxItems": 3,
+              "minItems": 1,
+              "title": "Fields",
+              "type": "array"
+            },
+            "lookup": {
+              "default": "icontains",
+              "enum": [
+                "icontains",
+                "istartswith",
+                "iendswith",
+                "iexact"
+              ],
+              "title": "Lookup",
+              "type": "string"
+            },
+            "value": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "title": "Value",
+              "type": "string"
+            }
+          },
+          "required": [
+            "fields",
+            "value"
+          ],
+          "title": "TextPredicate",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "filters": {
+          "$ref": "#/$defs/SearchFilters"
+        },
+        "document_id": {
+          "exclusiveMinimum": 0,
+          "maximum": 9223372036854775807,
+          "title": "Document Id",
+          "type": "integer"
+        },
+        "pagination": {
+          "$ref": "#/$defs/Pagination"
+        },
+        "authorization_scope": {
+          "$ref": "#/$defs/AuthorizationScope"
+        }
+      },
+      "required": [
+        "document_id",
+        "authorization_scope"
+      ],
+      "title": "SimilarRequest",
+      "type": "object"
+    },
+    "InventoryResponse": {
+      "$defs": {
+        "InventoryItem": {
+          "additionalProperties": false,
+          "properties": {
+            "document_id": {
+              "exclusiveMinimum": 0,
+              "maximum": 9223372036854775807,
+              "title": "Document Id",
+              "type": "integer"
+            },
+            "source_version": {
+              "description": "Monotonically increasing source revision for this document, shared by upserts and deletions. The producer supplies it. Older revisions and conflicting replays return 409.",
+              "exclusiveMinimum": 0,
+              "maximum": 9223372036854775807,
+              "title": "Source Version",
+              "type": "integer"
+            },
+            "payload_checksum": {
+              "anyOf": [
+                {
+                  "description": "SHA-256 lowercase hex of the logical projection: document_id and all PUT fields except source_version. Excludes deleted and all operational metadata. Dates are converted to UTC as YYYY-MM-DDTHH:MM:SS.ffffff+00:00. tag_ids are sorted unique integers. JSON keys are sorted, separators are comma/colon without whitespace, nulls are explicit, integers use decimal notation, Unicode is unescaped UTF-8 without BOM or Unicode normalization. Escape quotes/backslashes and use \\b, \\t, \\n, \\f, \\r for their controls; other U+0000..U+001F controls use lowercase \\u00xx. Forward slashes are unescaped. Text and whitespace are otherwise preserved. public_metadata is omitted when null; when present it includes every nested default and added is canonical UTC like other timestamps. Engine-derived public_search is excluded. See tests/fixtures/payload_checksums.json.",
+                  "maxLength": 64,
+                  "minLength": 64,
+                  "pattern": "^[0-9a-f]{64}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Payload Checksum"
+            },
+            "deleted": {
+              "title": "Deleted",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "document_id",
+            "source_version",
+            "payload_checksum",
+            "deleted"
+          ],
+          "title": "InventoryItem",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "index_generation": {
+          "description": "Opaque OpenSearch index UUID, not the alias or configured index name. Changes when the physical index is recreated. Compare with capabilities for reconciliation.",
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Index Generation",
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/InventoryItem"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next Cursor"
+        }
+      },
+      "required": [
+        "index_generation",
+        "items",
+        "next_cursor"
+      ],
+      "title": "InventoryResponse",
+      "type": "object"
+    },
+    "BackfillRevision": {
+      "$defs": {
+        "IndexDocumentRequest": {
+          "additionalProperties": false,
+          "properties": {
+            "title": {
+              "minLength": 1,
+              "pattern": "\\S",
+              "title": "Title",
+              "type": "string"
+            },
+            "content": {
+              "description": "OCR text. An empty string is allowed.",
+              "title": "Content",
+              "type": "string"
+            },
+            "created_at": {
+              "description": "RFC 3339 timestamp with T, Z or a numeric timezone, and up to six fraction digits.",
+              "format": "date-time",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,6})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+              "title": "Created At",
+              "type": "string"
+            },
+            "modified_at": {
+              "description": "RFC 3339 timestamp with T, Z or a numeric timezone, and up to six fraction digits.",
+              "format": "date-time",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,6})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+              "title": "Modified At",
+              "type": "string"
+            },
+            "correspondent_id": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "maximum": 9223372036854775807,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Required. Null clears the correspondent in the indexed state.",
+              "title": "Correspondent Id"
+            },
+            "document_type_id": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "maximum": 9223372036854775807,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Required. Null clears the document type in the indexed state.",
+              "title": "Document Type Id"
+            },
+            "tag_ids": {
+              "description": "Required. An empty list clears tags. Projected as sorted unique IDs.",
+              "items": {
+                "exclusiveMinimum": 0,
+                "maximum": 9223372036854775807,
+                "type": "integer"
+              },
+              "title": "Tag Ids",
+              "type": "array"
+            },
+            "owner_id": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "maximum": 9223372036854775807,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Required. Null represents a document without an owner.",
+              "title": "Owner Id"
+            },
+            "source_version": {
+              "description": "Monotonically increasing source revision for this document, shared by upserts and deletions. The producer supplies it. Older revisions and conflicting replays return 409.",
+              "exclusiveMinimum": 0,
+              "maximum": 9223372036854775807,
+              "title": "Source Version",
+              "type": "integer"
+            },
+            "public_metadata": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/PublicSearchMetadata"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Optional public-search projection. Null/omitted means no public metadata. Omitted from checksum v1 when null to preserve existing producer receipts. A non-null object is included with all explicit nested defaults."
+            }
+          },
+          "required": [
+            "title",
+            "content",
+            "created_at",
+            "modified_at",
+            "correspondent_id",
+            "document_type_id",
+            "tag_ids",
+            "owner_id",
+            "source_version"
+          ],
+          "title": "IndexDocumentRequest",
+          "type": "object"
+        },
+        "PublicSearchMetadata": {
+          "additionalProperties": false,
+          "description": "Optional complete replacement of public-search metadata, never dynamic JSON.",
+          "properties": {
+            "correspondent": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Correspondent"
+            },
+            "document_type": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Document Type"
+            },
+            "storage_path": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Storage Path"
+            },
+            "storage_path_id": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "maximum": 9223372036854775807,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Storage Path Id"
+            },
+            "original_filename": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Original Filename"
+            },
+            "tag": {
+              "items": {
+                "type": "string"
+              },
+              "title": "Tag",
+              "type": "array"
+            },
+            "checksum": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Checksum"
+            },
+            "asn": {
+              "anyOf": [
+                {
+                  "maximum": 9223372036854775807,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Asn"
+            },
+            "page_count": {
+              "anyOf": [
+                {
+                  "maximum": 9223372036854775807,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Page Count"
+            },
+            "added": {
+              "anyOf": [
+                {
+                  "description": "RFC 3339 timestamp with T, Z or a numeric timezone, and up to six fraction digits.",
+                  "format": "date-time",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,6})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Added"
+            },
+            "notes": {
+              "items": {
+                "$ref": "#/$defs/SearchNote"
+              },
+              "title": "Notes",
+              "type": "array"
+            },
+            "custom_fields": {
+              "items": {
+                "$ref": "#/$defs/SearchCustomField"
+              },
+              "title": "Custom Fields",
+              "type": "array"
+            },
+            "barcodes": {
+              "items": {
+                "$ref": "#/$defs/SearchBarcode"
+              },
+              "title": "Barcodes",
+              "type": "array"
+            }
+          },
+          "title": "PublicSearchMetadata",
+          "type": "object"
+        },
+        "SearchBarcode": {
+          "additionalProperties": false,
+          "properties": {
+            "value": {
+              "title": "Value",
+              "type": "string"
+            },
+            "format": {
+              "title": "Format",
+              "type": "string"
+            }
+          },
+          "required": [
+            "value",
+            "format"
+          ],
+          "title": "SearchBarcode",
+          "type": "object"
+        },
+        "SearchCustomField": {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Producer's value_for_search, including select labels and typed formatting.",
+              "title": "Value"
+            },
+            "field_id": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "maximum": 9223372036854775807,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Field Id"
+            },
+            "data_type": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "text",
+                    "integer",
+                    "number",
+                    "date",
+                    "boolean"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Data Type"
+            },
+            "typed_value": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Typed Value"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "title": "SearchCustomField",
+          "type": "object"
+        },
+        "SearchNote": {
+          "additionalProperties": false,
+          "properties": {
+            "note": {
+              "title": "Note",
+              "type": "string"
+            },
+            "user": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "User"
+            }
+          },
+          "required": [
+            "note"
+          ],
+          "title": "SearchNote",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "document_id": {
+          "exclusiveMinimum": 0,
+          "maximum": 9223372036854775807,
+          "title": "Document Id",
+          "type": "integer"
+        },
+        "source_version": {
+          "description": "Monotonically increasing source revision for this document, shared by upserts and deletions. The producer supplies it. Older revisions and conflicting replays return 409.",
+          "exclusiveMinimum": 0,
+          "maximum": 9223372036854775807,
+          "title": "Source Version",
+          "type": "integer"
+        },
+        "document": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IndexDocumentRequest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "document_id",
+        "source_version",
+        "document"
+      ],
+      "title": "BackfillRevision",
+      "type": "object"
+    },
+    "RebuildResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "index_generation": {
+          "description": "Opaque OpenSearch index UUID, not the alias or configured index name. Changes when the physical index is recreated. Compare with capabilities for reconciliation.",
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Index Generation",
+          "type": "string"
+        },
+        "source_generation": {
+          "description": "Opaque OpenSearch index UUID, not the alias or configured index name. Changes when the physical index is recreated. Compare with capabilities for reconciliation.",
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Source Generation",
+          "type": "string"
+        },
+        "schema_version": {
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "status": {
+          "enum": [
+            "prepared",
+            "verified",
+            "active"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "manifest_checksum": {
+          "anyOf": [
+            {
+              "description": "SHA-256 of UTF-8 compact JSON containing rows sorted by document_id. Each row is [document_id,source_version,deleted,payload_checksum]. Tombstone checksums are null. No operational fields enter this manifest.",
+              "maxLength": 64,
+              "minLength": 64,
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Manifest Checksum"
+        },
+        "documents": {
+          "default": 0,
+          "title": "Documents",
+          "type": "integer"
+        },
+        "tombstones": {
+          "default": 0,
+          "title": "Tombstones",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "index_generation",
+        "source_generation",
+        "schema_version",
+        "status"
+      ],
+      "title": "RebuildResponse",
+      "type": "object"
+    }
+  },
+  "checksum_vectors": [
+    {
+      "document_id": 123,
+      "payload": {
+        "title": "Contrato",
+        "content": "OCR",
+        "created_at": "2026-11-17T12:00:00Z",
+        "modified_at": "2026-11-17T12:05:00Z",
+        "correspondent_id": 12,
+        "document_type_id": 3,
+        "tag_ids": [
+          1,
+          4,
+          7
+        ],
+        "owner_id": 5,
+        "source_version": 15
+      },
+      "canonical_json": "{\"content\":\"OCR\",\"correspondent_id\":12,\"created_at\":\"2026-11-17T12:00:00.000000+00:00\",\"document_id\":123,\"document_type_id\":3,\"modified_at\":\"2026-11-17T12:05:00.000000+00:00\",\"owner_id\":5,\"tag_ids\":[1,4,7],\"title\":\"Contrato\"}",
+      "payload_checksum": "28ac91a37f7a918b871c551b74a42076fe285d297ccd336dfe36af51fe25f2ad"
+    },
+    {
+      "document_id": 9223372036854775807,
+      "payload": {
+        "title": "  Ação 日本語 😀 é é  ",
+        "content": "\"\\/\b\t\n\f\r\u0000\u001f ",
+        "created_at": "2026-11-17T09:00:00.123456-03:00",
+        "modified_at": "2026-11-18T01:05:00.000001+13:00",
+        "correspondent_id": null,
+        "document_type_id": null,
+        "tag_ids": [],
+        "owner_id": null,
+        "source_version": 15
+      },
+      "canonical_json": "{\"content\":\"\\\"\\\\/\\b\\t\\n\\f\\r\\u0000\\u001f \",\"correspondent_id\":null,\"created_at\":\"2026-11-17T12:00:00.123456+00:00\",\"document_id\":9223372036854775807,\"document_type_id\":null,\"modified_at\":\"2026-11-17T12:05:00.000001+00:00\",\"owner_id\":null,\"tag_ids\":[],\"title\":\"  Ação 日本語 😀 é é  \"}",
+      "payload_checksum": "bd47465e85f920d47fe97c2389497c0481ebc14283ab2b5e884a6f6af971974e"
+    },
+    {
+      "document_id": 123,
+      "payload": {
+        "title": "Empty OCR",
+        "content": "",
+        "created_at": "2026-11-17T12:00:00Z",
+        "modified_at": "2026-11-17T12:05:00Z",
+        "correspondent_id": 9223372036854775807,
+        "document_type_id": 3,
+        "tag_ids": [
+          9223372036854775807,
+          2,
+          2
+        ],
+        "owner_id": 5,
+        "source_version": 9223372036854775807
+      },
+      "canonical_json": "{\"content\":\"\",\"correspondent_id\":9223372036854775807,\"created_at\":\"2026-11-17T12:00:00.000000+00:00\",\"document_id\":123,\"document_type_id\":3,\"modified_at\":\"2026-11-17T12:05:00.000000+00:00\",\"owner_id\":5,\"tag_ids\":[2,9223372036854775807],\"title\":\"Empty OCR\"}",
+      "payload_checksum": "b539c00581bf63a96b66e1586e88ec4b877c0d34572b3c0329297d011347c62a"
+    },
+    {
+      "document_id": 123,
+      "payload": {
+        "title": "Contrato",
+        "content": "OCR",
+        "created_at": "2026-11-17T12:00:00Z",
+        "modified_at": "2026-11-17T12:05:00Z",
+        "correspondent_id": 12,
+        "document_type_id": 3,
+        "tag_ids": [
+          1,
+          4,
+          7
+        ],
+        "owner_id": 5,
+        "source_version": 15,
+        "public_metadata": {
+          "custom_fields": [
+            {
+              "name": "Integer",
+              "field_id": 1,
+              "data_type": "integer",
+              "typed_value": 9223372036854775807
+            },
+            {
+              "name": "Number",
+              "field_id": 2,
+              "data_type": "number",
+              "typed_value": 1.25
+            },
+            {
+              "name": "Flag",
+              "field_id": 3,
+              "data_type": "boolean",
+              "typed_value": false
+            },
+            {
+              "name": "Date",
+              "field_id": 4,
+              "data_type": "date",
+              "typed_value": "2026-11-19"
+            }
+          ]
+        }
+      },
+      "canonical_json": "{\"content\":\"OCR\",\"correspondent_id\":12,\"created_at\":\"2026-11-17T12:00:00.000000+00:00\",\"document_id\":123,\"document_type_id\":3,\"modified_at\":\"2026-11-17T12:05:00.000000+00:00\",\"owner_id\":5,\"public_metadata\":{\"added\":null,\"asn\":null,\"barcodes\":[],\"checksum\":null,\"correspondent\":null,\"custom_fields\":[{\"data_type\":\"integer\",\"field_id\":1,\"name\":\"Integer\",\"typed_value\":9223372036854775807,\"value\":null},{\"data_type\":\"number\",\"field_id\":2,\"name\":\"Number\",\"typed_value\":1.25,\"value\":null},{\"data_type\":\"boolean\",\"field_id\":3,\"name\":\"Flag\",\"typed_value\":false,\"value\":null},{\"data_type\":\"date\",\"field_id\":4,\"name\":\"Date\",\"typed_value\":\"2026-11-19\",\"value\":null}],\"document_type\":null,\"notes\":[],\"original_filename\":null,\"page_count\":null,\"storage_path\":null,\"storage_path_id\":null,\"tag\":[]},\"tag_ids\":[1,4,7],\"title\":\"Contrato\"}",
+      "payload_checksum": "e54131b437dd2da6e1956e5e8f1407247fd0db36173a33b43a90266efa3d4f8d"
+    }
+  ]
+}

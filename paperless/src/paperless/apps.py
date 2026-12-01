@@ -19,4 +19,8 @@ class PaperlessConfig(AppConfig):
 
         social_account_updated.connect(handle_social_account_updated)
 
+        from paperless.telemetry import install
+
+        install()
+
         AppConfig.ready(self)

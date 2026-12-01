@@ -1,0 +1,25 @@
+global:
+  scrape_interval: 15s
+rule_files: [/etc/prometheus/alerts.yml]
+scrape_configs:
+  - job_name: paperless
+    metrics_path: /internal/metrics
+    authorization:
+      credentials_file: /run/secrets/paperless_metrics
+    static_configs:
+      - targets: [paperless:8000]
+  - job_name: search
+    metrics_path: /metrics
+    authorization:
+      credentials_file: /run/secrets/search_metrics
+    static_configs:
+      - targets: [search-service:8000]
+  - job_name: ocr
+    metrics_path: /metrics
+    authorization:
+      credentials_file: /run/secrets/ocr_metrics
+    static_configs:
+      - targets: [ocr-mock:8080]
+  - job_name: cadvisor
+    static_configs:
+      - targets: [cadvisor:8080]

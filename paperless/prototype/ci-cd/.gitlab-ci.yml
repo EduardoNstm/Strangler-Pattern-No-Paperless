@@ -1,0 +1,144 @@
+stages:
+  - validate
+  - build
+  - test
+  - push
+  - deploy
+
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS && $CI_PIPELINE_SOURCE == "push"'
+      when: never
+    - if: '$CI_COMMIT_BRANCH || $CI_COMMIT_TAG'
+    - when: never
+
+default:
+  image:
+    name: "registry.gitlab.com/jala-university1/cohort-3/pt.cssd-365.ga.t2.26.m2/sb/grupo2/paperless/ci-tools@sha256:fb82a877c4047d699be4fa8d46490f04f38093e5acda6e033b7c8e7da5efbd20"
+    entrypoint: [""]
+  tags:
+    - paperless-runner
+  interruptible: true
+
+variables:
+  GIT_DEPTH: "1"
+  GIT_CLONE_PATH: "$CI_BUILDS_DIR/$CI_CONCURRENT_ID/$CI_PROJECT_PATH"
+  IMAGE_TAG: "$CI_COMMIT_SHORT_SHA"
+  PAPERLESS_IMAGE: "$CI_REGISTRY_IMAGE/paperless:$CI_COMMIT_SHORT_SHA"
+  OCR_IMAGE: "$CI_REGISTRY_IMAGE/ocr-service:$CI_COMMIT_SHORT_SHA"
+  SEARCH_IMAGE: "$CI_REGISTRY_IMAGE/search-service:$CI_COMMIT_SHORT_SHA"
+
+.strict-gate:
+  allow_failure: false
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH || $CI_COMMIT_TAG'
+
+.release-only:
+  allow_failure: false
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "develop" || $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_TAG'
+
+validate-compose-and-scripts:
+  extends: .strict-gate
+  stage: validate
+  script:
+    - bash -n prototype/ci-cd/scripts/deploy-azure.sh
+    - bash -n prototype/ci-cd/scripts/healthcheck.sh
+    - bash -n prototype/ci-cd/scripts/run-tests.sh
+    - bash -n prototype/ci-cd/scripts/build-images.sh
+    - bash -n prototype/ci-cd/scripts/checkout-service.sh
+    - bash -n prototype/ci-cd/scripts/validate-observability.sh
+    - bash -n prototype/ci-cd/scripts/run-ci-e2e.sh
+    - bash -n prototype/ci-cd/scripts/stop-stack.sh
+    - python3 scripts/ocr_integration_ci.py compose
+    - bash prototype/ci-cd/scripts/validate-observability.sh
+
+build-paperless-image:
+  extends: .strict-gate
+  stage: build
+  needs: [validate-compose-and-scripts]
+  script:
+    - PAPERLESS_INTEGRATION_IMAGE="$PAPERLESS_IMAGE" PAPERLESS_REVISION="$CI_COMMIT_SHA" bash prototype/ci-cd/scripts/build-images.sh paperless
+
+build-ocr-image:
+  extends: .strict-gate
+  stage: build
+  needs: [validate-compose-and-scripts]
+  script:
+    - OCR_SERVICE_IMAGE="$OCR_IMAGE" OCR_ENGINE=tesseract OCR_REVISION="$OCR_CI_REVISION" bash prototype/ci-cd/scripts/build-images.sh ocr-mock
+
+build-search-image:
+  extends: .strict-gate
+  stage: build
+  needs: [validate-compose-and-scripts]
+  script:
+    - SEARCH_SERVICE_IMAGE="$SEARCH_IMAGE" SEARCH_REVISION="$SEARCH_CI_REVISION" bash prototype/ci-cd/scripts/build-images.sh search-service
+
+test-contract-and-e2e-suite:
+  extends: .strict-gate
+  stage: test
+  needs:
+    - build-paperless-image
+    - build-ocr-image
+    - build-search-image
+  variables:
+    UV_CACHE_DIR: "$CI_PROJECT_DIR/.cache/uv"
+  script:
+    - >
+      PAPERLESS_INTEGRATION_IMAGE="$PAPERLESS_IMAGE"
+      OCR_SERVICE_IMAGE="$OCR_IMAGE"
+      SEARCH_SERVICE_IMAGE="$SEARCH_IMAGE"
+      bash prototype/ci-cd/scripts/run-ci-e2e.sh
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - prototype/ci-cd/reports/
+      - prototype/tests/logs/
+      - prototype/tests/reports/
+    reports:
+      junit:
+        - prototype/ci-cd/reports/junit-*.xml
+
+push-docker-images:
+  extends: .release-only
+  stage: push
+  needs:
+    - build-paperless-image
+    - build-ocr-image
+    - build-search-image
+    - paperless-ocr-focused
+    - paperless-ocr-e2e-mock
+    - paperless-ocr-e2e-tesseract
+    - paperless-search-integration
+    - test-contract-and-e2e-suite
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
+  script:
+    - docker push "$PAPERLESS_IMAGE"
+    - docker tag "$PAPERLESS_IMAGE" "$CI_REGISTRY_IMAGE/paperless:latest"
+    - docker push "$CI_REGISTRY_IMAGE/paperless:latest"
+    - docker push "$OCR_IMAGE"
+    - docker tag "$OCR_IMAGE" "$CI_REGISTRY_IMAGE/ocr-service:latest"
+    - docker push "$CI_REGISTRY_IMAGE/ocr-service:latest"
+    - docker push "$SEARCH_IMAGE"
+    - docker tag "$SEARCH_IMAGE" "$CI_REGISTRY_IMAGE/search-service:latest"
+    - docker push "$CI_REGISTRY_IMAGE/search-service:latest"
+  after_script:
+    - docker logout "$CI_REGISTRY" || true
+
+deploy-azure-vm:
+  extends: .release-only
+  stage: deploy
+  needs: [push-docker-images]
+  environment:
+    name: azure-staging
+  script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
+    - export PAPERLESS_INTEGRATION_IMAGE="$PAPERLESS_IMAGE" OCR_SERVICE_IMAGE="$OCR_IMAGE" SEARCH_SERVICE_IMAGE="$SEARCH_IMAGE"
+    - bash prototype/ci-cd/scripts/deploy-azure.sh --no-build
+    - bash prototype/ci-cd/scripts/healthcheck.sh --timeout 120
+  after_script:
+    - docker logout "$CI_REGISTRY" || true

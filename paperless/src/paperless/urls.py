@@ -54,6 +54,7 @@ from documents.views import WorkflowTriggerViewSet
 from documents.views import WorkflowViewSet
 from documents.views import serve_logo
 from paperless.consumers import StatusConsumer
+from paperless.telemetry import metrics
 from paperless.views import ApplicationConfigurationViewSet
 from paperless.views import DisconnectSocialAccountView
 from paperless.views import FaviconView
@@ -95,6 +96,7 @@ api_router.register(r"processed_mail", ProcessedMailViewSet)
 
 
 urlpatterns = [
+    path("internal/metrics", metrics),
     re_path(
         r"^api/",
         include(

@@ -64,6 +64,10 @@ class TestApiUiSettings(DirectoriesMixin, APITestCase):
                     "configured": False,
                     "mode": "always",
                 },
+                "feature_flags": {
+                    "ocr_acl": False,
+                    "search_mode": "legacy",
+                },
             },
         )
 

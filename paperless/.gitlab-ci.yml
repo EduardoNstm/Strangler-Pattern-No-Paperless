@@ -1,26 +1,50 @@
 stages:
   - validate
+  - build
   - test
+  - push
+  - deploy
+
+include:
+  - local: /prototype/ci-cd/.gitlab-ci.yml
+
+workflow:
+  rules: &pipeline-rules
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS && $CI_PIPELINE_SOURCE == "push"'
+      when: never
+    - if: '$CI_COMMIT_BRANCH || $CI_COMMIT_TAG'
+    - when: never
+
+.required-job:
+  rules: *pipeline-rules
 
 default:
   image:
     name: "registry.gitlab.com/jala-university1/cohort-3/pt.cssd-365.ga.t2.26.m2/sb/grupo2/paperless/ci-tools@sha256:fb82a877c4047d699be4fa8d46490f04f38093e5acda6e033b7c8e7da5efbd20"
     entrypoint: [""]
+  tags: [paperless-runner]
+  interruptible: true
 
 # Docker executor: pin the published ci-tools:20261102 image by digest.
 # It provides Bash, Git, timeout, Python 3.14.8, uv 0.11.11 and native tools.
 # The administrator configures daemon access and /builds sharing for ocr-docker.
 # No DinD or privileged mode is enabled by this YAML.
-# Required variables: OCR_CI_REPOSITORY_URL (HTTPS .git without credentials),
-# OCR_CI_REVISION (full commit SHA). Authorize the Paperless CI_JOB_TOKEN in
-# the private OCR project's allowlist externally. No fallback branch is used.
+# OCR and Search sources are checked out by pinned SHA using CI_JOB_TOKEN.
+# Add the Paperless project to both private services' job-token allowlists.
+# No fallback branch or credential-bearing repository URL is used.
 
 variables:
   GIT_DEPTH: "1"
   GIT_CLONE_PATH: "$CI_BUILDS_DIR/$CI_CONCURRENT_ID/$CI_PROJECT_PATH"
   OCR_E2E_TIMEOUT_SECONDS: "360"
+  OCR_CI_REPOSITORY_URL: "https://gitlab.com/jala-university1/cohort-3/PT.CSSD-365.GA.T2.26.M2/SB/grupo2/ocr.git"
+  OCR_CI_REVISION: "abad8bc87c9e11626f9711945d84bd430234b3da"
+  SEARCH_CI_REPOSITORY_URL: "https://gitlab.com/jala-university1/cohort-3/PT.CSSD-365.GA.T2.26.M2/SB/grupo2/search.git"
+  SEARCH_CI_REVISION: "05ae0d4f49a1e7ec40a0b2ae4f3cd7ec6608c994"
 
 .ocr-job:
+  extends: .required-job
   timeout: 50m
   cache:
     key:
@@ -47,7 +71,7 @@ variables:
 paperless-ocr-compose:
   extends: .ocr-job
   stage: validate
-  tags: [ocr-docker]
+  tags: [paperless-runner]
   cache: []
   script:
     - python3 scripts/ocr_integration_ci.py compose
@@ -55,29 +79,100 @@ paperless-ocr-compose:
 paperless-ocr-focused:
   extends: .ocr-job
   stage: test
-  tags: [ocr-linux]
+  tags: [paperless-runner]
   script:
     - python3 scripts/ocr_integration_ci.py focused
 
 paperless-ocr-e2e-mock:
   extends: .ocr-job
   stage: test
-  tags: [ocr-docker]
+  tags: [paperless-runner]
   variables:
     OCR_ENGINE: mock
   script:
     - python3 scripts/ocr_integration_ci.py integration
 
-# Enable with OCR_CI_ENABLE_TESSERACT=true: runs both real recognition and
-# ordinary-user permissions through the pinned OCR runner. Both are required.
-# Without this opt-in, this pipeline does not validate real OCR end to end.
+# Real recognition and ordinary-user permissions are required acceptance gates.
 paperless-ocr-e2e-tesseract:
   extends: .ocr-job
   stage: test
-  tags: [ocr-docker]
+  tags: [paperless-runner]
   variables:
     OCR_ENGINE: tesseract
-  rules:
-    - if: '$OCR_CI_ENABLE_TESSERACT == "true"'
   script:
     - python3 scripts/ocr_integration_ci.py integration
+
+# Independent Django/HTTP suite: no OCR/SEARCH checkout, Docker daemon or worker.
+paperless-search-integration:
+  extends: .required-job
+  stage: test
+  needs: []
+  tags: [paperless-runner]
+  timeout: 50m
+  services:
+    - name: "docker.io/postgres:16-alpine@sha256:cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685"
+      alias: search-test-db
+      variables:
+        POSTGRES_DB: paperless_search_ci
+        POSTGRES_USER: paperless_search_ci
+        POSTGRES_PASSWORD: search-ci-only
+        HEALTHCHECK_TCP_PORT: "5432"
+  variables:
+    FF_NETWORK_PER_BUILD: "true"
+    UV_CACHE_DIR: "$CI_PROJECT_DIR/.cache/uv"
+    UV_PROJECT_ENVIRONMENT: "$CI_PROJECT_DIR/.ci/search-venv"
+    UV_PYTHON: "3.14.8"
+    UV_PYTHON_DOWNLOADS: never
+  cache:
+    key:
+      prefix: search-uv-linux-py314-uv01111
+      files: [uv.lock]
+    paths: [.cache/uv/]
+  script:
+    - uv run --locked --group testing python -m unittest discover -s scripts/tests -p test_ci_pipeline.py
+    - bash scripts/test-search-integration.sh --db-host search-test-db --db-port 5432
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - tmp/test-results/search/run-*/summary.json
+      - tmp/test-results/search/run-*/junit.xml
+    reports:
+      junit: tmp/test-results/search/run-*/junit.xml
+
+# TEST-03 reuses INFRA-01 and local runtime images; no cross-repository checkout.
+# Opt in only on a Docker runner whose shared project path is already configured.
+# Required variables name preloaded images: SEARCH_UI_PAPERLESS_IMAGE,
+# SEARCH_UI_OCR_IMAGE and SEARCH_UI_SEARCH_IMAGE (full query/index API).
+paperless-search-ui:
+  stage: test
+  needs: []
+  tags: [paperless-runner]
+  timeout: 50m
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+      when: manual
+    - when: never
+  variables:
+    UV_CACHE_DIR: "$CI_PROJECT_DIR/.cache/uv"
+    UV_PYTHON: "3.14.8"
+    UV_PYTHON_DOWNLOADS: never
+  script:
+    - uv venv .ci/search-ui
+    - uv pip install --python .ci/search-ui/bin/python -r tests/ui/requirements.txt
+    - .ci/search-ui/bin/python -m playwright install --with-deps chromium
+    - .ci/search-ui/bin/python -m unittest discover -s scripts/tests -p test_search_ui_helpers.py
+    - .ci/search-ui/bin/python scripts/search_ui.py --paperless-image "$SEARCH_UI_PAPERLESS_IMAGE" --ocr-image "$SEARCH_UI_OCR_IMAGE" --search-image "$SEARCH_UI_SEARCH_IMAGE"
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - tmp/test-results/search-ui/run-*/summary.json
+      - tmp/test-results/search-ui/run-*/junit.xml
+      - tmp/test-results/search-ui/run-*/*/junit.xml
+      - tmp/test-results/search-ui/run-*/*/console.log
+      - tmp/test-results/search-ui/run-*/*/*/failure.png
+      - tmp/test-results/search-ui/run-*/*/*/trace.zip
+      - tmp/test-results/search-ui/run-*/*/*/events.json
+    reports:
+      junit: tmp/test-results/search-ui/run-*/junit.xml

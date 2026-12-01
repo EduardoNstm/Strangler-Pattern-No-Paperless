@@ -1235,6 +1235,7 @@ class TestVersionIndexing:
         self,
         backend: TantivyBackend,
         mocker: MockerFixture,
+        django_capture_on_commit_callbacks,
     ) -> None:
         root = Document.objects.create(
             title="Statement",
@@ -1253,7 +1254,8 @@ class TestVersionIndexing:
         )
         mocker.patch("documents.search.get_backend", return_value=backend)
 
-        add_to_index(sender=None, document=version)
+        with django_capture_on_commit_callbacks(execute=True):
+            add_to_index(sender=None, document=version)
 
         assert backend.search_ids("unprotected", user=None) == [root.pk]
 

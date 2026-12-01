@@ -1,0 +1,9 @@
+# Optional source build. Append after both integration files.
+services:
+  search-service:
+    build:
+      context: ${SEARCH_REPO:-../../../search}
+      dockerfile: Dockerfile
+      labels:
+        io.lilly.source-sha256: ${SEARCH_SOURCE_SHA256:-unverified}
+        org.opencontainers.image.revision: ${SEARCH_REVISION:?Set the full SEARCH checkout commit}

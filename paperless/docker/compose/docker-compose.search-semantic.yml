@@ -1,0 +1,11 @@
+services:
+  paperless:
+    environment:
+      PAPERLESS_SEARCH_AI_STRATEGY: ${PAPERLESS_SEARCH_AI_STRATEGY:-hybrid}
+  search-service:
+    environment:
+      SEARCH_EMBEDDING_MODEL_PATH: /models/minilm
+    volumes:
+      - ${SEARCH_EMBEDDING_MODEL_DIR:?Set the verified MiniLM model directory}:/models/minilm:ro
+    mem_limit: ${SEARCH_SEMANTIC_MEMORY_LIMIT:-2g}
+    cpus: ${SEARCH_SEMANTIC_CPUS:-2.0}

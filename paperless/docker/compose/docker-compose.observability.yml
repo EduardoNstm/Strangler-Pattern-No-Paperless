@@ -1,0 +1,115 @@
+# Private development HTTP transport; this overlay does not change search-tls.yml.
+services:
+  paperless:
+    environment:
+      PAPERLESS_TELEMETRY_OTLP_ENDPOINT: http://otel-collector:4318
+      PAPERLESS_METRICS_TOKEN: ${PAPERLESS_METRICS_TOKEN:?Set a distinct metrics token}
+      PAPERLESS_SAFE_LOGS_ONLY: "true"
+      PAPERLESS_OCR_SHADOW_MODE: ${PAPERLESS_OCR_SHADOW_MODE:-false}
+      PAPERLESS_OCR_ERROR_POLICY: ${PAPERLESS_OCR_ERROR_POLICY:-error}
+  ocr-mock:
+    depends_on:
+      search-backend:
+        condition: service_healthy
+    environment:
+      OCR_MONITORING_TOKEN: ${OCR_MONITORING_TOKEN:?Set a distinct OCR monitoring token}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+    command: ["python", "/observability/bridge.py", "python", "server.py"]
+    volumes:
+      - ../observability/bridge.py:/observability/bridge.py:ro
+  search-service:
+    command: ["python", "/observability/bridge.py", "python", "/operational/search_bootstrap.py"]
+    volumes:
+      - ../observability/bridge.py:/observability/bridge.py:ro
+    environment:
+      OBSERVABILITY_SERVICE: search
+      OTEL_SDK_DISABLED: "false"
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_SERVICE_NAME: search
+  otel-collector:
+    user: "10001:10001"
+    depends_on:
+      trace-volume-init:
+        condition: service_completed_successfully
+    image: otel/opentelemetry-collector-contrib@sha256:ffc818ee108d0b934fd14207fd87ff247c9b64f344ed349d0b66c166c18a2312
+    command: ["--config=/etc/otelcol/config.yml"]
+    volumes:
+      - ../observability/collector.yml:/etc/otelcol/config.yml:ro
+      - paperless-otel-logs:/var/lib/otel
+    networks: [ocr-poc-integration]
+    mem_limit: 256m
+    pids_limit: 128
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+  trace-volume-init:
+    image: ghcr.io/paperless-ngx/paperless-ngx@sha256:cb91bfb468e63025a9d10c01b54c33665113668eee61b490db96de19b860b9c4
+    user: "0:0"
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, FOWNER]
+    security_opt: [no-new-privileges:true]
+    entrypoint: ["python3", "-c", "import os; [(os.chown(path,10001,10001),os.chmod(path,0o700)) for path in ('/badger','/otel')]"]
+    volumes:
+      - paperless-traces:/badger
+      - paperless-otel-logs:/otel
+  jaeger:
+    user: "10001:10001"
+    depends_on:
+      trace-volume-init:
+        condition: service_completed_successfully
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    image: jaegertracing/all-in-one@sha256:ab6f1a1f0fb49ea08bcd19f6b84f6081d0d44b364b6de148e1798eb5816bacac
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+      SPAN_STORAGE_TYPE: badger
+      BADGER_EPHEMERAL: "false"
+      BADGER_DIRECTORY_VALUE: /badger/data
+      BADGER_DIRECTORY_KEY: /badger/key
+    volumes:
+      - paperless-traces:/badger
+    networks: [ocr-poc-integration]
+    mem_limit: 512m
+  prometheus:
+    image: prom/prometheus@sha256:69f5241418838263316593f7274a304b095c40bcf22e57272865da91bd60a8ac
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=15d"]
+    volumes:
+      - ../observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../observability/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - paperless-metrics:/prometheus
+    secrets: [paperless_metrics, ocr_metrics, search_metrics]
+    networks: [ocr-poc-integration]
+    mem_limit: 512m
+  grafana:
+    image: grafana/grafana-oss@sha256:2e986801428cd689c2358605289c90ab37d2b39e24808874971f54c99bcdc412
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set a private Grafana password}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports: ["127.0.0.1:${GRAFANA_PORT:-13000}:3000"]
+    volumes:
+      - ../observability/grafana-datasources.yml:/etc/grafana/provisioning/datasources/integration.yml:ro
+      - ../observability/grafana-dashboards.yml:/etc/grafana/provisioning/dashboards/integration.yml:ro
+      - ../observability/integration.json:/var/lib/grafana/dashboards/integration.json:ro
+      - paperless-grafana:/var/lib/grafana
+    networks: [ocr-poc-integration, ocr-poc-ui]
+    mem_limit: 512m
+secrets:
+  paperless_metrics:
+    file: ${PAPERLESS_METRICS_TOKEN_FILE:?File containing the Paperless metrics token}
+  search_metrics:
+    file: ${SEARCH_METRICS_TOKEN_FILE:?File containing the SEARCH monitoring token}
+  ocr_metrics:
+    file: ${OCR_METRICS_TOKEN_FILE:?File containing the OCR monitoring token}
+volumes:
+  paperless-otel-logs:
+    name: ${PAPERLESS_OCR_POC_VOLUME_NAMESPACE:-paperless-ocr-poc-integration-v2}-paperless-otel-logs
+  paperless-traces:
+    name: ${PAPERLESS_OCR_POC_VOLUME_NAMESPACE:-paperless-ocr-poc-integration-v2}-paperless-traces
+  paperless-metrics:
+    name: ${PAPERLESS_OCR_POC_VOLUME_NAMESPACE:-paperless-ocr-poc-integration-v2}-paperless-metrics
+  paperless-grafana:
+    name: ${PAPERLESS_OCR_POC_VOLUME_NAMESPACE:-paperless-ocr-poc-integration-v2}-paperless-grafana
