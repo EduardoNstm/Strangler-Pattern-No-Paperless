@@ -8,7 +8,7 @@ Projeto acadêmico do Grupo 2 da Jala University. O projeto aplica o padrão Str
 | --- | --- |
 | [paperless](paperless/) | Monólito, integração com os serviços, Docker Compose e automação de deploy |
 | [ocr](ocr/README.md) | Serviço de OCR, motores mock e Tesseract e camada de adaptação (ACL) |
-| [search](search/) | Serviço de indexação e busca com OpenSearch |
+| [search](search/README.md) | Serviço de indexação e busca com OpenSearch |
 | [paperless.wiki](paperless.wiki/) | Diagramas, laboratórios, evidências e registros das sprints |
 
 O [diagrama C4 de contêineres](paperless.wiki/Diagrams/C4/C4-Nivel2-Modernizado.md) mostra como os componentes se comunicam. O [guia do OCR](ocr/README.md) explica como executar testes locais, e o [guia de deploy e observabilidade](paperless/docs/deployment.md) documenta o ambiente usado no GitLab.
