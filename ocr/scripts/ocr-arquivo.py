@@ -24,7 +24,6 @@ import time
 import urllib.error
 import urllib.request
 import uuid
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, "/app")
@@ -340,13 +339,16 @@ def main() -> None:
     print(f"fila   : {len(arquivos)} arquivo(s)")
 
     server.TOKEN = TOKEN
-    httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.OCRMockHandler)
+    httpd = server.ThreadingHTTPServer(("127.0.0.1", 0), server.OCRMockHandler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     BASE = f"http://127.0.0.1:{httpd.server_address[1]}"
 
     saida.mkdir(parents=True, exist_ok=True)
-    passou = sum(processar(caminho, saida, idioma) for caminho in arquivos)
-    httpd.shutdown()
+    try:
+        passou = sum(processar(caminho, saida, idioma) for caminho in arquivos)
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
 
     if PROVA:
         if passou == len(arquivos):

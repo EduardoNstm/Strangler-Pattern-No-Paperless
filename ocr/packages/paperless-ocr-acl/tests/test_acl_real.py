@@ -101,11 +101,15 @@ def test_real_ocr_http_acl_and_thumbnails(
         with Image.open(thumbnail) as rendered:
             assert rendered.format == "WEBP"
             assert rendered.width > 0 and rendered.height > 0
-        job = next(iter(mock_server.JOBS.values()))
+        job = next(iter(mock_server.test_runtime.jobs.values()))
         # ACL Unicode preservation is independent of the recognizer's accuracy.
         # The service's pinned real-engine suite checks the expected accents.
         assert parser.get_text() == job["result"]["text"]
-        assert ("pdf" in job) == produce_archive
+        assert ("archive" in job) == produce_archive
+        if produce_archive:
+            remote_archive = mock_server.test_runtime.store.verify(
+                job["result"]["operation_id"], job["archive"])
+            assert hashlib.sha256(remote_archive.read_bytes()).hexdigest() == job["archive"]["sha256"]
         assert bool(job["result"]["artifacts"]) == produce_archive
     assert not directory.exists()
     assert source.read_bytes() == original

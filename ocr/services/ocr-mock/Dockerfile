@@ -3,8 +3,12 @@ ARG OCR_ENGINE=mock
 FROM python:3.12-slim AS base
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
-COPY --chmod=0444 server.py engine.py openapi.json ./
-RUN useradd --system --uid 10001 ocrmock
+COPY --chmod=0444 server.py engine.py processes.py storage.py observability.py openapi.json ./
+RUN useradd --system --uid 10001 ocrmock \
+    && mkdir /var/lib/ocr \
+    && chown 10001:10001 /var/lib/ocr \
+    && chmod 0700 /var/lib/ocr
+ENV OCR_MOCK_DATA_DIR=/var/lib/ocr
 EXPOSE 8080
 CMD ["python", "server.py"]
 

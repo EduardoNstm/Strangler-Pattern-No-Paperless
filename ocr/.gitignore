@@ -16,6 +16,7 @@ build/
 entrada/*
 !entrada/.gitkeep
 saida/
+services/ocr-mock/data/
 
 # Relatórios controlados e ambientes temporários dos runners/CI
 reports/

@@ -1,0 +1,7 @@
+# The named build context only supplies the runtime package to Paperless.
+# Exclude test caches (including Windows-protected directories) and local data.
+**
+!pyproject.toml
+!src/
+!src/paperless_ocr_acl/
+!src/paperless_ocr_acl/*.py

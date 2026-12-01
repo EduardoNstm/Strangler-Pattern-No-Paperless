@@ -168,7 +168,7 @@ class RealHTTPFailureTests(OCRHTTPTestCase):
                 self.assertEqual(result["error"]["request_id"], accepted["request_id"])
                 self.assertEqual(result["error"]["correlation_id"], "corr-1")
                 self.assertEqual(result["artifacts"], [])
-                self.assertNotIn("pdf", server.JOBS[accepted["operation_id"]])
+                self.assertNotIn("pdf", self.httpd.runtime.jobs[accepted["operation_id"]])
                 status, _, body = self.request(
                     "GET",
                     f"/v1/ocr-jobs/{accepted['operation_id']}/artifacts/archive-pdf",

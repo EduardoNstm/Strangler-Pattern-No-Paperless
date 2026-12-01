@@ -73,7 +73,7 @@ class OCRServerUnitTests(OCRHTTPTestCase):
                     self.esperar_terminal(accepted["operation_id"]), result
                 )
                 process.assert_called_once()
-                self.assertNotIn("pdf", server.JOBS[accepted["operation_id"]])
+                self.assertNotIn("pdf", self.httpd.runtime.jobs[accepted["operation_id"]])
 
     def test_unexpected_exception_is_sanitized_in_job_result(self):
         with (
@@ -107,7 +107,7 @@ class OCRServerUnitTests(OCRHTTPTestCase):
     def test_mock_health_needs_no_external_tools_or_ocr(self):
         with (
             patch.object(server.engine.shutil, "which") as which,
-            patch.object(server.engine.subprocess, "run") as run,
+            patch.object(server.engine, "_run_command") as run,
             patch.object(server.engine, "processar") as process,
         ):
             for _ in range(3):
@@ -122,7 +122,7 @@ class OCRServerUnitTests(OCRHTTPTestCase):
             patch.object(server.engine, "DEFAULT_LANGUAGE", "por+eng"),
             patch.object(server.engine.shutil, "which", side_effect=lambda name: name),
             patch.object(
-                server.engine.subprocess, "run", side_effect=self.probe
+                server.engine, "_run_command", side_effect=self.probe
             ) as run,
             patch.object(
                 server.engine,
@@ -170,7 +170,7 @@ class OCRServerUnitTests(OCRHTTPTestCase):
                     "which",
                     side_effect=lambda name: None if name == tool else name,
                 ),
-                patch.object(server.engine.subprocess, "run", side_effect=self.probe),
+                patch.object(server.engine, "_run_command", side_effect=self.probe),
             ):
                 status, _, body = self.request("GET", "/health")
                 self.assertEqual(status, 503)
@@ -190,7 +190,7 @@ class OCRServerUnitTests(OCRHTTPTestCase):
     def test_unknown_engine_is_unavailable_without_leaking_configuration(self):
         with (
             patch.object(server.engine, "ENGINE", "/PRIVATE_ENGINE/token"),
-            patch.object(server.engine.subprocess, "run") as run,
+            patch.object(server.engine, "_run_command") as run,
         ):
             status, _, body = self.request("GET", "/health")
         self.assertEqual(status, 503)
@@ -229,7 +229,7 @@ class OCRServerUnitTests(OCRHTTPTestCase):
                 patch.object(
                     server.engine.shutil, "which", side_effect=lambda name: name
                 ),
-                patch.object(server.engine.subprocess, "run", side_effect=probe),
+                patch.object(server.engine, "_run_command", side_effect=probe),
             ):
                 status, _, body = self.request("GET", "/health")
                 self.assertEqual(status, 503)
@@ -244,6 +244,7 @@ class OCRServerUnitTests(OCRHTTPTestCase):
                 [], 0, b"PRIVATE_PATH/token", b"PRIVATE_STDERR"
             ),
             subprocess.CompletedProcess([], 1, b"16.10.4", b"PRIVATE_STDERR"),
+            subprocess.CompletedProcess([], 0, b"1" * 1000 + b".0", b""),
         ):
             server.engine._versao_identificada.cache_clear()
             with (
@@ -253,8 +254,8 @@ class OCRServerUnitTests(OCRHTTPTestCase):
                     server.engine.shutil, "which", side_effect=lambda name: name
                 ),
                 patch.object(
-                    server.engine.subprocess,
-                    "run",
+                    server.engine,
+                    "_run_command",
                     **(
                         {"side_effect": failure}
                         if isinstance(failure, Exception)
@@ -278,7 +279,7 @@ class OCRServerUnitTests(OCRHTTPTestCase):
             patch.object(server.engine, "ENGINE", "tesseract"),
             patch.object(server.engine.shutil, "which", side_effect=lambda name: name),
             patch.object(
-                server.engine.subprocess, "run", side_effect=self.probe
+                server.engine, "_run_command", side_effect=self.probe
             ) as run,
         ):
             self.assertTrue(server.engine.verificar_prontidao().ready)
@@ -328,6 +329,8 @@ class OCRServerUnitTests(OCRHTTPTestCase):
             [e["event"] for e in lifecycle],
             [
                 "ocr_job_accepted",
+                "ocr_job_queued",
+                "ocr_job_dequeued",
                 "ocr_job_started",
                 "ocr_job_completed",
                 "ocr_job_reused",
@@ -344,8 +347,9 @@ class OCRServerUnitTests(OCRHTTPTestCase):
                 "input_bytes": len(server.PDF_ARTIFACT),
             }.items():
                 self.assertEqual(event[key], value)
-        self.assertEqual(lifecycle[2]["output_bytes"], len(server.PDF_ARTIFACT))
-        self.assertEqual(lifecycle[2]["page_count"], 1)
+        completed = next(e for e in lifecycle if e["event"] == "ocr_job_completed")
+        self.assertEqual(completed["output_bytes"], len(server.PDF_ARTIFACT))
+        self.assertEqual(completed["page_count"], 1)
 
     def test_processing_duration_is_independent_of_http_duration(self):
         entered = threading.Event()
@@ -400,7 +404,7 @@ class OCRServerUnitTests(OCRHTTPTestCase):
                 )
             )
             with server.LOCK:
-                server.JOBS[operation]["expires_at_epoch"] = 0
+                self.httpd.runtime.jobs[operation]["expires_at_epoch"] = 0
             for _ in range(2):
                 self.assertEqual(
                     self.request(
@@ -415,8 +419,8 @@ class OCRServerUnitTests(OCRHTTPTestCase):
         self.assertEqual(len(expired), 1)
         self.assertEqual(expired[0]["operation_id"], operation)
         self.assertEqual(expired[0]["status"], "expired")
-        self.assertNotIn(operation, server.JOBS)
-        self.assertNotIn("idem-1", server.IDEMPOTENCY)
+        self.assertNotIn(operation, self.httpd.runtime.jobs)
+        self.assertNotIn("idem-1", self.httpd.runtime.idempotency)
 
     def test_header_options_correlation_mismatch_rejects_before_processing(self):
         options = self.options()
@@ -436,7 +440,7 @@ class OCRServerUnitTests(OCRHTTPTestCase):
         self.assertEqual(status, 400)
         self.assertEqual(json.loads(body)["error"], "correlation_mismatch")
         process.assert_not_called()
-        self.assertFalse(server.JOBS)
+        self.assertFalse(self.httpd.runtime.jobs)
 
     def test_missing_header_uses_original_options_identifiers_on_replay(self):
         content_type, body = self.multipart(b"input", self.options())
@@ -522,6 +526,7 @@ class OCRServerUnitTests(OCRHTTPTestCase):
 
     def test_startup_logs_cached_engine_identity_and_readiness(self):
         httpd = Mock(server_port=8080)
+        httpd.runtime.snapshot.return_value = {}
         httpd.serve_forever.side_effect = KeyboardInterrupt
         with (
             self.assertLogs(server.logger, level="INFO") as logs,
@@ -583,7 +588,7 @@ class OCRServerUnitTests(OCRHTTPTestCase):
             accepted = json.loads(self.post_job()[2])
             self.esperar_terminal(accepted["operation_id"])
             self.log_events(logs)
-            job = server.JOBS[accepted["operation_id"]]
+            job = self.httpd.runtime.jobs[accepted["operation_id"]]
             self.assertTrue(
                 all(
                     isinstance(value, (str, int))
@@ -744,18 +749,18 @@ class ServiceAuthenticationTests(OCRHTTPTestCase):
         for label, headers in self.credentials():
             with self.subTest(credentials=label):
                 with server.LOCK:
-                    jobs_before = dict(server.JOBS)
-                    keys_before = dict(server.IDEMPOTENCY)
+                    jobs_before = dict(self.httpd.runtime.jobs)
+                    keys_before = dict(self.httpd.runtime.idempotency)
                 response = self.submit(headers, f"post-{label}")
                 self.assert_private_data_absent(response)
                 if label != "valid":
                     self.assert_unauthorized(response)
                     with server.LOCK:
                         self.assertTrue(
-                            server.JOBS == jobs_before, "Rejected POST changed jobs"
+                            self.httpd.runtime.jobs == jobs_before, "Rejected POST changed jobs"
                         )
                         self.assertTrue(
-                            server.IDEMPOTENCY == keys_before,
+                            self.httpd.runtime.idempotency == keys_before,
                             "Rejected POST changed idempotency",
                         )
                     self.assertEqual(self.process.call_count, 0)
@@ -770,9 +775,9 @@ class ServiceAuthenticationTests(OCRHTTPTestCase):
                     )
                     self.assertEqual(self.process.call_count, 1)
                     with server.LOCK:
-                        self.assertEqual(set(server.JOBS), {accepted["operation_id"]})
+                        self.assertEqual(set(self.httpd.runtime.jobs), {accepted["operation_id"]})
                         self.assertEqual(
-                            server.IDEMPOTENCY[f"post-{label}"][1],
+                            self.httpd.runtime.idempotency[f"post-{label}"][1],
                             accepted["operation_id"],
                         )
                     self.assert_private_data_absent(response)
@@ -832,8 +837,8 @@ class ServiceAuthenticationTests(OCRHTTPTestCase):
                 with self.subTest(path=path, credentials=label):
                     self.assertEqual(self.request("GET", path, headers=headers)[0], 200)
         self.assertEqual(self.process.call_count, 0)
-        self.assertEqual(server.JOBS, {})
-        self.assertEqual(server.IDEMPOTENCY, {})
+        self.assertEqual(self.httpd.runtime.jobs, {})
+        self.assertEqual(self.httpd.runtime.idempotency, {})
 
 
 class RejectedUploadDrainTests(unittest.TestCase):

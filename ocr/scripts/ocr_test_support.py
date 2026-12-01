@@ -36,6 +36,7 @@ CONFIG_KEYS = {
     "OCR_UV_CACHE_DIR",
     "OCR_COMPOSE_WAIT_SECONDS",
     "OCR_MOCK_DEV_TOKEN",
+    "OCR_MONITORING_TOKEN",
     "OCR_MOCK_MAX_DOCUMENT_BYTES",
     "OCR_MOCK_RETENTION_SECONDS",
     "OCR_TMPFS_SIZE",
@@ -55,7 +56,11 @@ CONFIG_KEYS = {
     "PAPERLESS_OCR_ACL_TIMEOUT_SECONDS",
     "PAPERLESS_OCR_ACL_REQUEST_TIMEOUT_SECONDS",
     "PAPERLESS_OCR_ACL_MAX_DOCUMENT_BYTES",
+    "PAPERLESS_OCR_ACL_MAX_ARTIFACT_BYTES",
+    "PAPERLESS_OCR_ACL_MAX_RESPONSE_BYTES",
     "PAPERLESS_OCR_ACL_MAX_RETRIES",
+    "PAPERLESS_OCR_ACL_CIRCUIT_FAILURE_THRESHOLD",
+    "PAPERLESS_OCR_ACL_CIRCUIT_COOLDOWN_SECONDS",
 }
 
 
@@ -140,9 +145,16 @@ def integration_plan(paperless, engine, directory):
 def prepare_build(ocr, paperless, run_dir, project, run_id):
     """The ACL context is an allowlist matching the current Dockerfile COPYs."""
     dockerfile = Path(paperless) / "poc/Dockerfile.paperless-ocr-poc"
-    copies = [line.split()[2:-1] for line in dockerfile.read_text(encoding="utf-8").splitlines()
+    dockerfile_text = dockerfile.read_text(encoding="utf-8")
+    copies = [line.split()[2:-1] for line in dockerfile_text.splitlines()
               if line.startswith("COPY --from=ocr_acl ")]
-    if copies != [["/pyproject.toml"], ["/src/paperless_ocr_acl/*.py"]]:
+    # Accept the historical Dockerfile as well as explicit source paths. The
+    # latter avoids a wildcard traversal of unrelated caches on Windows.
+    supported_copies = (
+        [["/pyproject.toml"], ["/src/paperless_ocr_acl/*.py"]],
+        [["/pyproject.toml"], ["/src/paperless_ocr_acl/__init__.py", "/src/paperless_ocr_acl/parser.py"]],
+    )
+    if copies not in supported_copies:
         raise RunnerConfigError("COPY ocr_acl mudou; atualize a lista explícita do contexto ACL")
     package = Path(ocr) / "packages/paperless-ocr-acl"
     sources = [package / "pyproject.toml", *sorted((package / "src/paperless_ocr_acl").glob("*.py"))]
@@ -162,10 +174,23 @@ def prepare_build(ocr, paperless, run_dir, project, run_id):
         source.relative_to(package) for source in sources
     }:
         raise RunnerConfigError("contexto ACL contém arquivos inesperados")
+    # Keep the neighboring checkout read-only. Older Paperless Dockerfiles copy
+    # two modules explicitly, so derive a runner-local recipe with every package
+    # module in the already verified allowlist. All other instructions survive.
+    module_sources = ["/" + source.relative_to(package).as_posix()
+                      for source in sources if source.suffix == ".py"]
+    generated_lines = []
+    for line in dockerfile_text.splitlines():
+        if line.startswith("COPY --from=ocr_acl /src/paperless_ocr_acl/"):
+            line = "COPY --from=ocr_acl " + " ".join(module_sources) + " " + line.split()[-1]
+        generated_lines.append(line)
+    generated_dockerfile = Path(run_dir) / "work/Dockerfile.paperless-ocr-acl"
+    generated_dockerfile.write_text("\n".join(generated_lines) + "\n", encoding="utf-8")
     write_json(Path(run_dir) / "work/compose.runner.json", {"services": {
         "ocr-mock": {"image": f"{project}-ocr:{run_id}"},
         "paperless": {"image": f"{project}-paperless:{run_id}",
-                      "build": {"additional_contexts": {"ocr_acl": context.resolve().as_posix()}}},
+                      "build": {"dockerfile": generated_dockerfile.resolve().as_posix(),
+                                "additional_contexts": {"ocr_acl": context.resolve().as_posix()}}},
     }})
 
 
@@ -317,22 +342,29 @@ def run_contract(report, engine):
     if selected.ENGINE != engine:
         raise RunnerConfigError("imagem com motor divergente")
     loader = unittest.TestLoader()
-    suite = unittest.TestSuite(
-        loader.discover("/tests", pattern=pattern)
-        for pattern in (
+    suite = unittest.TestSuite()
+    for pattern in (
             "test_corpus.py", "test_http_contract.py", "test_server.py",
             "test_engine.py", "test_lifecycle.py", "test_process.py",
-        )
-    )
+            "test_limits.py", "test_storage.py", "test_observability.py",
+        ):
+        selected_suite = loader.discover("/tests", pattern=pattern)
+        if not selected_suite.countTestCases():
+            raise RunnerConfigError("alvo obrigatório sem testes: " + pattern)
+        suite.addTests(selected_suite)
     if engine == "tesseract":
-        suite.addTests(loader.discover("/tests", pattern="test_engine_real.py"))
+        real_suite = loader.discover("/tests", pattern="test_engine_real.py")
+        if not real_suite.countTestCases():
+            raise RunnerConfigError("alvo obrigatório sem testes: test_engine_real.py")
+        suite.addTests(real_suite)
 
         class RecognitionProof(unittest.TestCase):
             def test_existing_rasterized_document_proof(self):
                 with tempfile.TemporaryDirectory(prefix="test-recognition-") as directory:
                     result = subprocess.run(
                         [sys.executable, "/tools/ocr-arquivo.py", "ignored", str(Path(directory) / "output")],
-                        env={**os.environ, "OCR_PROVA": "1", "TMPDIR": directory},
+                        env={**os.environ, "OCR_PROVA": "1", "TMPDIR": directory,
+                             "OCR_MOCK_DATA_DIR": str(Path(directory) / "data")},
                         timeout=45,
                         check=False,
                     )

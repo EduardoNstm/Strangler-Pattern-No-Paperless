@@ -68,8 +68,8 @@ token = "other-synthetic-credential"
         self.assertEqual(pipeline["variables"]["GIT_CLONE_PATH"],
                          "$CI_BUILDS_DIR/$CI_CONCURRENT_ID/$CI_PROJECT_PATH")
         self.assertNotIn("OCR_CI_JOB_IMAGE", pipeline["variables"])
-        self.assertEqual(pipeline["ocr-contract"]["tags"], ["ocr-docker"])
-        self.assertEqual(pipeline["ocr-acl"]["tags"], ["ocr-linux"])
+        self.assertEqual(pipeline["ocr-contract"]["tags"], ["paperless-runner"])
+        self.assertEqual(pipeline["ocr-acl"]["tags"], ["paperless-runner"])
 
 
 if __name__ == "__main__":

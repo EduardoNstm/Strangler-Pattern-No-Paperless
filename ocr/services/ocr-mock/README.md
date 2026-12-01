@@ -56,3 +56,14 @@ scanner, e no fim compara o que o OCR leu com o texto original.
 ```
 
 O idioma padrão é `por+eng`. Mude com `OCR_IDIOMA=eng ./scripts/ocr-arquivo.sh`.
+
+## Dados do serviço
+
+Jobs, idempotência, entradas e PDFs são persistidos em SQLite e arquivos privados.
+`OCR_MOCK_DATA_DIR` configura o diretório na execução direta; o Compose próprio
+monta `ocr-data:/var/lib/ocr`. O backend exige uma única instância coordenadora,
+sem suporte a réplicas compartilhando SQLite. Não usar storage do Paperless.
+
+`DELETE /v1/ocr-jobs/{operation_id}` cancela de forma idempotente e autenticada.
+Veja [persistência e recuperação](../../docs/implementation/ocr-mock.md#persistência-privada-e-recuperação)
+para política de reinício, retenção e testes.

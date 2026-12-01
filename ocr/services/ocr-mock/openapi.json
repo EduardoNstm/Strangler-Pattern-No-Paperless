@@ -3,7 +3,7 @@
   "info": {
     "title": "Paperless OCR API",
     "version": "1",
-    "description": "OCR contract v1 with a deterministic mock engine or OCRmyPDF/Tesseract. Supports PDF, PNG and JPEG, AUTO mode and PDF output."
+    "description": "OCR contract v1 with a deterministic mock engine or OCRmyPDF/Tesseract. Supports PDF, PNG and JPEG, AUTO mode and PDF output. Private SQLite storage requires exactly one coordinator per data directory; multiple replicas sharing SQLite are unsupported. Durable acceptance and terminal retention survive restarts."
   },
   "servers": [
     {
@@ -37,7 +37,10 @@
                     },
                     "engine": {
                       "type": "string",
-                      "enum": ["ocr-mock", "ocrmypdf-tesseract"]
+                      "enum": [
+                        "ocr-mock",
+                        "ocrmypdf-tesseract"
+                      ]
                     },
                     "engine_version": {
                       "type": "string"
@@ -48,7 +51,11 @@
                     }
                   },
                   "required": [
-                    "status", "ready", "engine", "engine_version", "contract_version"
+                    "status",
+                    "ready",
+                    "engine",
+                    "engine_version",
+                    "contract_version"
                   ],
                   "additionalProperties": false
                 }
@@ -56,7 +63,7 @@
             }
           },
           "503": {
-            "description": "OCR engine is unavailable; readiness is cached for up to 30 seconds",
+            "description": "Storage or engine unavailable; engine prerequisites cached up to 30 seconds, storage up to 2 seconds",
             "content": {
               "application/json": {
                 "schema": {
@@ -72,7 +79,11 @@
                     },
                     "engine": {
                       "type": "string",
-                      "enum": ["ocr-mock", "ocrmypdf-tesseract", "unknown"]
+                      "enum": [
+                        "ocr-mock",
+                        "ocrmypdf-tesseract",
+                        "unknown"
+                      ]
                     },
                     "engine_version": {
                       "type": "string"
@@ -83,11 +94,21 @@
                     },
                     "error_code": {
                       "type": "string",
-                      "enum": ["configuration_error", "engine_unavailable", "engine_version_unavailable", "language_unavailable", "readiness_timeout"]
+                      "enum": [
+                        "configuration_error",
+                        "engine_unavailable",
+                        "engine_version_unavailable",
+                        "language_unavailable",
+                        "readiness_timeout"
+                      ]
                     }
                   },
                   "required": [
-                    "status", "ready", "engine", "contract_version", "error_code"
+                    "status",
+                    "ready",
+                    "engine",
+                    "contract_version",
+                    "error_code"
                   ],
                   "additionalProperties": false
                 }
@@ -149,7 +170,7 @@
         },
         "responses": {
           "202": {
-            "description": "Job accepted",
+            "description": "Job, input reference, idempotency key and fingerprint durably committed before this response. Identical replays return the original acceptance throughout retention, including after restarts; changed document bytes or options return 409.",
             "content": {
               "application/json": {
                 "schema": {
@@ -219,7 +240,16 @@
             }
           },
           "503": {
-            "description": "OCR engine is not available on this deployment",
+            "description": "OCR engine unavailable, admission/result capacity exhausted, or service shutting down. Retry with the same Idempotency-Key after Retry-After. STORAGE_ERROR indicates persistence failure; retry with the same key to resolve uncertain acceptance.",
+            "headers": {
+              "Retry-After": {
+                "description": "Minimum delay in seconds before retrying a transient refusal",
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[0-9]+$"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -278,6 +308,89 @@
           },
           "404": {
             "description": "Unknown operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private storage could not be committed or verified",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "cancelOcrJob",
+        "description": "Authenticated, idempotent cancellation. Accepted/running jobs become terminal cancelled with error.code CANCELLED and retryable false. Repeated calls return the same terminal state; completed/failed jobs keep their outcome. A late engine result cannot replace cancellation. Unknown/expired jobs return 404. Idempotency key remains reserved through retention.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "operation_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current terminal job state (cancelled, completed or failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OcrResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid service credential",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private storage could not be committed or verified",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -349,6 +462,160 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Private storage could not be committed or verified",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ready": {
+      "get": {
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Service is healthy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "const": "ok"
+                    },
+                    "ready": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "engine": {
+                      "type": "string",
+                      "enum": [
+                        "ocr-mock",
+                        "ocrmypdf-tesseract"
+                      ]
+                    },
+                    "engine_version": {
+                      "type": "string"
+                    },
+                    "contract_version": {
+                      "type": "string",
+                      "const": "1"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "ready",
+                    "engine",
+                    "engine_version",
+                    "contract_version"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Storage or engine unavailable; engine prerequisites cached up to 30 seconds, storage up to 2 seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "const": "unavailable"
+                    },
+                    "ready": {
+                      "type": "boolean",
+                      "const": false
+                    },
+                    "engine": {
+                      "type": "string",
+                      "enum": [
+                        "ocr-mock",
+                        "ocrmypdf-tesseract",
+                        "unknown"
+                      ]
+                    },
+                    "engine_version": {
+                      "type": "string"
+                    },
+                    "contract_version": {
+                      "type": "string",
+                      "const": "1"
+                    },
+                    "error_code": {
+                      "type": "string",
+                      "enum": [
+                        "configuration_error",
+                        "engine_unavailable",
+                        "engine_version_unavailable",
+                        "language_unavailable",
+                        "readiness_timeout"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "ready",
+                    "engine",
+                    "contract_version",
+                    "error_code"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/live": {
+      "get": {
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "HTTP process is live; no storage or engine probe"
+          }
+        }
+      }
+    },
+    "/metrics": {
+      "get": {
+        "security": [
+          {
+            "monitoringBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Process-local Prometheus metrics with bounded labels, no document data",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Monitoring Bearer missing, invalid or not configured"
           }
         }
       }
@@ -359,6 +626,11 @@
       "serviceBearer": {
         "type": "http",
         "scheme": "bearer"
+      },
+      "monitoringBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Separate OCR_MONITORING_TOKEN; empty disables metrics access"
       }
     },
     "schemas": {
@@ -536,7 +808,8 @@
           "error": {
             "$ref": "#/components/schemas/JobError"
           }
-        }
+        },
+        "description": "Durable operation state. On restart accepted work resumes within its original deadline; running work becomes failed with INTERRUPTED and no artifacts. Completed results are published only after atomic file finalization and checksum persistence. Cancelled is terminal and maps to a typed ACL error, with no local fallback."
       },
       "Error": {
         "type": "object",
@@ -560,7 +833,10 @@
               "LANGUAGE_UNAVAILABLE",
               "INTERNAL",
               "ENGINE_UNAVAILABLE",
-              "DEADLINE_EXCEEDED"
+              "DEADLINE_EXCEEDED",
+              "CANCELLED",
+              "INTERRUPTED",
+              "STORAGE_ERROR"
             ]
           },
           "message": {
@@ -600,10 +876,14 @@
           "code": {
             "enum": [
               "INPUT_INVALID",
+              "RESOURCE_LIMIT",
               "LANGUAGE_UNAVAILABLE",
               "ENGINE_UNAVAILABLE",
               "DEADLINE_EXCEEDED",
-              "INTERNAL"
+              "INTERNAL",
+              "CANCELLED",
+              "INTERRUPTED",
+              "STORAGE_ERROR"
             ]
           },
           "message": {

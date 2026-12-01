@@ -9,7 +9,6 @@ import logging
 import os
 import sys
 import threading
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -98,19 +97,10 @@ def security_logs(mocker):
 def live_mock_server(monkeypatch, tmp_path):
     monkeypatch.setattr(mock_server.engine, "ENGINE", "mock")
     monkeypatch.setattr(mock_server.engine.tempfile, "tempdir", str(tmp_path))
-    workers = []
-
-    def worker_thread(*args, **kwargs):
-        worker = threading.Thread(*args, **kwargs)
-        workers.append(worker)
-        return worker
-
-    monkeypatch.setattr(mock_server, "threading", SimpleNamespace(Thread=worker_thread))
-    # Dedicated stores and scoped token patches preserve any other test server.
     monkeypatch.setattr(mock_server, "TOKEN", "test-acl-token")
-    monkeypatch.setattr(mock_server, "JOBS", {})
-    monkeypatch.setattr(mock_server, "IDEMPOTENCY", {})
-    httpd = ThreadingHTTPServer(("127.0.0.1", 0), mock_server.OCRMockHandler)
+    monkeypatch.setattr(mock_server, "DATA_DIR", str(tmp_path / "ocr-data"))
+    httpd = mock_server.ThreadingHTTPServer(("127.0.0.1", 0), mock_server.OCRMockHandler)
+    monkeypatch.setattr(mock_server, "test_runtime", httpd.runtime, raising=False)
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
     try:
@@ -120,9 +110,7 @@ def live_mock_server(monkeypatch, tmp_path):
         httpd.server_close()
         thread.join(timeout=2)
         assert not thread.is_alive(), "ACL HTTP server leaked"
-        for worker in workers:
-            worker.join(timeout=30)
-            assert not worker.is_alive(), "ACL OCR worker leaked"
+        assert all(not worker.is_alive() for worker in httpd.runtime.executor._threads), "ACL OCR worker leaked"
         assert not list(tmp_path.glob("ocr-engine-*")), "Engine scratch leaked"
 
 
@@ -142,7 +130,11 @@ def acl_settings(
             timeout_seconds=2.0,
             request_timeout_seconds=2.0,
             max_document_bytes=10 * 1024 * 1024,
+            max_artifact_bytes=50 * 1024 * 1024,
+            max_response_bytes=10 * 1024 * 1024,
             max_retries=2,
+            circuit_failure_threshold=5,
+            circuit_cooldown_seconds=60.0,
         ),
     )
     monkeypatch.setenv("PAPERLESS_OCR_ACL_API_TOKEN", "test-acl-token")
@@ -155,6 +147,32 @@ def acl_settings(
 def test_parser_satisfies_protocol(tmp_path) -> None:
     with override_settings(SCRATCH_DIR=tmp_path), ACLDocumentParser() as parser:
         assert isinstance(parser, ParserProtocol)
+
+
+def test_public_shadow_comparison_uses_service_without_canonical_parser(
+    live_mock_server, tmp_path, monkeypatch, mocker, security_logs,
+):
+    from paperless_ocr_acl import compare_ocr, ComparisonResult
+
+    monkeypatch.setenv("PAPERLESS_OCR_ACL_ENDPOINT", live_mock_server)
+    monkeypatch.setenv("PAPERLESS_OCR_ACL_API_TOKEN", "test-acl-token")
+    source = tmp_path / "shadow.pdf"
+    source.write_bytes(mock_server.PDF_ARTIFACT)
+    canonical = mocker.patch.object(ACLDocumentParser, "parse")
+    with compare_ocr(source, "application/pdf", timeout_seconds=3, temp_root=tmp_path) as result:
+        assert isinstance(result, ComparisonResult)
+        assert result.text == "OCR mock result"
+        assert result.page_count == 1
+        assert result.operation_key.startswith("shadow-")
+        job = mock_server.test_runtime.jobs[result.operation_id]
+        assert job["correlation_id"] == result.correlation_id
+        assert job["log_context"]["task_id"] == result.operation_key
+        archive = result.archive_path
+        assert archive.read_bytes() == mock_server.PDF_ARTIFACT
+    canonical.assert_not_called()
+    assert not archive.exists()
+    assert not list(tmp_path.glob("ocr-shadow-*"))
+    assert "OCR mock result" not in security_logs.getvalue()
 
 
 @pytest.mark.parametrize("produce_archive", [True, False])
@@ -189,7 +207,7 @@ def test_acl_logs_correlate_with_service_lifecycle_and_keep_private_data_out(
         if r.name in {"paperless.parsing.ocr_acl", "ocr_mock"}
     ]
     acl = next(e for e in events if e["event"] == "ocr_acl_parse")
-    operation = next(iter(mock_server.JOBS))
+    operation = next(iter(mock_server.test_runtime.jobs))
     assert (
         acl.items()
         >= {
@@ -930,7 +948,7 @@ def test_acl_retry_reuses_task_idempotency_key(
         with ACLDocumentParser() as parser:
             parser.configure(ParserContext())
             parser.parse(source, "application/pdf", produce_archive=True)
-    assert len(mock_server.JOBS) == 1
+    assert len(mock_server.test_runtime.jobs) == 1
 
 
 def test_context_identity_is_stable_across_operation_attempts(
@@ -946,8 +964,8 @@ def test_context_identity_is_stable_across_operation_attempts(
         with ACLDocumentParser() as parser:
             parser.configure(context)
             parser.parse(source, "application/pdf")
-    assert len(mock_server.JOBS) == 1
-    assert "context-task" in mock_server.IDEMPOTENCY
+    assert len(mock_server.test_runtime.jobs) == 1
+    assert "context-task" in mock_server.test_runtime.idempotency
 
 
 def test_acl_retries_transient_failure_without_creating_a_second_job(
@@ -989,7 +1007,7 @@ def test_acl_retries_transient_failure_without_creating_a_second_job(
         assert headers["idempotency-key"] == "stable-transient"
         assert b'"task_id": "stable-transient"' in body
         assert mock_server.PDF_ARTIFACT in body
-    assert len(mock_server.JOBS) == 1
+    assert len(mock_server.test_runtime.jobs) == 1
 
 
 @pytest.mark.parametrize("status_code", [401, 403])
@@ -1122,8 +1140,8 @@ def test_invalid_acl_token_is_rejected_by_live_service_without_side_effects(
     assert transport.call_count == 1
     assert process.call_count == 0
     assert local_parse.call_count == 0
-    assert mock_server.JOBS == {}
-    assert mock_server.IDEMPOTENCY == {}
+    assert mock_server.test_runtime.jobs == {}
+    assert mock_server.test_runtime.idempotency == {}
     assert not scratch.exists()
     captured = security_logs.getvalue() + str(error.value)
     parse_event_present = "ocr_acl_parse" in security_logs.getvalue()
@@ -1156,6 +1174,10 @@ def test_acl_rejects_oversize_before_network(acl_settings, tmp_path: Path, mocke
             request_timeout_seconds=2.0,
             max_retries=2,
             max_document_bytes=10,
+            circuit_failure_threshold=5,
+            circuit_cooldown_seconds=60.0,
+            max_artifact_bytes=50 * 1024 * 1024,
+            max_response_bytes=10 * 1024 * 1024,
         ),
     )
     with ACLDocumentParser() as parser, pytest.raises(OCRACLParseError) as error:
@@ -1243,6 +1265,8 @@ def result_transport(tmp_path, mocker, local_ocr_config):
         timeout_seconds=2.0,
         request_timeout_seconds=2.0,
         max_document_bytes=10 * 1024 * 1024,
+        max_artifact_bytes=50 * 1024 * 1024,
+        max_response_bytes=10 * 1024 * 1024,
         max_retries=2,
     )
     mocker.patch(
@@ -1470,6 +1494,9 @@ def operation_clock(mocker):
     # Replace only the parser's reference; asyncio keeps its real monotonic clock.
     mocker.patch(
         "paperless_ocr_acl.parser.time", SimpleNamespace(monotonic=lambda: clock.now)
+    )
+    mocker.patch(
+        "paperless_ocr_acl.client.time", SimpleNamespace(monotonic=lambda: clock.now)
     )
     mocker.patch("paperless_ocr_acl.parser.asyncio.sleep", side_effect=clock.sleep)
     return clock
@@ -1847,7 +1874,7 @@ def test_download_stops_on_first_chunk_exceeding_limit(
 ):
     limit = len(mock_server.PDF_ARTIFACT)
     if configured_limit:
-        result_transport.config.max_document_bytes = limit
+        result_transport.config.max_artifact_bytes = limit
     stream = ArtifactStream(
         [mock_server.PDF_ARTIFACT[:10], b"x" * limit, b"must not read"]
     )
@@ -1870,7 +1897,7 @@ def test_oversize_metadata_is_rejected_before_download(
     result_transport, source_document
 ):
     result_transport.result["artifacts"][0]["size_bytes"] = (
-        result_transport.config.max_document_bytes + 1
+        result_transport.config.max_artifact_bytes + 1
     )
     with ACLDocumentParser() as parser:
         with pytest.raises(OCRACLParseError) as error:

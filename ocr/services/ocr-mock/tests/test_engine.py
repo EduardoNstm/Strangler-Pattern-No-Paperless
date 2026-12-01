@@ -31,15 +31,21 @@ class EngineTests(unittest.TestCase):
         patch.object(engine, "ENGINE", "tesseract").start()
         patch.object(engine.shutil, "which", side_effect=lambda name: name).start()
         self.run = patch.object(
-            engine.subprocess, "run", side_effect=self.simulate
+            engine, "_run_command", side_effect=self.simulate
         ).start()
 
     def simulate(self, command, **kwargs):
         self.commands.append(command)
         self.assertFalse(kwargs.get("shell", False))
-        self.assertEqual(kwargs["timeout"], engine.OCR_TIMEOUT_SECONDS)
+        self.assertGreater(kwargs["timeout"], 0)
+        self.assertLessEqual(kwargs["timeout"], engine.OCR_TIMEOUT_SECONDS)
         stdout = b""
-        if command[0] == "tesseract":
+        if command[0] == sys.executable:
+            try:
+                engine._achatar_transparencia(Path(command[-1]))
+            except OSError:
+                return subprocess.CompletedProcess(command, 22, b"", b"")
+        elif command[0] == "tesseract":
             stdout = (
                 b'List of available languages in "/private/tessdata" (2):\neng\npor\n'
             )
@@ -82,6 +88,15 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(
             engine.processar(b"pdf", "application/pdf", "eng").text, self.final_text
         )
+
+    def test_file_input_remains_unchanged_after_native_engine_scratch_cleanup(self):
+        source = self.base / "durable-input"
+        source.write_bytes(b"durable document")
+        result = engine.processar(source, "application/pdf", "eng")
+        self.assertEqual(result.text, self.final_text)
+        self.assertEqual(source.read_bytes(), b"durable document")
+        self.assertEqual(self.input_bytes, b"durable document")
+        self.assert_cleaned()
 
     def test_empty_final_text_is_valid_and_does_not_use_sidecar(self):
         self.final_text = " \n\f "
