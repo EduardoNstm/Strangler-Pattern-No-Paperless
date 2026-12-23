@@ -1,6 +1,6 @@
 # Strangler Pattern no Paperless-ngx
 
-Projeto acadêmico do Grupo 2 da Jala University. O projeto aplica o padrão Strangler Fig ao Paperless-ngx. A modernização extrai o OCR e a busca para serviços independentes, mantendo o monólito responsável pelo fluxo de documentos, pela interface e pelas permissões.
+O projeto aplica o padrão Strangler Fig ao Paperless-ngx. A modernização extrai o OCR e a busca para serviços independentes, mantendo o monólito responsável pelo fluxo de documentos, pela interface e pelas permissões.
 
 ## Estrutura do repositório
 
